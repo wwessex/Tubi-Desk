@@ -1,0 +1,418 @@
+import AppKit
+import SwiftUI
+
+struct DeskWindow: View {
+    let ratings: FilmRatings
+    let autoplayEnabled: Bool
+
+    enum Destination: Hashable {
+        case discover, website, watchlist, favourites, collection(UUID)
+    }
+
+    enum Editor: Identifiable {
+        case link
+        case newCollection
+        case renameCollection(TitleCollection)
+
+        var id: String {
+            switch self {
+            case .link: "link"
+            case .newCollection: "newCollection"
+            case .renameCollection(let collection): collection.id.uuidString
+            }
+        }
+    }
+
+    @State private var destination: Destination? = .discover
+    @State private var browser = TubiBrowser()
+    @State private var resumePage: URL?
+    @State private var library: LibraryStore?
+    @State private var libraryLoadError: String?
+    @State private var operationError: String?
+    @State private var query = ""
+    @State private var searchIsPresented = false
+    @State private var editor: Editor?
+    @State private var pendingCollectionDeletion: TitleCollection?
+    @State private var pendingTitleRemoval: SavedTitle?
+    @State private var catalogueDetails: (id: String, details: TubiTitleDetails)?
+
+    var body: some View {
+        NavigationSplitView {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 170, ideal: 214, max: 280)
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(DeskTheme.background)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .toolbar { toolbar }
+        .searchable(text: $query, isPresented: $searchIsPresented, placement: .toolbar, prompt: "Search Tubi")
+        .onSubmit(of: .search, searchTubi)
+        .focusedSceneValue(\.deskActions, keyboardActions)
+        .task { prepareLibrary() }
+        .task(id: browser.titlePage?.url) { await readCatalogueDetails() }
+        .onChange(of: autoplayEnabled, initial: true) { _, enabled in changeAutoplay(to: enabled) }
+        .onChange(of: destination) { old, new in
+            if old == .website, new != .website {
+                browser.dismissExternalLink()
+            }
+            if new == .website, browser.currentURL == nil, !browser.isLoading, browser.failure == nil {
+                browser.open(resumePage ?? TubiSite.home)
+                resumePage = nil
+            }
+        }
+        .sheet(item: $editor) { item in
+            switch item {
+            case .link:
+                TextEntrySheet(
+                    title: "Open a Tubi Link",
+                    field: "Tubi URL",
+                    placeholder: "https://tubitv.com/…",
+                    initialValue: "",
+                    actionTitle: "Open"
+                ) { input in
+                    guard let url = URL(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+                          TubiSite.isTubiURL(url) else {
+                        throw DeskError.invalidTubiLink
+                    }
+                    openSite(url)
+                }
+            case .newCollection:
+                TextEntrySheet(
+                    title: "New Collection",
+                    field: "Collection name",
+                    placeholder: "e.g. Late-night horror",
+                    initialValue: "",
+                    actionTitle: "Create"
+                ) { name in
+                    guard let library else { throw DeskError.libraryUnavailable }
+                    let collection = try library.createCollection(named: name)
+                    destination = .collection(collection.id)
+                }
+            case .renameCollection(let collection):
+                TextEntrySheet(
+                    title: "Rename Collection",
+                    field: "Collection name",
+                    placeholder: "Collection name",
+                    initialValue: collection.name,
+                    actionTitle: "Rename"
+                ) { name in
+                    guard let library else { throw DeskError.libraryUnavailable }
+                    try library.rename(collection, to: name)
+                }
+            }
+        }
+        .alert("Tubi Desk", isPresented: Binding(
+            get: { operationError != nil },
+            set: { if !$0 { operationError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(operationError ?? "")
+        }
+        .alert("Open a link outside Tubi?", isPresented: Binding(
+            get: { browser.externalURL != nil && destination == .website },
+            set: { if !$0 { browser.dismissExternalLink() } }
+        ), presenting: browser.externalURL) { url in
+            Button("Open in Browser") { openInBrowser(url) }
+            Button("Cancel", role: .cancel) {}
+        } message: { url in
+            Text(url.host ?? "External website")
+        }
+        .confirmationDialog("Delete collection?", isPresented: Binding(
+            get: { pendingCollectionDeletion != nil },
+            set: { if !$0 { pendingCollectionDeletion = nil } }
+        ), titleVisibility: .visible, presenting: pendingCollectionDeletion) { collection in
+            Button("Delete Collection", role: .destructive) {
+                let id = collection.id
+                performLibraryAction {
+                    try $0.delete(collection)
+                    if destination == .collection(id) { destination = .watchlist }
+                }
+            }
+        } message: { collection in
+            Text("“\(collection.name)” will be deleted. Its titles will stay in your watchlist.")
+        }
+        .confirmationDialog("Remove from watchlist?", isPresented: Binding(
+            get: { pendingTitleRemoval != nil },
+            set: { if !$0 { pendingTitleRemoval = nil } }
+        ), titleVisibility: .visible, presenting: pendingTitleRemoval) { title in
+            Button("Remove Title", role: .destructive) {
+                performLibraryAction { try $0.remove(title) }
+            }
+        } message: { title in
+            Text("“\(title.name)” will also be removed from your favourites and collections.")
+        }
+        .tint(DeskTheme.accent)
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "play.rectangle.fill")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(DeskTheme.accent)
+                    .accessibilityHidden(true)
+                Text("Tubi Desk")
+                    .font(.system(size: 18, weight: .bold))
+                    .tracking(-0.35)
+            }
+            .padding(.horizontal, 17)
+            .padding(.top, 13)
+            .accessibilityElement(children: .combine)
+
+            List(selection: $destination) {
+                Section("Browse") {
+                    Label("Discover", systemImage: "sparkle.magnifyingglass").tag(Destination.discover)
+                    Label("Tubi Website", systemImage: "play.rectangle").tag(Destination.website)
+                    Button {
+                        openSite(TubiSite.listAndHistory)
+                    } label: {
+                        Label("Tubi List & History", systemImage: "list.bullet.rectangle")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open your Tubi account’s My List and viewing history")
+                }
+
+                Section("On This Mac") {
+                    Label("Watchlist", systemImage: "bookmark").tag(Destination.watchlist)
+                    Label("Favourites", systemImage: "heart").tag(Destination.favourites)
+                }
+
+                Section("Collections") {
+                    Button {
+                        editor = .newCollection
+                    } label: {
+                        Label("New Collection", systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(library == nil)
+
+                    if let library {
+                        ForEach(library.collections) { collection in
+                            Label(collection.name, systemImage: "folder")
+                                .lineLimit(1)
+                                .tag(Destination.collection(collection.id))
+                                .contextMenu {
+                                    Button("Rename…") { editor = .renameCollection(collection) }
+                                    Button("Delete Collection…", role: .destructive) {
+                                        pendingCollectionDeletion = collection
+                                    }
+                                }
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Divider()
+                Button {
+                    openSite(TubiSite.account)
+                } label: {
+                    Label("Tubi Account", systemImage: "person.crop.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 3)
+                }
+                .buttonStyle(.plain)
+                .help("Open Tubi account settings")
+                Text("Unofficial macOS app")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 17)
+            .padding(.bottom, 15)
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch destination ?? .discover {
+        case .discover:
+            DiscoverView(open: openSite, openLink: { editor = .link })
+        case .website:
+            BrowserPane(browser: browser, openInBrowser: openInBrowser)
+                .id(ObjectIdentifier(browser))
+        case .watchlist, .favourites, .collection:
+            if let library {
+                LibraryView(
+                    destination: destination ?? .watchlist,
+                    library: library,
+                    ratings: ratings,
+                    open: openSite,
+                    browse: { destination = .discover },
+                    showWatchlist: { destination = .watchlist },
+                    renameCollection: { editor = .renameCollection($0) },
+                    deleteCollection: { pendingCollectionDeletion = $0 },
+                    removeTitle: { pendingTitleRemoval = $0 },
+                    reportError: { operationError = $0.localizedDescription }
+                )
+                .id(destination)
+            } else if let libraryLoadError {
+                ContentUnavailableView {
+                    Label("Library Unavailable", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text(libraryLoadError)
+                } actions: {
+                    Button("Try Again", action: prepareLibrary)
+                }
+            } else {
+                ProgressView("Opening Library…")
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if destination == .website {
+            ToolbarItemGroup(placement: .navigation) {
+                Button(action: browser.goBack) { Label("Back", systemImage: "chevron.left") }
+                    .disabled(!browser.canGoBack)
+                    .help("Previous Tubi page")
+                Button(action: browser.goForward) { Label("Forward", systemImage: "chevron.right") }
+                    .disabled(!browser.canGoForward)
+                    .help("Next Tubi page")
+            }
+            ToolbarItemGroup {
+                Button(action: browser.reload) { Label("Reload", systemImage: "arrow.clockwise") }
+                    .help("Reload Tubi page")
+                if let page = browser.titlePage, browser.failure == nil {
+                    if library?.savedTitle(id: page.id) != nil {
+                        Button {
+                            destination = .watchlist
+                        } label: {
+                            Label("Show Local Watchlist", systemImage: "bookmark.fill")
+                        }
+                        .help("Show the watchlist saved on this Mac")
+                    } else {
+                        Button {
+                            guard let currentPage = browser.titlePage, currentPage.id == page.id else { return }
+                            let details = catalogueDetails?.id == currentPage.id ? catalogueDetails?.details : nil
+                            performLibraryAction { library in
+                                _ = try library.save(
+                                    title: currentPage,
+                                    name: details?.name ?? currentPage.displayTitle(pageTitle: browser.pageTitle),
+                                    details: details
+                                )
+                            }
+                        } label: {
+                            Label("Add to Local Watchlist", systemImage: "bookmark")
+                        }
+                        .disabled(library == nil)
+                        .help("Save this title to the watchlist on this Mac")
+                    }
+                }
+                Button {
+                    openInBrowser(browser.fallbackURL)
+                } label: {
+                    Label("Open in Browser", systemImage: "arrow.up.right.square")
+                }
+                .help("Open this Tubi page in your default browser")
+            }
+        }
+    }
+
+    private var keyboardActions: DeskKeyboardActions {
+        DeskKeyboardActions(
+            discover: { destination = .discover },
+            watchlist: { destination = .watchlist },
+            favourites: { destination = .favourites },
+            search: { searchIsPresented = true },
+            openLink: { editor = .link },
+            reload: destination == .website ? { browser.reload() } : nil
+        )
+    }
+
+    private func prepareLibrary() {
+        guard library == nil else { return }
+        do {
+            library = try LibraryStore()
+            libraryLoadError = nil
+        } catch {
+            libraryLoadError = error.localizedDescription
+        }
+    }
+
+    private func changeAutoplay(to enabled: Bool) {
+        guard browser.autoplayEnabled != enabled else { return }
+        let page = browser.fallbackURL
+        browser.pauseMediaPlayback()
+        browser.setMediaPlaybackSuspended(true)
+        catalogueDetails = nil
+
+        // WebKit applies the media policy when it creates the view. Both views use the same website data store.
+        browser = TubiBrowser(autoplayEnabled: enabled)
+        if resumePage == nil, TubiSite.isTubiURL(page) { resumePage = page }
+        if destination == .website {
+            browser.open(resumePage ?? TubiSite.home)
+            resumePage = nil
+        }
+    }
+
+    private func readCatalogueDetails() async {
+        guard let page = browser.titlePage else { return }
+        if catalogueDetails?.id != page.id { catalogueDetails = nil }
+
+        // Client-side navigation can update the URL before it has published the new page metadata.
+        for delay in [Duration.zero, .milliseconds(250), .milliseconds(750)] {
+            if delay != .zero {
+                do { try await Task.sleep(for: delay) } catch { return }
+            }
+            let candidate = await browser.catalogueDetails(for: page)
+            guard !Task.isCancelled, browser.titlePage?.url == page.url else { return }
+            guard let candidate else { continue }
+
+            let current = catalogueDetails?.details
+            let details = TubiTitleDetails(
+                name: candidate.name ?? current?.name,
+                releaseYear: candidate.releaseYear ?? current?.releaseYear,
+                imdbID: candidate.imdbID ?? current?.imdbID
+            )
+            catalogueDetails = (page.id, details)
+            if let library, library.savedTitle(id: page.id) != nil {
+                performLibraryAction { try $0.updateDetails(details, for: page) }
+            }
+            if details.releaseYear != nil, page.kind != .film || details.imdbID != nil { return }
+        }
+    }
+
+    private func performLibraryAction(_ work: (LibraryStore) throws -> Void) {
+        guard let library else {
+            operationError = DeskError.libraryUnavailable.localizedDescription
+            return
+        }
+        do { try work(library) } catch { operationError = error.localizedDescription }
+    }
+
+    private func openSite(_ url: URL) {
+        searchIsPresented = false
+        resumePage = nil
+        browser.open(url)
+        destination = .website
+    }
+
+    private func searchTubi() {
+        let searchTerm = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !searchTerm.isEmpty else { return }
+        openSite(TubiSite.search(searchTerm))
+    }
+
+    private func openInBrowser(_ url: URL) {
+        guard NSWorkspace.shared.open(url) else {
+            operationError = DeskError.browserUnavailable.localizedDescription
+            return
+        }
+        browser.pauseMediaPlayback()
+    }
+}
+
+private enum DeskError: LocalizedError {
+    case invalidTubiLink, libraryUnavailable, browserUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidTubiLink: "Enter an HTTPS link from tubitv.com."
+        case .libraryUnavailable: "Your local library could not be opened."
+        case .browserUnavailable: "macOS could not open a browser for this link."
+        }
+    }
+}

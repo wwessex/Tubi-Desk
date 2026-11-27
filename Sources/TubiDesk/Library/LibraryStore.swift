@@ -1,0 +1,222 @@
+import Foundation
+import SwiftData
+
+@Model
+final class SavedTitle {
+    @Attribute(.unique) fileprivate(set) var id: String
+    fileprivate(set) var name: String
+    fileprivate(set) var url: URL
+    fileprivate(set) var isFavourite: Bool = false
+    fileprivate(set) var releaseYear: Int?
+    fileprivate(set) var imdbID: String?
+    fileprivate(set) var dateAdded: Date
+    fileprivate(set) var collections: [TitleCollection] = []
+    private var kindValue: String
+
+    var kind: TubiSite.TitlePage.Kind? { TubiSite.TitlePage.Kind(rawValue: kindValue) }
+
+    var displayName: String {
+        if let releaseYear {
+            let suffix = " (\(releaseYear))"
+            if name.hasSuffix(suffix), name.count > suffix.count { return String(name.dropLast(suffix.count)) }
+        }
+        return name
+    }
+
+    fileprivate init(title: TubiSite.TitlePage, name: String, details: TubiTitleDetails?) {
+        id = title.id
+        self.name = name
+        url = title.url
+        releaseYear = details?.releaseYear
+        imdbID = details?.imdbID
+        dateAdded = Date()
+        kindValue = title.kind.rawValue
+    }
+}
+
+@Model
+final class TitleCollection {
+    @Attribute(.unique) fileprivate(set) var id: UUID
+    fileprivate(set) var name: String
+    @Relationship(deleteRule: .nullify, inverse: \SavedTitle.collections)
+    fileprivate(set) var titles: [SavedTitle] = []
+
+    fileprivate init(name: String) {
+        id = UUID()
+        self.name = name
+    }
+}
+
+enum LibraryError: LocalizedError, Equatable {
+    case emptyCollectionName
+    case duplicateCollectionName
+    case missingTitle
+    case missingCollection
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyCollectionName: "Enter a name for the collection."
+        case .duplicateCollectionName: "A collection with that name already exists."
+        case .missingTitle: "This title is no longer in your watchlist."
+        case .missingCollection: "This collection is no longer in your library."
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class LibraryStore {
+    private(set) var titles: [SavedTitle]
+    private(set) var collections: [TitleCollection]
+
+    private let context: ModelContext
+
+    convenience init() throws {
+        let fileManager = FileManager.default
+        let applicationSupport = try fileManager.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let folder = applicationSupport.appending(component: "TubiDesk", directoryHint: .isDirectory)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try self.init(configuration: ModelConfiguration(
+            "Library",
+            url: folder.appending(component: "Library.store"),
+            cloudKitDatabase: .none
+        ))
+    }
+
+    init(configuration: ModelConfiguration) throws {
+        let schema = Schema([SavedTitle.self, TitleCollection.self])
+        let container = try ModelContainer(for: schema, configurations: configuration)
+        context = ModelContext(container)
+        context.autosaveEnabled = false
+        titles = try context.fetch(FetchDescriptor(sortBy: [
+            SortDescriptor(\SavedTitle.dateAdded, order: .reverse),
+            SortDescriptor(\SavedTitle.id)
+        ]))
+        collections = try context.fetch(FetchDescriptor<TitleCollection>())
+        sortCollections()
+    }
+
+    func savedTitle(id: String) -> SavedTitle? {
+        titles.first { $0.id == id }
+    }
+
+    @discardableResult
+    func save(title: TubiSite.TitlePage, name: String? = nil, details: TubiTitleDetails? = nil) throws -> SavedTitle {
+        if let existing = savedTitle(id: title.id) {
+            if let details { try updateDetails(details, for: title) }
+            return existing
+        }
+
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let saved = SavedTitle(
+            title: title,
+            name: trimmedName.flatMap { $0.isEmpty ? nil : $0 } ?? title.defaultName,
+            details: details
+        )
+        context.insert(saved)
+        try saveChanges()
+        titles.insert(saved, at: 0)
+        return saved
+    }
+
+    func updateDetails(_ details: TubiTitleDetails, for page: TubiSite.TitlePage) throws {
+        guard let title = savedTitle(id: page.id) else { return }
+        let year = details.releaseYear ?? title.releaseYear
+        let imdbID = details.imdbID ?? title.imdbID
+        guard year != title.releaseYear || imdbID != title.imdbID else { return }
+
+        title.releaseYear = year
+        title.imdbID = imdbID
+        try saveChanges()
+    }
+
+    func remove(_ title: SavedTitle) throws {
+        guard let index = titles.firstIndex(where: { $0 === title }) else { throw LibraryError.missingTitle }
+
+        title.collections.removeAll()
+        context.delete(title)
+        try saveChanges()
+        titles.remove(at: index)
+    }
+
+    func setFavourite(_ favourite: Bool, for title: SavedTitle) throws {
+        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
+        guard title.isFavourite != favourite else { return }
+
+        title.isFavourite = favourite
+        try saveChanges()
+    }
+
+    @discardableResult
+    func createCollection(named name: String) throws -> TitleCollection {
+        let collection = TitleCollection(name: try collectionName(name))
+        context.insert(collection)
+        try saveChanges()
+        collections.append(collection)
+        sortCollections()
+        return collection
+    }
+
+    func rename(_ collection: TitleCollection, to name: String) throws {
+        guard collections.contains(where: { $0 === collection }) else { throw LibraryError.missingCollection }
+        let validatedName = try collectionName(name, excluding: collection)
+        guard collection.name != validatedName else { return }
+
+        collection.name = validatedName
+        try saveChanges()
+        sortCollections()
+    }
+
+    func delete(_ collection: TitleCollection) throws {
+        guard let index = collections.firstIndex(where: { $0 === collection }) else {
+            throw LibraryError.missingCollection
+        }
+
+        collection.titles.removeAll()
+        context.delete(collection)
+        try saveChanges()
+        collections.remove(at: index)
+    }
+
+    func setMembership(_ included: Bool, for title: SavedTitle, in collection: TitleCollection) throws {
+        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
+        guard collections.contains(where: { $0 === collection }) else { throw LibraryError.missingCollection }
+
+        let existingIndex = collection.titles.firstIndex { $0 === title }
+        switch (included, existingIndex) {
+        case (true, nil): collection.titles.append(title)
+        case (false, .some(let index)): collection.titles.remove(at: index)
+        default: return
+        }
+        try saveChanges()
+    }
+
+    private func saveChanges() throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private func collectionName(_ name: String, excluding collection: TitleCollection? = nil) throws -> String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { throw LibraryError.emptyCollectionName }
+        guard !collections.contains(where: {
+            $0 !== collection && $0.name.localizedCaseInsensitiveCompare(trimmedName) == .orderedSame
+        }) else {
+            throw LibraryError.duplicateCollectionName
+        }
+        return trimmedName
+    }
+
+    private func sortCollections() {
+        collections.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}

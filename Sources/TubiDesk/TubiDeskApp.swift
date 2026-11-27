@@ -1,0 +1,82 @@
+import SwiftUI
+
+@main
+struct TubiDeskApp: App {
+    @State private var ratings = FilmRatings()
+    @AppStorage(PlaybackPreferences.autoplayKey) private var autoplayEnabled = PlaybackPreferences.autoplayDefault
+
+    var body: some Scene {
+        Window("Tubi Desk", id: "main") {
+            DeskWindow(ratings: ratings, autoplayEnabled: autoplayEnabled)
+                .frame(minWidth: 760, minHeight: 520)
+                .preferredColorScheme(.dark)
+                .task { ratings.loadTMDB() }
+        }
+        .defaultSize(width: 1160, height: 780)
+        .windowResizability(.contentMinSize)
+        .commands {
+            DeskCommands()
+        }
+
+        Settings {
+            TabView {
+                Tab("Playback", systemImage: "play.rectangle") {
+                    PlaybackSettings(autoplayEnabled: $autoplayEnabled)
+                }
+                Tab("Ratings", systemImage: "star") { RatingsSettings(ratings: ratings) }
+            }
+            .frame(width: 550, height: 560)
+        }
+    }
+}
+
+struct DeskKeyboardActions {
+    let discover: () -> Void
+    let watchlist: () -> Void
+    let favourites: () -> Void
+    let search: () -> Void
+    let openLink: () -> Void
+    let reload: (() -> Void)?
+}
+
+private struct DeskActionsKey: FocusedValueKey {
+    typealias Value = DeskKeyboardActions
+}
+
+extension FocusedValues {
+    var deskActions: DeskKeyboardActions? {
+        get { self[DeskActionsKey.self] }
+        set { self[DeskActionsKey.self] = newValue }
+    }
+}
+
+private struct DeskCommands: Commands {
+    @FocusedValue(\.deskActions) private var actions
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Open Tubi Link…") { actions?.openLink() }
+                .keyboardShortcut("l")
+                .disabled(actions == nil)
+        }
+
+        CommandMenu("Browse") {
+            Button("Discover") { actions?.discover() }
+                .keyboardShortcut("1")
+                .disabled(actions == nil)
+            Button("Watchlist") { actions?.watchlist() }
+                .keyboardShortcut("2")
+                .disabled(actions == nil)
+            Button("Favourites") { actions?.favourites() }
+                .keyboardShortcut("3")
+                .disabled(actions == nil)
+            Divider()
+            Button("Search Tubi") { actions?.search() }
+                .keyboardShortcut("f")
+                .disabled(actions == nil)
+            Button("Reload Tubi Page") { actions?.reload?() }
+                .keyboardShortcut("r")
+                .disabled(actions?.reload == nil)
+        }
+    }
+}

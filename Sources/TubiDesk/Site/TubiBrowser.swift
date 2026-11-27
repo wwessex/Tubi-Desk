@@ -5,12 +5,27 @@ import WebKit
 @MainActor
 @Observable
 final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
+    enum PlayerLayout: String { case browsing, theatre, fullScreen, floating }
+
+    private struct FloatingWindowState {
+        let frame: NSRect
+        let level: NSWindow.Level
+        let collectionBehavior: NSWindow.CollectionBehavior
+        let minimumContentSize: NSSize
+        let previousLayout: PlayerLayout
+    }
+
     @ObservationIgnored let webView: WKWebView
     let autoplayEnabled: Bool
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var activeNavigation: WKNavigation?
     @ObservationIgnored private var lastObservedTitle = ""
     @ObservationIgnored private var staleTitle: String?
+    @ObservationIgnored private weak var playerWindow: NSWindow?
+    @ObservationIgnored private var layoutBeforeFullScreen: PlayerLayout = .browsing
+    @ObservationIgnored private var ownsWindowFullScreen = false
+    @ObservationIgnored private var changingPlayerLayout = false
+    @ObservationIgnored private var floatingWindowState: FloatingWindowState?
 
     private(set) var currentURL: URL?
     private(set) var pageTitle = ""
@@ -20,6 +35,9 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var canGoForward = false
     private(set) var failure: String?
     private(set) var externalURL: URL?
+    private(set) var playerLayout: PlayerLayout = .browsing
+    private(set) var isPictureInPicture = false
+    private(set) var playerNotice: String?
     private var requestedURL: URL?
     private var failedURL: URL?
 
@@ -36,14 +54,22 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.preferences.isElementFullscreenEnabled = true
+        configuration.userContentController.addUserScript(TubiPlayerPresentation.script)
         configuration.mediaTypesRequiringUserActionForPlayback = autoplayEnabled ? [] : .all
+        if !autoplayEnabled {
+            configuration.userContentController.addUserScript(TubiAutoplayGuard.script)
+        }
         return configuration
     }
 
     init(autoplayEnabled: Bool = PlaybackPreferences.autoplayEnabled()) {
         self.autoplayEnabled = autoplayEnabled
-        webView = WKWebView(frame: .zero, configuration: Self.configuration(autoplayEnabled: autoplayEnabled))
+        let configuration = Self.configuration(autoplayEnabled: autoplayEnabled)
+        let presentation = TubiPlayerPresentation()
+        presentation.register(in: configuration.userContentController)
+        webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        presentation.browser = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -90,6 +116,141 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func dismissExternalLink() {
         externalURL = nil
+    }
+
+    func toggleTheatre() async {
+        guard playerLayout == .browsing || playerLayout == .theatre else { return }
+        let requested: PlayerLayout = playerLayout == .theatre ? .browsing : .theatre
+        _ = await changePlayerLayout(to: requested)
+    }
+
+    func togglePlayerFullScreen() async {
+        if playerLayout == .fullScreen {
+            await exitPlayerPresentation()
+            return
+        }
+        if playerLayout == .floating { await restoreFloatingWindow() }
+        guard let window = webView.window else { return }
+        let previous = playerLayout
+        guard await changePlayerLayout(to: .fullScreen) else { return }
+        playerWindow = window
+        layoutBeforeFullScreen = previous
+        ownsWindowFullScreen = !window.styleMask.contains(.fullScreen)
+        if ownsWindowFullScreen { window.toggleFullScreen(nil) }
+    }
+
+    func exitPlayerPresentation() async {
+        if playerLayout == .fullScreen {
+            if ownsWindowFullScreen, let window = playerWindow, window.styleMask.contains(.fullScreen) {
+                window.toggleFullScreen(nil)
+            } else {
+                await restorePlayerLayout()
+            }
+        } else if playerLayout == .theatre {
+            _ = await changePlayerLayout(to: .browsing)
+        } else if playerLayout == .floating {
+            await restoreFloatingWindow()
+        }
+    }
+
+    func leavePresentationForNavigation() async {
+        if playerLayout == .floating {
+            await restoreFloatingWindow(returnToBrowsing: true)
+            return
+        }
+        layoutBeforeFullScreen = .browsing
+        await exitPlayerPresentation()
+    }
+
+    func windowDidExitFullScreen(_ window: NSWindow) async {
+        guard playerLayout == .fullScreen, window === playerWindow else { return }
+        await restorePlayerLayout()
+    }
+
+    func togglePictureInPicture() async {
+        if playerLayout == .floating {
+            await restoreFloatingWindow()
+            return
+        }
+        let result = try? await webView.callAsyncJavaScript(
+            "return await globalThis.tubiDeskPresentation?.togglePiP();",
+            arguments: [:], in: nil, contentWorld: .defaultClient
+        ) as? String
+        switch result {
+        case "open": updatePictureInPicture(true)
+        case "closed": updatePictureInPicture(false)
+        case "disabled": playerNotice = "This video disables Picture in Picture."
+        case "noVideo", nil: playerNotice = "Open a Tubi video to use Picture in Picture."
+        default: await showFloatingWindow()
+        }
+    }
+
+    func updatePictureInPicture(_ active: Bool) {
+        isPictureInPicture = active
+        if active, playerLayout == .floating { Task { await restoreFloatingWindow() } }
+    }
+    func dismissPlayerNotice() { playerNotice = nil }
+
+    private func restorePlayerLayout() async {
+        ownsWindowFullScreen = false
+        playerWindow = nil
+        let previous = layoutBeforeFullScreen
+        layoutBeforeFullScreen = .browsing
+        if !(await changePlayerLayout(to: previous)) {
+            _ = await changePlayerLayout(to: .browsing)
+        }
+    }
+
+    private func showFloatingWindow() async {
+        guard let window = webView.window, let screen = window.screen else { return }
+        guard playerLayout != .fullScreen, !window.styleMask.contains(.fullScreen) else {
+            playerNotice = "Exit full screen to use the Floating Player in this window."
+            return
+        }
+        let previous = FloatingWindowState(
+            frame: window.frame, level: window.level, collectionBehavior: window.collectionBehavior,
+            minimumContentSize: window.contentMinSize, previousLayout: playerLayout
+        )
+        guard await changePlayerLayout(to: .floating) else { return }
+        playerWindow = window
+        floatingWindowState = previous
+        window.level = .floating
+        window.collectionBehavior.remove([.moveToActiveSpace, .fullScreenPrimary])
+        window.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])
+        await Task.yield()
+        window.contentMinSize = NSSize(width: 320, height: 180)
+        let visible = screen.visibleFrame
+        let width = min(440, visible.width * 0.55)
+        let height = min(width * 9 / 16 + 24, visible.height * 0.8)
+        window.setFrame(NSRect(x: visible.maxX - width - 16, y: visible.minY + 16, width: width, height: height), display: true)
+    }
+
+    private func restoreFloatingWindow(returnToBrowsing: Bool = false) async {
+        guard let window = playerWindow, let previous = floatingWindowState else { return }
+        floatingWindowState = nil
+        playerWindow = nil
+        let layout = returnToBrowsing ? .browsing : previous.previousLayout
+        if !(await changePlayerLayout(to: layout)) { _ = await changePlayerLayout(to: .browsing) }
+        window.level = previous.level
+        window.collectionBehavior = previous.collectionBehavior
+        window.contentMinSize = previous.minimumContentSize
+        window.setFrame(previous.frame, display: true)
+    }
+
+    private func changePlayerLayout(to layout: PlayerLayout) async -> Bool {
+        guard !changingPlayerLayout else { return false }
+        changingPlayerLayout = true
+        defer { changingPlayerLayout = false }
+        let result = try? await webView.callAsyncJavaScript(
+            "return globalThis.tubiDeskPresentation?.expand(layout) ?? false;",
+            arguments: ["layout": layout.rawValue], in: nil, contentWorld: .defaultClient
+        ) as? Bool
+        guard layout == .browsing || result == true else {
+            playerNotice = "Open a Tubi video to use this playback mode."
+            return false
+        }
+        playerLayout = layout
+        return true
     }
 
     func catalogueDetails(for title: TubiSite.TitlePage) async -> TubiTitleDetails? {

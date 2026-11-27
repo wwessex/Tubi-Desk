@@ -1,0 +1,139 @@
+import JavaScriptCore
+import Testing
+@testable import TubiDesk
+
+@MainActor
+struct PlayerPresentationTests {
+    @Test
+    func expansionPreservesTheVideoAndRestoresTheSiteControl() throws {
+        let context = try makeContext()
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('theatre')")?.toBool() == true)
+        #expect(context.evaluateScript("stage.hasAttribute('data-tubi-desk-stage')")?.toBool() == true)
+        #expect(context.evaluateScript("video.parentElement === wrapper")?.toBool() == true)
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('fullScreen'); button.getAttribute('aria-label')")?.toString() == "Exit full screen keyboard shortcut f")
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('browsing'); button.getAttribute('aria-label')")?.toString() == "Full screen keyboard shortcut f")
+        #expect(context.evaluateScript("stage.hasAttribute('data-tubi-desk-stage') || wrapper.hasAttribute('data-tubi-desk-layer')")?.toBool() == false)
+        #expect(context.exception == nil)
+    }
+
+    @Test
+    func theWebKitPictureInPictureRequestRespectsVideoRestrictions() throws {
+        let context = try makeContext()
+        #expect(context.evaluateScript("tubiDeskPresentation.togglePiP(); video.webkitPresentationMode")?.toString() == "picture-in-picture")
+        #expect(context.evaluateScript("tubiDeskPresentation.togglePiP(); video.webkitPresentationMode")?.toString() == "inline")
+        #expect(context.evaluateScript("video.disablePictureInPicture = true; tubiDeskPresentation.togglePiP(); video.webkitPresentationMode")?.toString() == "inline")
+        #expect(context.exception == nil)
+    }
+
+    @Test
+    func usesTheStandardRequestBeforeTheWebKitPresentationMode() throws {
+        let context = try makeContext()
+        context.evaluateScript("""
+            let requests = [];
+            document.pictureInPictureEnabled = true;
+            video.requestPictureInPicture = function() {
+                requests.push('standard');
+                document.pictureInPictureElement = this;
+                return Promise.resolve();
+            };
+            document.exitPictureInPicture = function() {
+                requests.push('exit');
+                document.pictureInPictureElement = null;
+                return Promise.resolve();
+            };
+            video.webkitSetPresentationMode = () => requests.push('legacy');
+            tubiDeskPresentation.togglePiP();
+            """)
+        #expect(context.evaluateScript("requests.join(',')")?.toString() == "standard")
+        #expect(context.evaluateScript("document.pictureInPictureElement === video")?.toBool() == true)
+        context.evaluateScript("tubiDeskPresentation.togglePiP()")
+        #expect(context.evaluateScript("requests.join(',')")?.toString() == "standard,exit")
+        #expect(context.exception == nil)
+    }
+
+    @Test
+    func triesWebKitIfTheStandardRequestRejectsAnOtherwiseEligibleVideo() throws {
+        let context = try makeContext()
+        context.evaluateScript("""
+            document.pictureInPictureEnabled = true;
+            video.requestPictureInPicture = () => Promise.reject({name: 'NotSupportedError'});
+            tubiDeskPresentation.togglePiP();
+            """)
+        #expect(context.evaluateScript("video.webkitPresentationMode")?.toString() == "picture-in-picture")
+        #expect(context.exception == nil)
+    }
+
+    @Test
+    func pictureInPictureControlsUseThePlaybackCommandOnlyInTheActivePlayer() throws {
+        let context = try makeContext()
+        context.evaluateScript("""
+            const pip = new Element();
+            const icon = new Element();
+            const settings = new Element();
+            const labelledPip = new Element();
+            const playerButtons = [button, pip, settings, labelledPip];
+            for (const control of playerButtons) control.matches = () => true;
+            stage.contains = element => playerButtons.includes(element);
+            pip.querySelector = selector => selector ===
+                "svg[viewBox='0 0 24 24'] path[d='M4 9V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3']" ? icon : null;
+            labelledPip.setAttribute('aria-label', 'Enter picture in picture');
+            function click(control, isTrusted = true, mouseButton = 0) {
+                const intercepted = [];
+                listeners.click({
+                    isTrusted, button: mouseButton, composedPath: () => [icon, control],
+                    preventDefault: () => intercepted.push('default'),
+                    stopImmediatePropagation: () => intercepted.push('propagation'),
+                });
+                return intercepted.join(',');
+            }
+            """)
+        #expect(context.evaluateScript("click(pip)")?.toString() == "default,propagation")
+        #expect(context.evaluateScript("click(labelledPip)")?.toString() == "default,propagation")
+        #expect(context.evaluateScript("click(settings)")?.toString() == "")
+        #expect(context.evaluateScript("click(pip, false)")?.toString() == "")
+        #expect(context.evaluateScript("click(pip, true, 2)")?.toString() == "")
+        #expect(context.evaluateScript("playerButtons.splice(1, 1); click(pip)")?.toString() == "")
+        #expect(context.evaluateScript("click(button); messages.join(',')")?.toString() == "pip,pip,fullScreen")
+        #expect(context.exception == nil)
+    }
+
+    private func makeContext() throws -> JSContext {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+            const location = { protocol: 'https:', port: '', hostname: 'tubitv.com' };
+            const listeners = {};
+            const messages = [];
+            const window = { webkit: { messageHandlers: { tubiDeskPresentation: { postMessage: event => messages.push(event) } } } };
+            function addEventListener(event, listener) { listeners[event] = listener; }
+            class Element {
+                constructor() { this.attributes = {}; this.isConnected = true; }
+                setAttribute(name, value) { this.attributes[name] = value; }
+                getAttribute(name) { return this.attributes[name]; }
+                hasAttribute(name) { return name in this.attributes; }
+                removeAttribute(name) { delete this.attributes[name]; }
+                matches() { return false; }
+                querySelector() { return null; }
+                remove() {}
+            }
+            const button = new Element();
+            button.setAttribute('aria-label', 'Full screen keyboard shortcut f');
+            const stage = new Element();
+            stage.querySelectorAll = () => [button];
+            const wrapper = new Element();
+            wrapper.parentElement = stage;
+            const video = new Element();
+            video.parentElement = wrapper;
+            video.closest = () => stage;
+            video.getBoundingClientRect = () => ({width: 720, height: 405});
+            video.webkitPresentationMode = 'inline';
+            video.webkitSupportsPresentationMode = mode => mode === 'picture-in-picture';
+            video.webkitSetPresentationMode = function(mode) { this.webkitPresentationMode = mode; };
+            const document = {
+                querySelectorAll: () => [video], documentElement: new Element(),
+                head: { append() {} }, createElement: () => new Element(),
+            };
+            """)
+        context.evaluateScript(TubiPlayerPresentation.source)
+        return context
+    }
+}

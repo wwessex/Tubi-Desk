@@ -8,7 +8,6 @@ struct TubiDeskApp: App {
     var body: some Scene {
         Window("Tubi Desk", id: "main") {
             DeskWindow(ratings: ratings, autoplayEnabled: autoplayEnabled)
-                .frame(minWidth: 760, minHeight: 520)
                 .preferredColorScheme(.dark)
                 .task { ratings.loadTMDB() }
         }
@@ -37,6 +36,12 @@ struct DeskKeyboardActions {
     let search: () -> Void
     let openLink: () -> Void
     let reload: (() -> Void)?
+    let theatreTitle: String
+    let theatre: (() -> Void)?
+    let fullScreenTitle: String
+    let fullScreen: (() -> Void)?
+    let pictureInPictureTitle: String
+    let pictureInPicture: (() -> Void)?
 }
 
 private struct DeskActionsKey: FocusedValueKey {
@@ -58,6 +63,17 @@ private struct DeskCommands: Commands {
             Button("Open Tubi Link…") { actions?.openLink() }
                 .keyboardShortcut("l")
                 .disabled(actions == nil)
+        }
+
+        CommandGroup(after: .toolbar) {
+            Button(actions?.theatreTitle ?? "Enter Theatre Mode") { actions?.theatre?() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(actions?.theatre == nil)
+            Button(actions?.fullScreenTitle ?? "Enter Full Screen Video") { actions?.fullScreen?() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(actions?.fullScreen == nil)
+            Button(actions?.pictureInPictureTitle ?? "Enter Picture in Picture") { actions?.pictureInPicture?() }
+                .disabled(actions?.pictureInPicture == nil)
         }
 
         CommandMenu("Browse") {

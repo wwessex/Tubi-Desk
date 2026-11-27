@@ -3,6 +3,17 @@ import Testing
 @testable import TubiDesk
 
 struct SiteTests {
+    @Test
+    func browsingStartsOnTubiRoutesWithoutForcingARegion() {
+        #expect(TubiSite.home.absoluteString == "https://tubitv.com/")
+        #expect(TubiSite.movies.absoluteString == "https://tubitv.com/movies")
+        #expect(TubiSite.series.absoluteString == "https://tubitv.com/tv-shows")
+        #expect(TubiSite.collection(.horror).absoluteString == "https://tubitv.com/category/horror")
+        #expect(TubiSite.collection(.cultClassics).absoluteString == "https://tubitv.com/category/cult_favorites")
+        #expect(TubiSite.collection(.thrillers).absoluteString == "https://tubitv.com/category/thrillers")
+        #expect(TubiSite.collection(.sciFiThrillers).absoluteString == "https://tubitv.com/category/sci_fi_thriller")
+    }
+
     @Test(arguments: [
         "https://tubitv.com/en-gb",
         "https://www.TUBITV.com:443/en-gb/movies"

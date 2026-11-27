@@ -35,8 +35,21 @@ struct BrowserPane: View {
             }
         }
         .background(DeskTheme.background)
+        .overlay(alignment: .topTrailing) {
+            if browser.playerLayout == .floating {
+                Button {
+                    Task { await browser.exitPlayerPresentation() }
+                } label: {
+                    Label("Restore Window", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .padding(8)
+            }
+        }
         .onAppear { browser.setMediaPlaybackSuspended(false) }
         .onDisappear {
+            guard !browser.isPictureInPicture else { return }
             browser.pauseMediaPlayback()
             browser.setMediaPlaybackSuspended(true)
         }

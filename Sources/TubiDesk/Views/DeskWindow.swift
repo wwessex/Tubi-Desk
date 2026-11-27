@@ -24,6 +24,7 @@ struct DeskWindow: View {
     }
 
     @State private var destination: Destination? = .discover
+    @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
     @State private var browser = TubiBrowser()
     @State private var resumePage: URL?
     @State private var library: LibraryStore?
@@ -37,7 +38,7 @@ struct DeskWindow: View {
     @State private var catalogueDetails: (id: String, details: TubiTitleDetails)?
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: presentationSidebarVisibility) {
             sidebar
                 .navigationSplitViewColumnWidth(min: 170, ideal: 214, max: 280)
         } detail: {
@@ -46,6 +47,9 @@ struct DeskWindow: View {
                 .background(DeskTheme.background)
         }
         .navigationSplitViewStyle(.balanced)
+        .frame(minWidth: browser.playerLayout == .floating ? 320 : 760, minHeight: browser.playerLayout == .floating ? 180 : 520)
+        .toolbarVisibility(browser.playerLayout == .floating ? .hidden : .automatic, for: .windowToolbar)
+        .windowToolbarFullScreenVisibility(.onHover)
         .toolbar { toolbar }
         .searchable(text: $query, isPresented: $searchIsPresented, placement: .toolbar, prompt: "Search Tubi")
         .onSubmit(of: .search, searchTubi)
@@ -56,11 +60,21 @@ struct DeskWindow: View {
         .onChange(of: destination) { old, new in
             if old == .website, new != .website {
                 browser.dismissExternalLink()
+                Task { await browser.leavePresentationForNavigation() }
             }
             if new == .website, browser.currentURL == nil, !browser.isLoading, browser.failure == nil {
                 browser.open(resumePage ?? TubiSite.home)
                 resumePage = nil
             }
+        }
+        .onChange(of: browser.currentURL.flatMap(TubiSite.titlePage(for:))?.id) { _, _ in
+            if browser.playerLayout != .browsing {
+                Task { await browser.leavePresentationForNavigation() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
+            guard let window = notification.object as? NSWindow else { return }
+            Task { await browser.windowDidExitFullScreen(window) }
         }
         .sheet(item: $editor) { item in
             switch item {
@@ -104,12 +118,12 @@ struct DeskWindow: View {
             }
         }
         .alert("Tubi Desk", isPresented: Binding(
-            get: { operationError != nil },
-            set: { if !$0 { operationError = nil } }
+            get: { operationError != nil || browser.playerNotice != nil },
+            set: { if !$0 { operationError = nil; browser.dismissPlayerNotice() } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(operationError ?? "")
+            Text(operationError ?? browser.playerNotice ?? "")
         }
         .alert("Open a link outside Tubi?", isPresented: Binding(
             get: { browser.externalURL != nil && destination == .website },
@@ -145,6 +159,14 @@ struct DeskWindow: View {
             Text("“\(title.name)” will also be removed from your favourites and collections.")
         }
         .tint(DeskTheme.accent)
+    }
+
+    private var presentationSidebarVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding {
+            browser.playerLayout == .browsing ? sidebarVisibility : .detailOnly
+        } set: { newValue in
+            if browser.playerLayout == .browsing { sidebarVisibility = newValue }
+        }
     }
 
     private var sidebar: some View {
@@ -300,6 +322,17 @@ struct DeskWindow: View {
                         .disabled(library == nil)
                         .help("Save this title to the watchlist on this Mac")
                     }
+                    if page.kind != .series || browser.playerLayout != .browsing {
+                        Menu {
+                            Button(theatreTitle, action: toggleTheatre)
+                                .disabled(browser.playerLayout == .fullScreen)
+                            Button(fullScreenTitle, action: toggleFullScreen)
+                            Button(pictureInPictureTitle, action: togglePictureInPicture)
+                        } label: {
+                            Label("Video Presentation", systemImage: "rectangle.inset.filled")
+                        }
+                        .help("Theatre, full screen and Picture in Picture")
+                    }
                 }
                 Button {
                     openInBrowser(browser.fallbackURL)
@@ -312,15 +345,37 @@ struct DeskWindow: View {
     }
 
     private var keyboardActions: DeskKeyboardActions {
-        DeskKeyboardActions(
+        let canPresent = destination == .website && browser.titlePage != nil
+        let reload: (() -> Void)? = destination == .website ? { browser.reload() } : nil
+        let theatre: (() -> Void)? = canPresent && (browser.playerLayout == .browsing || browser.playerLayout == .theatre) ? { toggleTheatre() } : nil
+        let fullScreen: (() -> Void)? = canPresent ? { toggleFullScreen() } : nil
+        let pictureInPicture: (() -> Void)? = canPresent ? { togglePictureInPicture() } : nil
+        return DeskKeyboardActions(
             discover: { destination = .discover },
             watchlist: { destination = .watchlist },
             favourites: { destination = .favourites },
             search: { searchIsPresented = true },
             openLink: { editor = .link },
-            reload: destination == .website ? { browser.reload() } : nil
+            reload: reload,
+            theatreTitle: theatreTitle,
+            theatre: theatre,
+            fullScreenTitle: fullScreenTitle,
+            fullScreen: fullScreen,
+            pictureInPictureTitle: pictureInPictureTitle,
+            pictureInPicture: pictureInPicture
         )
     }
+
+    private var theatreTitle: String { browser.playerLayout == .theatre ? "Exit Theatre Mode" : "Enter Theatre Mode" }
+    private var fullScreenTitle: String { browser.playerLayout == .fullScreen ? "Exit Full Screen Video" : "Enter Full Screen Video" }
+    private var pictureInPictureTitle: String {
+        if browser.playerLayout == .floating { return "Restore from Floating Player" }
+        return browser.isPictureInPicture ? "Exit Picture in Picture" : "Enter Picture in Picture"
+    }
+
+    private func toggleTheatre() { Task { await browser.toggleTheatre() } }
+    private func toggleFullScreen() { Task { await browser.togglePlayerFullScreen() } }
+    private func togglePictureInPicture() { Task { await browser.togglePictureInPicture() } }
 
     private func prepareLibrary() {
         guard library == nil else { return }
@@ -335,6 +390,8 @@ struct DeskWindow: View {
     private func changeAutoplay(to enabled: Bool) {
         guard browser.autoplayEnabled != enabled else { return }
         let page = browser.fallbackURL
+        let previous = browser
+        Task { await previous.leavePresentationForNavigation() }
         browser.pauseMediaPlayback()
         browser.setMediaPlaybackSuspended(true)
         catalogueDetails = nil

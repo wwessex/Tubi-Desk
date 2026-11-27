@@ -1,0 +1,191 @@
+import WebKit
+
+@MainActor
+final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
+    private static let channel = "tubiDeskPresentation"
+    weak var browser: TubiBrowser?
+
+    static var script: WKUserScript {
+        WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient)
+    }
+
+    func register(in controller: WKUserContentController) {
+        controller.add(self, contentWorld: .defaultClient, name: Self.channel)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let browser, message.webView === browser.webView, message.frameInfo.isMainFrame,
+              let origin = message.frameInfo.request.url, TubiSite.isTubiURL(origin),
+              let event = message.body as? String else { return }
+        switch event {
+        case "fullScreen": Task { await browser.togglePlayerFullScreen() }
+        case "exit": Task { await browser.exitPlayerPresentation() }
+        case "pip": Task { await browser.togglePictureInPicture() }
+        case "pipOn": browser.updatePictureInPicture(true)
+        case "pipOff": browser.updatePictureInPicture(false)
+        default: break
+        }
+    }
+
+    static let source = #"""
+    (() => {
+        if (location.protocol !== "https:" || location.port ||
+            !["tubitv.com", "www.tubitv.com"].includes(location.hostname)) return;
+        const notify = event => window.webkit?.messageHandlers?.\#(channel)?.postMessage(event);
+        const area = video => {
+            const bounds = video.getBoundingClientRect();
+            return bounds.width * bounds.height;
+        };
+        const inPiP = video => video && (video.webkitPresentationMode === "picture-in-picture" || document.pictureInPictureElement === video);
+        const videos = () => Array.from(document.querySelectorAll("video"));
+        const currentVideo = () => videos().find(inPiP) || videos().filter(video => area(video) > 0)
+            .sort((first, second) => Number(first.paused) - Number(second.paused) || area(second) - area(first))[0];
+
+        let expanded = false;
+        let stage = null;
+        let layers = [];
+        let style = null;
+        let fullScreenLabel = null;
+        const fullScreenControl = label => /^(?:enter |exit )?full[ -]?screen(?:\b|$)/i.test(label);
+        const pictureInPictureControl = (button, label) => {
+            if (label) return /^(?:enter |exit |toggle )?picture[ -]in[ -]picture(?:\b|$)/i.test(label);
+            // Tubi also renders this control without a label. Identify its icon independently of layout and CSS classes.
+            return Boolean(button.querySelector("svg[viewBox='0 0 24 24'] path[d='M4 9V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3']"));
+        };
+        const updateFullScreenLabel = layout => {
+            if (fullScreenLabel && layout !== "fullScreen") {
+                fullScreenLabel.button.setAttribute("aria-label", fullScreenLabel.original);
+                fullScreenLabel = null;
+            }
+            if (fullScreenLabel || layout !== "fullScreen") return;
+            const button = Array.from(stage?.querySelectorAll("button[aria-label]") || []).find(button =>
+                fullScreenControl(button.getAttribute("aria-label")));
+            if (button) {
+                fullScreenLabel = { button, original: button.getAttribute("aria-label") };
+                button.setAttribute("aria-label", "Exit full screen keyboard shortcut f");
+            }
+        };
+        const clearStage = () => {
+            updateFullScreenLabel("browsing");
+            stage?.removeAttribute("data-tubi-desk-stage");
+            for (const layer of layers) layer.removeAttribute("data-tubi-desk-layer");
+            layers = [];
+            stage = null;
+            style?.remove();
+            style = null;
+            document.documentElement?.removeAttribute("data-tubi-desk-expanded");
+            expanded = false;
+        };
+
+        const expand = layout => {
+            if (layout === "browsing") { clearStage(); return true; }
+            if (expanded && stage?.isConnected) { updateFullScreenLabel(layout); return true; }
+            const video = currentVideo();
+            const player = video?.closest("section");
+            if (!player || !document.head) return false;
+            clearStage();
+            stage = player;
+            for (let layer = video.parentElement; layer && layer !== player; layer = layer.parentElement) {
+                layer.setAttribute("data-tubi-desk-layer", "");
+                layers.push(layer);
+            }
+            style = document.createElement("style");
+            style.textContent = `
+                html[data-tubi-desk-expanded] { overflow: hidden !important; background: #000 !important; }
+                html[data-tubi-desk-expanded] body *:not([data-tubi-desk-stage], [data-tubi-desk-stage] *) {
+                    visibility: hidden !important;
+                }
+                [data-tubi-desk-stage] {
+                    visibility: visible !important;
+                    position: fixed !important; inset: 0 !important; z-index: 2147483646 !important;
+                    width: 100% !important; height: 100% !important; max-width: none !important;
+                    max-height: none !important; margin: 0 !important; padding: 0 !important;
+                    box-sizing: border-box !important; background: #000 !important;
+                }
+                [data-tubi-desk-layer] { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
+                [data-tubi-desk-stage] video { width: 100% !important; height: 100% !important; object-fit: contain !important; }
+            `;
+            document.head.append(style);
+            player.setAttribute("data-tubi-desk-stage", "");
+            document.documentElement.setAttribute("data-tubi-desk-expanded", "");
+            expanded = true;
+            updateFullScreenLabel(layout);
+            return true;
+        };
+
+        const canUseWebKitPiP = video => typeof video?.webkitSetPresentationMode === "function" &&
+            video.webkitSupportsPresentationMode?.("picture-in-picture");
+        const setWebKitPiP = async (video, entering) => {
+            video.webkitSetPresentationMode(entering ? "picture-in-picture" : "inline");
+            for (let attempt = 0; attempt < 20; attempt++) {
+                if (inPiP(video) === entering) return entering ? "open" : "closed";
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            return "unavailable";
+        };
+        const togglePiP = async () => {
+            const video = currentVideo();
+            if (!video) return "noVideo";
+            try {
+                if (inPiP(video)) {
+                    if (document.pictureInPictureElement === video && typeof document.exitPictureInPicture === "function") {
+                        await document.exitPictureInPicture();
+                        return "closed";
+                    }
+                    if (typeof video.webkitSetPresentationMode === "function") return await setWebKitPiP(video, false);
+                    return "unavailable";
+                }
+                if (video.disablePictureInPicture) return "disabled";
+
+                if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === "function") {
+                    try {
+                        await video.requestPictureInPicture();
+                        if (inPiP(video)) return "open";
+                    } catch (error) {
+                        if (error.name === "SecurityError") return "disabled";
+                    }
+                }
+                if (canUseWebKitPiP(video)) return await setWebKitPiP(video, true);
+            } catch (error) {
+                if (error.name === "SecurityError") return "disabled";
+            }
+            return "unavailable";
+        };
+
+        const intercept = event => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        };
+        const fullScreen = event => {
+            if (!currentVideo()?.closest("section")) return;
+            intercept(event);
+            notify("fullScreen");
+        };
+        addEventListener("click", event => {
+            if (!event.isTrusted || event.button !== 0) return;
+            const button = event.composedPath().find(node => node instanceof Element && node.matches("button, [role='button']"));
+            if (!button) return;
+            const label = button.getAttribute("aria-label") || button.getAttribute("title") || "";
+            if (fullScreenControl(label)) {
+                fullScreen(event);
+            } else if (pictureInPictureControl(button, label) && currentVideo()?.closest("section")?.contains(button)) {
+                intercept(event);
+                notify("pip");
+            }
+        }, true);
+        addEventListener("keydown", event => {
+            if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+            const target = event.target;
+            if (target instanceof Element && (target.isContentEditable || target.closest("input, textarea, select, [role='textbox']"))) return;
+            if (event.key === "Escape" && expanded) { intercept(event); notify("exit"); }
+            if (event.key.toLowerCase() === "f") fullScreen(event);
+        }, true);
+
+        const reportPiP = event => notify(inPiP(event.target) ? "pipOn" : "pipOff");
+        addEventListener("webkitpresentationmodechanged", reportPiP, true);
+        addEventListener("enterpictureinpicture", reportPiP, true);
+        addEventListener("leavepictureinpicture", reportPiP, true);
+        globalThis.tubiDeskPresentation = Object.freeze({ expand, togglePiP });
+    })();
+    """#
+}

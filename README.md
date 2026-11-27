@@ -4,10 +4,20 @@ Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s pu
 
 ## Watch and organise
 
-- Open a title through **Discover**, **Search Tubi** or **File → Open Tubi Link**. The toolbar includes **Open in Browser** for continuing in your default browser.
+- Open a title through **Discover**, **Search Tubi** or **File → Open Tubi Link**. **Browse Tubi** opens Home. Home, Films, TV Shows and genre shortcuts use Tubi’s general browsing routes, so Tubi selects the catalogue for your location. The toolbar includes **Open in Browser** for continuing in your default browser.
 - Select **Add to Local Watchlist** on a title page. Use the heart and actions menu on a Watchlist row to add that title to Favourites or to one or more custom collections. These lists are stored on this Mac. Removing a title from the Watchlist also removes it from Favourites and its collections.
 - Open **Tubi List & History** to access your Tubi account’s **My List** and viewing history. Use **Tubi Account** for account settings. Tubi opens its sign-in form when the requested page needs an active session.
-- Go to **Tubi Desk → Settings → Playback → Autoplay**. **On** allows Tubi to start videos automatically. **Off** waits for you to select **Play** in the Tubi player, so you can read the description first. The switch persists across launches. Changing it reloads the open Tubi page and starts a new embedded browsing history.
+- Go to **Tubi Desk → Settings → Playback → Autoplay**. **On** allows Tubi to start videos automatically. **Off** lets the title page load and waits for you to select **Play** in the Tubi player, so you can read the description first. The switch persists across launches. Changing it reloads the open Tubi page and starts a new embedded browsing history.
+
+### Playback modes
+
+Use the **Video Presentation** menu in the toolbar or the commands in **View** while a film or episode is open.
+
+- **Theatre Mode** expands the player inside the existing window and hides the sidebar and catalogue controls. Use **Shift–Command–T** to toggle it.
+- **Full Screen Video** fills the display with the same embedded player. Use Tubi’s full-screen control, **F** while the player has focus, or **Shift–Command–F**. Press **Escape** or select **Exit Full Screen Video** to return to the previous layout.
+- Select **Picture in Picture** in the video controls or **Enter Picture in Picture** in the **View** menu. This uses the system player when WebKit supports it for the video. When the system mode is unavailable, the app can keep the existing video in a compact **Floating Player** above other windows. Select **Restore Window** to return to browsing.
+
+Safari can offer native Picture in Picture for a title even when the embedded player cannot. Open the title in Safari, start playback and choose **Enter Picture in Picture** from Safari’s **Page Menu**. [Apple’s Safari video guide](https://support.apple.com/en-euro/guide/safari/ibrw27291639/mac)
 
 ## Release years and film ratings
 
@@ -34,7 +44,13 @@ make app
 
 ## Live service checks
 
-The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching and the WebKit autoplay policy. In an isolated macOS 26.6.2 guest, the UK catalogue tests confirmed that existing saves for the 2007 and 2021 films *Black Friday* acquired distinct release years, retained them after relaunch and displayed their separate IMDb scores from the imported dataset. The same guest verified that a UK film and TV episode started with Autoplay on, stayed paused with it off, and could be started manually. The Off setting survived a relaunch.
+The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.
+
+Build 5 was tested in an isolated macOS 26.6.2 guest on a UK internet connection. Home (**Browse Tubi**), Films, TV Shows, Horror, Thrillers, Sci-fi Thrillers and Cult Classics all loaded their catalogue pages. A live US or Canadian check is pending access to an authorised test environment in one of those countries.
+
+On *Black Friday* (2021), both the in-video Picture in Picture button and the **View** menu opened the Floating Player. Playback continued after restoring the window. Native system Picture in Picture from Tubi Desk remains unverified in this guest.
+
+Earlier checks in the same guest confirmed that existing saves for the 2007 and 2021 films *Black Friday* acquired distinct release years, retained them after relaunch and displayed their separate IMDb scores from the imported dataset. A UK film and TV episode started with Autoplay on, stayed paused with it off and could be started manually. The Off setting survived a relaunch.
 
 Catalogue availability, account sign-in, ads and protected playback depend on Tubi and WebKit. Check the first ad break, subtitles, full-screen controls and accessibility on your setup. For a playback or sign-in problem, try **Open in Browser**. Your browser and Tubi Desk each keep their own Tubi session. Live TMDB lookups require a valid read access token.
 

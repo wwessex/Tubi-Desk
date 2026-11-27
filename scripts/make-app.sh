@@ -46,6 +46,10 @@ install -m 755 "$products_dir/TubiDesk" "$contents/MacOS/TubiDesk"
 install -m 644 Config/Info.plist "$contents/Info.plist"
 install -m 644 Config/TubiDesk.icns "$contents/Resources/TubiDesk.icns"
 ditto --norsrc "$products_dir/TubiDesk_TubiDesk.bundle" "$contents/Resources/TubiDesk_TubiDesk.bundle"
+for localisation in Config/Localizations/*.lproj; do
+    ditto --norsrc "$localisation" "$contents/Resources/${localisation##*/}"
+    plutil -lint "$contents/Resources/${localisation##*/}/Localizable.strings"
+done
 
 plutil -lint "$contents/Info.plist" Config/TubiDesk.entitlements
 codesign --sign - --options runtime --entitlements Config/TubiDesk.entitlements "$staged_app"

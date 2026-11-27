@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct DiscoverView: View {
+    let directory: TubiCategoryDirectory
     let open: (URL) -> Void
     let openLink: () -> Void
+    @State private var categoryFilter = ""
 
     var body: some View {
         ScrollView {
@@ -41,6 +43,8 @@ struct DiscoverView: View {
                         }
                     }
                 }
+
+                allCategories
             }
             .frame(maxWidth: 1240)
             .padding(.horizontal, 30)
@@ -49,6 +53,53 @@ struct DiscoverView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(DeskTheme.background)
+        .task { await directory.load() }
+    }
+
+    private var allCategories: some View {
+        let filter = categoryFilter.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sections = directory.sections.compactMap { section -> TubiCategorySection? in
+            if filter.isEmpty || section.title.localizedStandardContains(filter) { return section }
+            let items = section.items.filter { $0.title.localizedStandardContains(filter) }
+            return items.isEmpty ? nil : TubiCategorySection(title: section.title, items: items)
+        }
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("All Categories")
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("All Categories on Tubi") { open(TubiSite.categories) }
+            }
+            if !directory.sections.isEmpty {
+                TextField("Filter Categories", text: $categoryFilter)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Filter Categories")
+                    .frame(maxWidth: 320)
+                if sections.isEmpty {
+                    ContentUnavailableView.search(text: filter)
+                } else {
+                    ForEach(sections) { section in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(section.title).font(.headline).accessibilityAddTraits(.isHeader)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), alignment: .leading)], alignment: .leading) {
+                                ForEach(section.items) { item in
+                                    Button { open(item.url) } label: {
+                                        Text(item.title).frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if directory.isLoading {
+                ProgressView("Loading Tubi categories…")
+            } else if directory.loadFailed {
+                Text("Tubi’s category list couldn’t load.").foregroundStyle(.secondary)
+                Button("Try Again") { Task { await directory.load(force: true) } }
+            }
+        }
     }
 
     private var hero: some View {
@@ -126,13 +177,13 @@ struct DiscoverView: View {
 }
 
 private struct GenreTile: Identifiable {
-    let title: String
+    let title: LocalizedStringKey
     let artwork: Artwork
     let category: TubiSite.Category
 
-    var id: String { title }
+    var id: String { category.rawValue }
 
-    static let all = [
+    @MainActor static let all = [
         Self(title: "Horror", artwork: .horror, category: .horror),
         Self(title: "Thrillers", artwork: .thriller, category: .thrillers),
         Self(title: "Sci-fi Thrillers", artwork: .scienceFiction, category: .sciFiThrillers),

@@ -1,3 +1,4 @@
+import JavaScriptCore
 import Foundation
 import SwiftData
 import Testing
@@ -6,6 +7,51 @@ import Testing
 struct TitleDetailsTests {
     private static let olderURL = URL(string: "https://tubitv.com/en-gb/movies/100005510/black-friday")!
     private static let newerURL = URL(string: "https://tubitv.com/en-gb/movies/100048003/black-friday")!
+
+    @Test @MainActor
+    func usesOnlyAnExactPublicFilmOrSeriesRecordForAnIMDbID() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+            const window = { __data: { video: { byId: {
+                '585218': { id: '585218', type: 'v', imdb_id: 'tt2023587' },
+                '0300021761': { id: '300021761', type: 's', imdb_id: 'tt0096708' },
+                '0300021762': { id: '300021762', type: 'v', imdb_id: 'tt0096709' },
+            } } } };
+            """)
+        context.evaluateScript("function lookup(titleID, recordType) {\n" + TubiTitleDetails.catalogueIMDbLookup + "\n}")
+        #expect(context.evaluateScript("lookup('585218', 'v')")?.toString() == "tt2023587")
+        #expect(context.evaluateScript("lookup('585218', 's')")?.isNull == true)
+        #expect(context.evaluateScript("lookup('300021761', 's')")?.toString() == "tt0096708")
+        #expect(context.evaluateScript("lookup('300021762', 's')")?.isNull == true)
+        context.evaluateScript("""
+            window.__REACT_QUERY_STATE__ = { queries: [
+                { state: { data: { pages: [
+                    { id: '300021761', type: 's', imdb_id: 'tt0096701' },
+                    { id: '585219', type: 'v', imdb_id: 'tt1234567' },
+                ] } } }
+            ] };
+            """)
+        #expect(context.evaluateScript("lookup('300021761', 's')")?.isNull == true)
+        #expect(context.evaluateScript("lookup('585219', 'v')")?.toString() == "tt1234567")
+        #expect(context.evaluateScript("lookup('585218', 'v')")?.toString() == "tt2023587")
+        #expect(context.exception == nil)
+    }
+
+    @Test @MainActor
+    func readsTheExactIMDbIDFromPublicPageDataWithoutExecutingScripts() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript(TubiTitleDetails.publicCatalogueIMDbParser)
+        let scripts = [
+            #"window.__data = {"video":{"byId":undefined},"title":"A title with undefined in it"};"#,
+            #"window.__REACT_QUERY_STATE__={"queries":[{"state":{"data":{"pages":[{"id":"585218","type":"v","imdb_id":"tt2023587"},undefined,{"id":"585219","type":"v","imdb_id":"tt1234567"}]}}}]};"#,
+            #"window.__data = {"video":{"byId":{"585218":{"id":"585218","type":"v","imdb_id":"tt9999999"}}}}; throw Error("Never run a fetched script");"#,
+        ]
+        let lookup = try #require(context.objectForKeyedSubscript("imdbIDFromPublicScripts"))
+        #expect(lookup.call(withArguments: [scripts, "585218", "v"])?.toString() == "tt2023587")
+        #expect(lookup.call(withArguments: [scripts, "585218", "s"])?.isNull == true)
+        #expect(lookup.call(withArguments: [scripts, "585220", "v"])?.isNull == true)
+        #expect(context.exception == nil)
+    }
 
     @Test(arguments: [(olderURL, 2007, "tt1048146"), (newerURL, 2021, "tt11649338")])
     func usesReleaseDateAndExternalIDFromTheMatchingTitle(url: URL, year: Int, imdbID: String) throws {

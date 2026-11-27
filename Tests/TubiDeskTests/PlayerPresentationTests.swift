@@ -10,9 +10,57 @@ struct PlayerPresentationTests {
         #expect(context.evaluateScript("tubiDeskPresentation.expand('theatre')")?.toBool() == true)
         #expect(context.evaluateScript("stage.hasAttribute('data-tubi-desk-stage')")?.toBool() == true)
         #expect(context.evaluateScript("video.parentElement === wrapper")?.toBool() == true)
-        #expect(context.evaluateScript("tubiDeskPresentation.expand('fullScreen'); button.getAttribute('aria-label')")?.toString() == "Exit full screen keyboard shortcut f")
+        #expect(context.evaluateScript("document.documentElement.getAttribute('data-tubi-desk-expanded')")?.toString() == "theatre")
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('floating'); document.documentElement.getAttribute('data-tubi-desk-expanded')")?.toString() == "floating")
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('fullScreen', 'Exit full screen keyboard shortcut f'); button.getAttribute('aria-label')")?.toString() == "Exit full screen keyboard shortcut f")
+        #expect(context.evaluateScript("document.documentElement.getAttribute('data-tubi-desk-expanded')")?.toString() == "fullScreen")
         #expect(context.evaluateScript("tubiDeskPresentation.expand('browsing'); button.getAttribute('aria-label')")?.toString() == "Full screen keyboard shortcut f")
+        #expect(context.evaluateScript("document.documentElement.hasAttribute('data-tubi-desk-expanded')")?.toBool() == false)
         #expect(context.evaluateScript("stage.hasAttribute('data-tubi-desk-stage') || wrapper.hasAttribute('data-tubi-desk-layer')")?.toBool() == false)
+        #expect(context.exception == nil)
+    }
+
+    @Test
+    func floatingPlayerFollowsReplacementAndKeepsThePageVisibleWhileWaiting() throws {
+        let context = try makeContext()
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('floating')")?.toBool() == true)
+        #expect(context.evaluateScript("!document.head.style.textContent.includes('visibility: hidden')")?.toBool() == true)
+        context.evaluateScript("""
+            video.isConnected = false;
+            stage.isConnected = false;
+            document.videos = [];
+            onPageChange();
+            """)
+        #expect(context.evaluateScript("!document.documentElement.hasAttribute('data-tubi-desk-expanded')")?.toBool() == true)
+        #expect(context.evaluateScript("messages.length")?.toInt32() == 0)
+        context.evaluateScript("""
+            const replacement = new Element();
+            const nextStage = new Element();
+            const nextWrapper = new Element();
+            replacement.parentElement = nextWrapper;
+            nextWrapper.parentElement = nextStage;
+            replacement.closest = () => nextStage;
+            replacement.getBoundingClientRect = video.getBoundingClientRect;
+            document.videos = [replacement];
+            onPageChange();
+            """)
+        #expect(context.evaluateScript("nextStage.hasAttribute('data-tubi-desk-stage') && nextWrapper.hasAttribute('data-tubi-desk-layer')")?.toBool() == true)
+        #expect(context.evaluateScript("document.documentElement.getAttribute('data-tubi-desk-expanded')")?.toString() == "floating")
+        #expect(context.evaluateScript("pendingTimer === null && messages.length === 0")?.toBool() == true)
+        context.evaluateScript("""
+            const newWrapper = new Element();
+            newWrapper.parentElement = nextStage;
+            replacement.parentElement = newWrapper;
+            onPageChange();
+            """)
+        #expect(context.evaluateScript("newWrapper.hasAttribute('data-tubi-desk-layer') && !nextWrapper.hasAttribute('data-tubi-desk-layer')")?.toBool() == true)
+        context.evaluateScript("""
+            replacement.getBoundingClientRect = () => ({width: 0, height: 0});
+            onVideoResize();
+            pendingTimer();
+            """)
+        #expect(context.evaluateScript("messages.join(',')")?.toString() == "floatingUnavailable")
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('browsing'); onPageChange === null")?.toBool() == true)
         #expect(context.exception == nil)
     }
 
@@ -103,6 +151,21 @@ struct PlayerPresentationTests {
             const location = { protocol: 'https:', port: '', hostname: 'tubitv.com' };
             const listeners = {};
             const messages = [];
+            let onPageChange = null;
+            let pendingTimer = null;
+            let onVideoResize = null;
+            class ResizeObserver {
+                constructor(callback) { this.callback = callback; }
+                observe() { onVideoResize = this.callback; }
+                disconnect() { onVideoResize = null; }
+            }
+            class MutationObserver {
+                constructor(callback) { this.callback = callback; }
+                observe() { onPageChange = this.callback; }
+                disconnect() { onPageChange = null; }
+            }
+            function setTimeout(callback) { pendingTimer = callback; return 1; }
+            function clearTimeout() { pendingTimer = null; }
             const window = { webkit: { messageHandlers: { tubiDeskPresentation: { postMessage: event => messages.push(event) } } } };
             function addEventListener(event, listener) { listeners[event] = listener; }
             class Element {
@@ -129,8 +192,8 @@ struct PlayerPresentationTests {
             video.webkitSupportsPresentationMode = mode => mode === 'picture-in-picture';
             video.webkitSetPresentationMode = function(mode) { this.webkitPresentationMode = mode; };
             const document = {
-                querySelectorAll: () => [video], documentElement: new Element(),
-                head: { append() {} }, createElement: () => new Element(),
+                videos: [video], querySelectorAll() { return this.videos; }, documentElement: new Element(),
+                head: { append(style) { this.style = style; } }, createElement: () => new Element(),
             };
             """)
         context.evaluateScript(TubiPlayerPresentation.source)

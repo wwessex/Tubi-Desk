@@ -21,7 +21,7 @@ struct LibraryView: View {
 
     private var heading: String {
         if let collection { return collection.name }
-        return destination == .favourites ? "Favourites" : "Watchlist"
+        return destination == .favourites ? String(localized: "Favourites") : String(localized: "Watchlist")
     }
 
     private var symbol: String {
@@ -29,7 +29,7 @@ struct LibraryView: View {
         return destination == .favourites ? "heart" : "bookmark"
     }
 
-    private var subtitle: String {
+    private var subtitle: LocalizedStringKey {
         if collection != nil { return "A collection from your watchlist." }
         if destination == .favourites { return "Titles you’ve marked with a heart on this Mac." }
         return "Films and TV shows saved on this Mac."
@@ -152,12 +152,12 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var emptyTitle: String {
+    private var emptyTitle: LocalizedStringKey {
         if collection != nil { return "This Collection Is Empty" }
         return destination == .favourites ? "No Local Favourites Yet" : "Your Local Watchlist Is Empty"
     }
 
-    private var emptyDescription: String {
+    private var emptyDescription: LocalizedStringKey {
         if collection != nil { return "Use a title’s menu in your watchlist to add it to this collection." }
         if destination == .favourites { return "Save a title to Watchlist and select its heart to favourite it on this Mac." }
         return "Open a title on Tubi and select Add to Local Watchlist in the toolbar to save it on this Mac."
@@ -198,7 +198,7 @@ struct LibraryView: View {
             .help("Open on Tubi")
 
             if let lookup = ratings.lookup(for: title) {
-                FilmRatingLinks(ratings: ratings, lookup: lookup)
+                TitleRatingLinks(ratings: ratings, lookup: lookup)
             }
 
             Button {
@@ -210,8 +210,8 @@ struct LibraryView: View {
             }
             .buttonStyle(.borderless)
             .foregroundStyle(isFavourite ? DeskTheme.accent : .secondary)
-            .accessibilityLabel(isFavourite ? "Remove \(titleWithYear) from Favourites" : "Add \(titleWithYear) to Favourites")
-            .help(isFavourite ? "Remove from Favourites" : "Add to Favourites")
+            .accessibilityLabel(isFavourite ? Text("Remove \(titleWithYear) from Favourites") : Text("Add \(titleWithYear) to Favourites"))
+            .help(isFavourite ? Text("Remove from Favourites") : Text("Add to Favourites"))
 
             Menu {
                 if !library.collections.isEmpty {
@@ -255,51 +255,12 @@ struct LibraryView: View {
     }
 }
 
-private struct FilmRatingLinks: View {
-    let ratings: FilmRatings
-    let lookup: FilmRatings.Lookup
-    @State private var result: (lookup: FilmRatings.Lookup, scores: FilmRatings.Scores)?
-
-    var body: some View {
-        HStack(spacing: 7) {
-            if result?.lookup == lookup, let scores = result?.scores {
-                if let score = scores.imdb {
-                    rating("IMDb", value: score, link: URL(string: "https://www.imdb.com/title/\(lookup.imdbID)/")!)
-                }
-                if let score = scores.tmdb {
-                    rating("TMDB", value: score.value, link: URL(string: "https://www.themoviedb.org/movie/\(score.movieID)")!)
-                }
-            }
-        }
-        .task(id: lookup) {
-            let scores = await ratings.scores(for: lookup)
-            if !Task.isCancelled { result = (lookup, scores) }
-        }
-    }
-
-    private func rating(_ source: String, value: Double, link: URL) -> some View {
-        let number = value.formatted(.number.precision(.fractionLength(1)))
-        return Link(destination: link) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(source).font(.caption2)
-                Text("\(number)/10").font(.caption.weight(.semibold)).monospacedDigit()
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background(DeskTheme.accent.opacity(0.10), in: .rect(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(source) rating, \(number) out of 10")
-        .help("Open on \(source)")
-    }
-}
-
 private extension TubiSite.TitlePage.Kind {
     var label: String {
         switch self {
-        case .film: "Film"
-        case .series: "TV series"
-        case .episode: "TV episode"
+        case .film: String(localized: "Film")
+        case .series: String(localized: "TV series")
+        case .episode: String(localized: "TV episode")
         }
     }
 }

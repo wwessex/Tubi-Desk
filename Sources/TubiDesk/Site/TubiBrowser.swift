@@ -12,6 +12,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let level: NSWindow.Level
         let collectionBehavior: NSWindow.CollectionBehavior
         let minimumContentSize: NSSize
+        let styleMask: NSWindow.StyleMask
         let previousLayout: PlayerLayout
     }
 
@@ -26,9 +27,11 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored private var ownsWindowFullScreen = false
     @ObservationIgnored private var changingPlayerLayout = false
     @ObservationIgnored private var floatingWindowState: FloatingWindowState?
+    @ObservationIgnored private(set) var isChangingFloatingWindowStyle = false
 
     private(set) var currentURL: URL?
     private(set) var pageTitle = ""
+    private(set) var documentRevision = 0
     private(set) var isLoading = false
     private(set) var progress = 0.0
     private(set) var canGoBack = false
@@ -48,6 +51,12 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var titlePage: TubiSite.TitlePage? {
         guard failure == nil, !isLoading, let currentURL else { return nil }
         return TubiSite.titlePage(for: currentURL)
+    }
+
+    var ratingTitlePage: TubiSite.TitlePage? {
+        guard failure == nil, let currentURL, let title = TubiSite.titlePage(for: currentURL),
+              requestedURL == nil || requestedURL.flatMap(TubiSite.titlePage(for:))?.id == title.id else { return nil }
+        return title
     }
 
     static func configuration(autoplayEnabled: Bool) -> WKWebViewConfiguration {
@@ -78,6 +87,16 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
             observe(\.url), observe(\.title), observe(\.estimatedProgress),
             observe(\.isLoading), observe(\.canGoBack), observe(\.canGoForward)
         ]
+    }
+
+    func prepareHome() {
+        guard currentURL == nil, requestedURL == nil, failure == nil else { return }
+        webView.setAllMediaPlaybackSuspended(true) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.currentURL == nil, self.requestedURL == nil else { return }
+                self.open(TubiSite.home)
+            }
+        }
     }
 
     func open(_ url: URL) {
@@ -179,10 +198,15 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         switch result {
         case "open": updatePictureInPicture(true)
         case "closed": updatePictureInPicture(false)
-        case "disabled": playerNotice = "This video disables Picture in Picture."
-        case "noVideo", nil: playerNotice = "Open a Tubi video to use Picture in Picture."
+        case "disabled": playerNotice = String(localized: "This video disables Picture in Picture.")
+        case "noVideo", nil: playerNotice = String(localized: "Open a Tubi video to use Picture in Picture.")
         default: await showFloatingWindow()
         }
+    }
+
+    func restoreUnavailableFloatingPlayer() async {
+        guard playerLayout == .floating else { return }
+        await restoreFloatingWindow(returnToBrowsing: true)
     }
 
     func updatePictureInPicture(_ active: Bool) {
@@ -204,12 +228,14 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private func showFloatingWindow() async {
         guard let window = webView.window, let screen = window.screen else { return }
         guard playerLayout != .fullScreen, !window.styleMask.contains(.fullScreen) else {
-            playerNotice = "Exit full screen to use the Floating Player in this window."
+            playerNotice = String(localized: "Exit full screen to use the Floating Player in this window.")
             return
         }
         let previous = FloatingWindowState(
             frame: window.frame, level: window.level, collectionBehavior: window.collectionBehavior,
-            minimumContentSize: window.contentMinSize, previousLayout: playerLayout
+            minimumContentSize: window.contentMinSize,
+            styleMask: window.styleMask,
+            previousLayout: playerLayout
         )
         guard await changePlayerLayout(to: .floating) else { return }
         playerWindow = window
@@ -218,10 +244,12 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         window.collectionBehavior.remove([.moveToActiveSpace, .fullScreenPrimary])
         window.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])
         await Task.yield()
+        // Hiding the SwiftUI toolbar leaves the native title bar above the video.
+        setFloatingWindowStyle(window.styleMask.subtracting(.titled), on: window)
         window.contentMinSize = NSSize(width: 320, height: 180)
         let visible = screen.visibleFrame
-        let width = min(440, visible.width * 0.55)
-        let height = min(width * 9 / 16 + 24, visible.height * 0.8)
+        let width = min(440, visible.width * 0.55, visible.height * 0.8 * 16 / 9)
+        let height = width * 9 / 16
         window.setFrame(NSRect(x: visible.maxX - width - 16, y: visible.minY + 16, width: width, height: height), display: true)
     }
 
@@ -233,8 +261,16 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         if !(await changePlayerLayout(to: layout)) { _ = await changePlayerLayout(to: .browsing) }
         window.level = previous.level
         window.collectionBehavior = previous.collectionBehavior
+        setFloatingWindowStyle(previous.styleMask, on: window)
         window.contentMinSize = previous.minimumContentSize
         window.setFrame(previous.frame, display: true)
+    }
+
+    private func setFloatingWindowStyle(_ style: NSWindow.StyleMask, on window: NSWindow) {
+        // AppKit temporarily detaches the content view when the title bar changes.
+        isChangingFloatingWindowStyle = true
+        defer { isChangingFloatingWindowStyle = false }
+        window.styleMask = style
     }
 
     private func changePlayerLayout(to layout: PlayerLayout) async -> Bool {
@@ -242,11 +278,14 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         changingPlayerLayout = true
         defer { changingPlayerLayout = false }
         let result = try? await webView.callAsyncJavaScript(
-            "return globalThis.tubiDeskPresentation?.expand(layout) ?? false;",
-            arguments: ["layout": layout.rawValue], in: nil, contentWorld: .defaultClient
+            "return globalThis.tubiDeskPresentation?.expand(layout, exitFullScreenLabel) ?? false;",
+            arguments: [
+                "layout": layout.rawValue,
+                "exitFullScreenLabel": String(localized: "Exit full screen keyboard shortcut f"),
+            ], in: nil, contentWorld: .defaultClient
         ) as? Bool
         guard layout == .browsing || result == true else {
-            playerNotice = "Open a Tubi video to use this playback mode."
+            playerNotice = String(localized: "Open a Tubi video to use this playback mode.")
             return false
         }
         playerLayout = layout
@@ -254,7 +293,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func catalogueDetails(for title: TubiSite.TitlePage) async -> TubiTitleDetails? {
-        guard titlePage?.id == title.id else { return nil }
+        guard ratingTitlePage?.id == title.id else { return nil }
         let result = try? await webView.callAsyncJavaScript(
             """
             return JSON.stringify({
@@ -267,8 +306,23 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
             """,
             arguments: [:], in: nil, contentWorld: .defaultClient
         )
-        guard titlePage?.id == title.id, let document = result as? String else { return nil }
-        return TubiTitleDetails.read(document: document, for: title)
+        guard ratingTitlePage?.id == title.id, let document = result as? String,
+              let details = TubiTitleDetails.read(document: document, for: title) else { return nil }
+        guard details.imdbID == nil, let imdbID = await catalogueIMDbID(for: title) else { return details }
+        return TubiTitleDetails(name: details.name, releaseYear: details.releaseYear, imdbID: imdbID)
+    }
+
+    func catalogueIMDbID(for title: TubiSite.TitlePage, fromPublicDocument: Bool = false) async -> String? {
+        guard title.kind != .episode, ratingTitlePage?.url == title.url,
+              let titleID = title.id.split(separator: "/").last else { return nil }
+        var arguments = ["titleID": String(titleID), "recordType": title.kind == .series ? "s" : "v"]
+        if fromPublicDocument { arguments["pageURL"] = title.url.absoluteString }
+        let id = try? await webView.callAsyncJavaScript(
+            fromPublicDocument ? TubiTitleDetails.publicCatalogueIMDbLookup : TubiTitleDetails.catalogueIMDbLookup,
+            arguments: arguments, in: nil, contentWorld: fromPublicDocument ? .defaultClient : .page
+        ) as? String
+        guard !Task.isCancelled, ratingTitlePage?.url == title.url, let id, IMDbTitleID.number(in: id) != nil else { return nil }
+        return id
     }
 
     private func load(_ request: URLRequest) {
@@ -295,6 +349,10 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     private func updateState(acceptDocumentTitle: Bool = false) {
         let url = webView.url.flatMap { TubiSite.allowsEmbeddedNavigation(to: $0) ? $0 : nil }
+        // WebKit can complete a same-document history traversal without calling didFinish.
+        if let url, url == requestedURL, !webView.isLoading {
+            requestedURL = nil
+        }
         let title = webView.title ?? ""
         if acceptDocumentTitle || title != lastObservedTitle {
             staleTitle = nil
@@ -363,7 +421,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private func markBlockedRedirect() {
         guard activeNavigation != nil, let requestedURL else { return }
         failedURL = requestedURL
-        failure = "This Tubi page redirected outside the web player. Open it in your browser to continue."
+        failure = String(localized: "This Tubi page redirected outside the web player. Open it in your browser to continue.")
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
@@ -376,12 +434,12 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let disposition = response?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased()
         if !navigationResponse.canShowMIMEType || disposition?.hasPrefix("attachment") == true {
             failedURL = url
-            failure = "This page cannot be displayed in the app. Open it in your browser to continue."
+            failure = String(localized: "This page cannot be displayed in the app. Open it in your browser to continue.")
             return .cancel
         }
         if let response, response.statusCode >= 400 {
             failedURL = url
-            failure = "Tubi returned HTTP \(response.statusCode). Try again or open this page in your browser."
+            failure = String(localized: "Tubi returned HTTP \(response.statusCode). Try again or open this page in your browser.")
         }
         return .allow
     }
@@ -398,6 +456,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         activeNavigation = nil
         requestedURL = nil
         updateState(acceptDocumentTitle: true)
+        documentRevision += 1
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
@@ -411,7 +470,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         activeNavigation = nil
         failedURL = fallbackURL
-        failure = "The web player stopped responding. Reload the page to continue."
+        failure = String(localized: "The web player stopped responding. Reload the page to continue.")
         updateState()
     }
 

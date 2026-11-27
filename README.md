@@ -2,12 +2,51 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
+Version 0.2 adds a filterable Discover catalogue, automatic IMDb ratings updates and optional TMDB scores on title pages and saved titles.
+
+## Screenshots
+
+![Discover with genre shortcuts and the filterable All Categories directory](docs/screenshots/discover.jpg)
+
+<details>
+<summary>Title ratings, Watchlist, Favourites and playback controls</summary>
+
+**Title ratings**
+
+![Mama’s title page with IMDb and TMDB scores in the window toolbar](docs/screenshots/title-ratings.jpg)
+
+**Watchlist**
+
+![The local Watchlist with saved titles, a release year and rating badges](docs/screenshots/watchlist.jpg)
+
+**Favourites**
+
+![A favourite film with its release year, ratings and selected heart](docs/screenshots/favourites.jpg)
+
+**Ratings settings**
+
+![Ratings settings with automatic IMDb updates enabled and TMDB connected](docs/screenshots/ratings-settings.jpg)
+
+**Playback settings**
+
+![Playback settings with Autoplay turned off](docs/screenshots/playback-settings.jpg)
+
+**Floating Player**
+
+![Floating Player showing Tubi’s content rating notice, playback controls and Restore Window](docs/screenshots/floating-player.jpg)
+
+</details>
+
 ## Watch and organise
 
-- Open a title through **Discover**, **Search Tubi** or **File → Open Tubi Link**. **Browse Tubi** opens Home. Home, Films, TV Shows and genre shortcuts use Tubi’s general browsing routes, so Tubi selects the catalogue for your location. The toolbar includes **Open in Browser** for continuing in your default browser.
+- Open a title through **Discover**, **Search Tubi** or **File → Open Tubi Link**. Discover includes shortcuts to Home, Films, TV Shows and genres, plus a filterable directory from Tubi’s public **All Categories** page. The app prepares Home in the background with media suspended to shorten the first visit. Use **Open in Browser** to continue in your default browser.
 - Select **Add to Local Watchlist** on a title page. Use the heart and actions menu on a Watchlist row to add that title to Favourites or to one or more custom collections. These lists are stored on this Mac. Removing a title from the Watchlist also removes it from Favourites and its collections.
 - Open **Tubi List & History** to access your Tubi account’s **My List** and viewing history. Use **Tubi Account** for account settings. Tubi opens its sign-in form when the requested page needs an active session.
 - Go to **Tubi Desk → Settings → Playback → Autoplay**. **On** allows Tubi to start videos automatically. **Off** lets the title page load and waits for you to select **Play** in the Tubi player, so you can read the description first. The switch persists across launches. Changing it reloads the open Tubi page and starts a new embedded browsing history.
+
+### App language
+
+The native interface follows your macOS language preference, including any per-app language setting. Tubi Desk provides British, Canadian and US English and French. The embedded website uses Tubi’s own language settings.
 
 ### Playback modes
 
@@ -15,19 +54,22 @@ Use the **Video Presentation** menu in the toolbar or the commands in **View** w
 
 - **Theatre Mode** expands the player inside the existing window and hides the sidebar and catalogue controls. Use **Shift–Command–T** to toggle it.
 - **Full Screen Video** fills the display with the same embedded player. Use Tubi’s full-screen control, **F** while the player has focus, or **Shift–Command–F**. Press **Escape** or select **Exit Full Screen Video** to return to the previous layout.
-- Select **Picture in Picture** in the video controls or **Enter Picture in Picture** in the **View** menu. This uses the system player when WebKit supports it for the video. When the system mode is unavailable, the app can keep the existing video in a compact **Floating Player** above other windows. Select **Restore Window** to return to browsing.
+- Select **Picture in Picture** in the video controls or **Enter Picture in Picture** in the **View** menu. This uses the system player when WebKit supports it for the video. When the system mode is unavailable, the app can keep the existing video in a compact **Floating Player** above other windows. Select **Restore Window** to return to browsing. If Tubi removes the video player, the window restores itself so you can see Tubi’s page.
 
 Safari can offer native Picture in Picture for a title even when the embedded player cannot. Open the title in Safari, start playback and choose **Enter Picture in Picture** from Safari’s **Page Menu**. [Apple’s Safari video guide](https://support.apple.com/en-euro/guide/safari/ibrw27291639/mac)
 
-## Release years and film ratings
+## Release years and ratings
 
 A saved title shows its release year when Tubi publishes one. Open a title saved by an older build once to pick up its year. The year then appears in the Watchlist, Favourites and Collections across launches. The local library stores titles by Tubi catalogue ID, so films with the same name keep separate entries.
 
-Open **Tubi Desk → Settings → Ratings** to configure a source. Scores appear when the source has a rating for the exact IMDb title ID published by Tubi.
+Scores appear in the title-page toolbar and in local library rows for films, series and episodes. Tubi Desk uses the IMDb ID published by Tubi when available. With TMDB access, films and series can also match a unique exact name and release year. Titles without a reliable match show no score.
 
-- **IMDb** accepts the official `title.ratings.tsv.gz` or uncompressed `title.ratings.tsv` file for personal, non-commercial use. Replace the file to refresh the snapshot. [IMDb datasets](https://data.imdb.com/non-commercial-datasets/)
-- **TMDB** resolves films through its documented API. Supply a read access token with permission for your use. Tubi Desk saves the token in Keychain. [TMDB API access](https://developer.themoviedb.org/docs/authentication-application) · [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq)
-- **Rotten Tomatoes** provides application access through its licensing programme. Display is pending approved data access. [Rotten Tomatoes licensing](https://www.rottentomatoes.com/help_desk/licensing)
+- **IMDb** downloads its official `title.ratings.tsv.gz` file directly to this Mac for personal, non-commercial use. Tubi Desk checks for updates daily when ratings are used. **Settings → Ratings** offers a manual refresh and a switch for automatic updates. [IMDb datasets](https://data.imdb.com/non-commercial-datasets/)
+- **TMDB** resolves films, series and episodes through its documented API. Enter your **API Read Access Token** under **Settings → Ratings** and select **Connect TMDB**. Tubi Desk validates the token and saves it in Keychain. [TMDB API access](https://developer.themoviedb.org/docs/authentication-application) · [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq)
+
+## Regional availability
+
+Home, Films, TV Shows and genre shortcuts use region-neutral Tubi routes. Tubi chooses the catalogue for your location. Browsing should work in countries where Tubi offers web access. Live testing has covered the UK. The US, Canada and other supported regions have yet to be verified in Tubi Desk. Catalogue availability, account access, advertising and protected playback depend on the region and Tubi’s embedded player. [Tubi’s supported devices outside the US](https://tubitv.com/help-center/About-Tubi/articles/4409969055259)
 
 ## Build and test
 
@@ -46,29 +88,12 @@ make app
 
 The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.
 
-Build 5 was tested in an isolated macOS 26.6.2 guest on a UK internet connection. Home (**Browse Tubi**), Films, TV Shows, Horror, Thrillers, Sci-fi Thrillers and Cult Classics all loaded their catalogue pages. A live US or Canadian check is pending access to an authorised test environment in one of those countries.
+Live checks in an isolated macOS 26.6.2 guest on a UK connection confirmed that Home (**Browse Tubi**), Films, TV Shows, Horror, Thrillers, Sci-fi Thrillers and Cult Classics opened their catalogue pages. IMDb and TMDB scores appeared for a film, a series and an episode, and their badges opened the corresponding provider pages. Scores also appeared when opening titles from Search. Using Back and Forward between titles opened from Discover restored each title’s scores.
 
 On *Black Friday* (2021), both the in-video Picture in Picture button and the **View** menu opened the Floating Player. Playback continued after restoring the window. Native system Picture in Picture from Tubi Desk remains unverified in this guest.
 
-Earlier checks in the same guest confirmed that existing saves for the 2007 and 2021 films *Black Friday* acquired distinct release years, retained them after relaunch and displayed their separate IMDb scores from the imported dataset. A UK film and TV episode started with Autoplay on, stayed paused with it off and could be started manually. The Off setting survived a relaunch.
+Earlier checks in the same guest confirmed that existing saves for the 2007 and 2021 films *Black Friday* acquired distinct release years, retained them after relaunch and displayed separate IMDb scores. A UK film and TV episode started with Autoplay on, stayed paused with it off and could be started manually. The Off setting survived a relaunch.
 
 Catalogue availability, account sign-in, ads and protected playback depend on Tubi and WebKit. Check the first ad break, subtitles, full-screen controls and accessibility on your setup. For a playback or sign-in problem, try **Open in Browser**. Your browser and Tubi Desk each keep their own Tubi session. Live TMDB lookups require a valid read access token.
 
-Tubi lists web access in the UK and officially supports Safari, Chrome, Firefox and Edge. [Tubi supported devices](https://tubitv.com/help-center/About-Tubi/articles/4409969055259) · [Tubi supported browsers](https://tubitv.com/static/supported-browsers)
-
-## Discover artwork
-
-The Discover screen uses original artwork generated with the built-in image tool. The JPEG assets are in `Sources/TubiDesk/Resources`.
-
-<details>
-<summary>Image generation prompts</summary>
-
-**Cinema hero**
-
-> Use case: photorealistic-natural. Original editorial artwork for a macOS film discovery app, very wide landscape roughly 2.6:1, to be cropped to a 2.5:1 hero. Cinematic still of a retro independent cinema exterior at blue hour on a rainy London side street, an elegantly lit blank marquee, purple neon lining the canopy, plum and ink-blue night, warm pale amber spill from the glass doors reflecting on wet tarmac. The right two-thirds carry the theatre geometry and the doorway is near the right third; the left 40% is nearly black shadow with subdued rain haze, suitable for white native SwiftUI text laid over later. Keep ground and roof within the middle horizontal 70% for safe cropping. Real cinematic composition, shot on 35mm film, premium high-end contemporary editorial colour grade, atmospheric with richer highlights on the right. No people necessary. Do not render any legible characters, logos, graphic overlay, interface, badges, layout or borders. Artwork only.
-
-**Genre artwork**
-
-> Use case: photorealistic-natural. Create one production artwork sheet composed of exactly four cinematic film stills in an edge-to-edge 2x2 contact sheet, equal rectangular quadrants, no gutters, no divider lines, no frames, no graphic overlays and no text. Overall wide 16:9. Each quadrant will be cropped out into a standalone macOS film genre tile, with no overlap across quadrant boundaries. Position visual interest within the centre-right of each quadrant, with lower edges moderately dark for overlaid labels to be added separately. Top-left HORROR: distant dark hilltop stone house seen from a low angle with a single crimson window, bare trees and plum/red ground fog at late night, no human figures. Top-right THRILLER: a lone distant silhouette at the vanishing point of a rain-soaked alley, cyan practical lighting and warm amber street lamps. Bottom-left SCI-FI: observatory in a dark desert beneath a huge violet-blue eclipsed planet, crisp atmospheric light. Bottom-right CULT CLASSICS: a pair of retro American muscle car taillights on an isolated desert highway under sunset-orange clouds and mauve distant mountains, car low and right, fine analogue texture. All four have distinct restrained colour grades, dark luminous high-end screening programme imagery, realistic photography and compelling graphic silhouettes. No letters, no watermark, no typography, no decorative marks. Put the crossing of the four straight edges at the exact image centre.
-
-</details>
+Tubi officially supports Safari, Chrome, Firefox and Edge for web playback. [Tubi’s supported browsers](https://tubitv.com/static/supported-browsers)

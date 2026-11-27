@@ -25,12 +25,32 @@ struct FilmRatingsTests {
         configuration.protocolClasses = [TMDBProtocol.self]
         let client = TMDBRatings(token: "fixture-token", session: URLSession(configuration: configuration))
         try await client.validate()
-        #expect(await client.score(for: "tt1048146") == TMDBScore(value: 4.2, movieID: 42))
-        #expect(await client.score(for: "tt11649338") == nil)
-        #expect(await client.score(for: "tt0000001") == nil)
-        #expect(await client.score(for: "tt0000002") == nil)
-        #expect(await client.score(for: "tt0000003") == nil)
-        #expect(await client.score(for: "tt1048146?otherTitle=true") == nil)
+        func film(_ id: String) async -> TMDBScore? {
+            await client.match(.init(kind: .film, imdbID: id, name: nil, year: nil))?.score
+        }
+        #expect(await film("tt1048146") == TMDBScore(value: 4.2, url: URL(string: "https://www.themoviedb.org/movie/42")!))
+        #expect(await film("tt11649338") == nil)
+        #expect(await film("tt0000001") == nil)
+        #expect(await film("tt0000002") == nil)
+        #expect(await film("tt0000003") == nil)
+        #expect(await film("tt1048146?otherTitle=true") == nil)
+    }
+
+    @Test
+    func keepsSeriesAndEpisodeScoresSeparate() throws {
+        let data = Data(#"{ "movie_results": [], "tv_results": [{"id": 2490,"vote_count": 5,"vote_average": 8.2}], "tv_episode_results": [{"id": 7,"show_id": 2490,"season_number": 1,"episode_number": 2,"vote_count": 3,"vote_average": 7.1}] }"#.utf8)
+        #expect(try TMDBRatings.decodeScore(from: data, kind: .series)?.url.path() == "/tv/2490")
+        #expect(try TMDBRatings.decodeScore(from: data, kind: .episode)?.url.path() == "/tv/2490/season/1/episode/2")
+        #expect(try TMDBRatings.decodeScore(from: data, kind: .film) == nil)
+    }
+
+    @Test
+    func matchesOnlyAnUnambiguousExactNameAndYearInTMDBSearch() throws {
+        let data = Data(#"{ "total_pages": 1, "results": [{"id": 1,"name": "The IT Crowd","first_air_date": "2006-02-03"},{"id": 2,"name": "The I.T. Crowd","first_air_date": "2007-01-01"},{"id": 3,"name": "The I.T. Crowd: Extras","first_air_date": "2006-02-03"}] }"#.utf8)
+        #expect(try TMDBRatings.uniqueSearchResult(from: data, name: "The I.T. Crowd", year: 2006)?.id == 1)
+        #expect(try TMDBRatings.uniqueSearchResult(from: data, name: "The I.T. Crowd", year: 2005) == nil)
+        let ambiguous = Data(#"{ "total_pages": 1, "results": [{"id": 1,"title": "Collision","release_date": "2000-02-03"},{"id": 2,"title": "Collision","release_date": "2000-01-01"}] }"#.utf8)
+        #expect(try TMDBRatings.uniqueSearchResult(from: ambiguous, name: "Collision", year: 2000) == nil)
     }
 
     private final class TMDBProtocol: URLProtocol, @unchecked Sendable {

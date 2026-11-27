@@ -2,6 +2,7 @@ import Foundation
 
 enum TubiSite {
     static let home = URL(string: "https://tubitv.com/")!
+    static let categories = home.appending(path: "categories")
     static let movies = home.appending(path: "movies")
     static let series = home.appending(path: "tv-shows")
     static let account = URL(string: "https://tubitv.com/account")!

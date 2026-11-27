@@ -35,6 +35,15 @@ struct BrowserPane: View {
             }
         }
         .background(DeskTheme.background)
+        .overlay(alignment: .top) {
+            if browser.playerLayout == .floating {
+                Color.clear
+                    .frame(height: 12)
+                    .contentShape(Rectangle())
+                    .gesture(WindowDragGesture())
+                    .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if browser.playerLayout == .floating {
                 Button {
@@ -49,7 +58,7 @@ struct BrowserPane: View {
         }
         .onAppear { browser.setMediaPlaybackSuspended(false) }
         .onDisappear {
-            guard !browser.isPictureInPicture else { return }
+            guard !browser.isPictureInPicture, !browser.isChangingFloatingWindowStyle else { return }
             browser.pauseMediaPlayback()
             browser.setMediaPlaybackSuspended(true)
         }

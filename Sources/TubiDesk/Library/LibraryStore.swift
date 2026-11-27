@@ -55,10 +55,10 @@ enum LibraryError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .emptyCollectionName: "Enter a name for the collection."
-        case .duplicateCollectionName: "A collection with that name already exists."
-        case .missingTitle: "This title is no longer in your watchlist."
-        case .missingCollection: "This collection is no longer in your library."
+        case .emptyCollectionName: String(localized: "Enter a name for the collection.")
+        case .duplicateCollectionName: String(localized: "A collection with that name already exists.")
+        case .missingTitle: String(localized: "This title is no longer in your watchlist.")
+        case .missingCollection: String(localized: "This collection is no longer in your library.")
         }
     }
 }

@@ -23,6 +23,69 @@ struct TubiTitleDetails: Equatable, Sendable {
         return Self(name: name == "" ? nil : name, releaseYear: year, imdbID: imdbIDs.count == 1 ? imdbIDs.first : nil)
     }
 
+    private static let catalogueIMDbMatcher = #"""
+        function imdbIDFromCatalogue(state, reactState, titleID, recordType) {
+            const catalogue = state?.video?.byId;
+            const records = [catalogue?.[titleID], catalogue?.[titleID.padStart(10, "0")]];
+            const queries = reactState?.queries;
+            if (Array.isArray(queries)) {
+                for (const query of queries.slice(0, 128)) {
+                    const pages = query?.state?.data?.pages;
+                    if (Array.isArray(pages)) records.push(...pages.slice(0, 16));
+                }
+            }
+            const matches = new Set(records.filter(record =>
+                record?.type === recordType && String(record.id) === titleID && /^tt[0-9]{7,17}$/.test(record.imdb_id)
+            ).map(record => record.imdb_id));
+            return matches.size === 1 ? [...matches][0] : null;
+        }
+        """#
+
+    // Return only the exact IMDb identifier. Keep account and playback data inside the page.
+    static let catalogueIMDbLookup = catalogueIMDbMatcher + """
+
+        return imdbIDFromCatalogue(window.__data, window.__REACT_QUERY_STATE__, titleID, recordType);
+        """
+
+    static let publicCatalogueIMDbParser = catalogueIMDbMatcher + #"""
+
+        function imdbIDFromPublicScripts(scripts, titleID, recordType) {
+            const states = {};
+            for (const script of scripts) {
+                const assignment = script.trim().match(/^window\.(__data|__REACT_QUERY_STATE__)\s*=\s*(\{[\s\S]*\})\s*;?$/);
+                if (!assignment) continue;
+                // Tubi serialises absent properties as undefined. Leave quoted strings intact.
+                const json = assignment[2].replace(/"(?:[^"\\]|\\[\s\S])*"|\bundefined\b/g, value =>
+                    value === "undefined" ? "null" : value
+                );
+                try { states[assignment[1]] = JSON.parse(json); } catch { }
+            }
+            return imdbIDFromCatalogue(states.__data, states.__REACT_QUERY_STATE__, titleID, recordType);
+        }
+        """#
+
+    static let publicCatalogueIMDbLookup = publicCatalogueIMDbParser + #"""
+
+        const url = new URL(pageURL);
+        if (url.origin !== location.origin) return null;
+        const request = new AbortController();
+        const timeout = setTimeout(() => request.abort(), 5000);
+        try {
+            const response = await fetch(url, {
+                credentials: "omit", redirect: "error", signal: request.signal,
+                headers: { Accept: "text/html" }
+            });
+            if (!response.ok) return null;
+            // Template content is inert. Read the page data without running its scripts or loading media.
+            const template = document.createElement("template");
+            template.innerHTML = await response.text();
+            const scripts = Array.from(template.content.querySelectorAll("script:not([src])"), script => script.textContent);
+            return imdbIDFromPublicScripts(scripts, titleID, recordType);
+        } finally {
+            clearTimeout(timeout);
+        }
+        """#
+
     private static func releaseYear(from date: String) -> Int? {
         guard date.count == 4 || date.dropFirst(4).first == "-",
               date.utf8.prefix(4).allSatisfy({ (48...57).contains($0) }),

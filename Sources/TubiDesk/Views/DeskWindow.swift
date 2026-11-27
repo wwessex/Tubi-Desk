@@ -23,6 +23,11 @@ struct DeskWindow: View {
         }
     }
 
+    private struct CatalogueDetailsRequest: Equatable {
+        let url: URL?
+        let documentRevision: Int
+    }
+
     @State private var destination: Destination? = .discover
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
     @State private var browser = TubiBrowser()
@@ -36,6 +41,8 @@ struct DeskWindow: View {
     @State private var pendingCollectionDeletion: TitleCollection?
     @State private var pendingTitleRemoval: SavedTitle?
     @State private var catalogueDetails: (id: String, details: TubiTitleDetails)?
+    @State private var cachedTitleDetails: [String: TubiTitleDetails] = [:]
+    @State private var categoryDirectory = TubiCategoryDirectory()
 
     var body: some View {
         NavigationSplitView(columnVisibility: presentationSidebarVisibility) {
@@ -54,8 +61,13 @@ struct DeskWindow: View {
         .searchable(text: $query, isPresented: $searchIsPresented, placement: .toolbar, prompt: "Search Tubi")
         .onSubmit(of: .search, searchTubi)
         .focusedSceneValue(\.deskActions, keyboardActions)
-        .task { prepareLibrary() }
-        .task(id: browser.titlePage?.url) { await readCatalogueDetails() }
+        .task {
+            prepareLibrary()
+            if destination == .discover, resumePage == nil { browser.prepareHome() }
+        }
+        .task(id: CatalogueDetailsRequest(url: browser.ratingTitlePage?.url, documentRevision: browser.documentRevision)) {
+            await readCatalogueDetails()
+        }
         .onChange(of: autoplayEnabled, initial: true) { _, enabled in changeAutoplay(to: enabled) }
         .onChange(of: destination) { old, new in
             if old == .website, new != .website {
@@ -132,7 +144,7 @@ struct DeskWindow: View {
             Button("Open in Browser") { openInBrowser(url) }
             Button("Cancel", role: .cancel) {}
         } message: { url in
-            Text(url.host ?? "External website")
+            Text(url.host ?? String(localized: "External website"))
         }
         .confirmationDialog("Delete collection?", isPresented: Binding(
             get: { pendingCollectionDeletion != nil },
@@ -172,9 +184,10 @@ struct DeskWindow: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(DeskTheme.accent)
+                Image("tubi-desk-brand", bundle: .module)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 28, height: 28)
                     .accessibilityHidden(true)
                 Text("Tubi Desk")
                     .font(.system(size: 18, weight: .bold))
@@ -251,7 +264,7 @@ struct DeskWindow: View {
     @ViewBuilder private var detail: some View {
         switch destination ?? .discover {
         case .discover:
-            DiscoverView(open: openSite, openLink: { editor = .link })
+            DiscoverView(directory: categoryDirectory, open: openSite, openLink: { editor = .link })
         case .website:
             BrowserPane(browser: browser, openInBrowser: openInBrowser)
                 .id(ObjectIdentifier(browser))
@@ -286,6 +299,15 @@ struct DeskWindow: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if destination == .website {
+            if browser.playerLayout == .browsing,
+               let page = browser.ratingTitlePage, catalogueDetails?.id == page.id,
+               let details = catalogueDetails?.details,
+               let lookup = ratings.lookup(name: details.name, year: details.releaseYear, kind: page.kind, imdbID: details.imdbID) {
+                ToolbarItem(placement: .principal) {
+                    TitleRatingLinks(ratings: ratings, lookup: lookup)
+                }
+            }
+
             ToolbarItemGroup(placement: .navigation) {
                 Button(action: browser.goBack) { Label("Back", systemImage: "chevron.left") }
                     .disabled(!browser.canGoBack)
@@ -366,9 +388,9 @@ struct DeskWindow: View {
         )
     }
 
-    private var theatreTitle: String { browser.playerLayout == .theatre ? "Exit Theatre Mode" : "Enter Theatre Mode" }
-    private var fullScreenTitle: String { browser.playerLayout == .fullScreen ? "Exit Full Screen Video" : "Enter Full Screen Video" }
-    private var pictureInPictureTitle: String {
+    private var theatreTitle: LocalizedStringKey { browser.playerLayout == .theatre ? "Exit Theatre Mode" : "Enter Theatre Mode" }
+    private var fullScreenTitle: LocalizedStringKey { browser.playerLayout == .fullScreen ? "Exit Full Screen Video" : "Enter Full Screen Video" }
+    private var pictureInPictureTitle: LocalizedStringKey {
         if browser.playerLayout == .floating { return "Restore from Floating Player" }
         return browser.isPictureInPicture ? "Exit Picture in Picture" : "Enter Picture in Picture"
     }
@@ -406,29 +428,52 @@ struct DeskWindow: View {
     }
 
     private func readCatalogueDetails() async {
-        guard let page = browser.titlePage else { return }
+        guard let page = browser.ratingTitlePage else { return }
         if catalogueDetails?.id != page.id { catalogueDetails = nil }
+        if let cached = cachedTitleDetails[page.id] {
+            applyCatalogueDetails(cached, for: page)
+            return
+        }
 
-        // Client-side navigation can update the URL before it has published the new page metadata.
+        // Client-side navigation can update the URL before publishing new title metadata.
+        var details: TubiTitleDetails?
         for delay in [Duration.zero, .milliseconds(250), .milliseconds(750)] {
             if delay != .zero {
                 do { try await Task.sleep(for: delay) } catch { return }
             }
             let candidate = await browser.catalogueDetails(for: page)
-            guard !Task.isCancelled, browser.titlePage?.url == page.url else { return }
+            guard !Task.isCancelled, browser.ratingTitlePage?.url == page.url else { return }
             guard let candidate else { continue }
-
-            let current = catalogueDetails?.details
-            let details = TubiTitleDetails(
-                name: candidate.name ?? current?.name,
-                releaseYear: candidate.releaseYear ?? current?.releaseYear,
-                imdbID: candidate.imdbID ?? current?.imdbID
+            details = TubiTitleDetails(
+                name: candidate.name ?? details?.name,
+                releaseYear: candidate.releaseYear ?? details?.releaseYear,
+                imdbID: candidate.imdbID ?? details?.imdbID
             )
-            catalogueDetails = (page.id, details)
-            if let library, library.savedTitle(id: page.id) != nil {
-                performLibraryAction { try $0.updateDetails(details, for: page) }
+            if let details { catalogueDetails = (page.id, details) }
+            if details?.releaseYear != nil, details?.imdbID != nil { break }
+        }
+        // Search and category links can leave Tubi's catalogue data from the previous page in place.
+        // The public title document has its own catalogue record even after client-side navigation.
+        if details?.imdbID == nil, page.kind != .episode {
+            let imdbID = await browser.catalogueIMDbID(for: page, fromPublicDocument: true)
+            guard !Task.isCancelled, browser.ratingTitlePage?.url == page.url else { return }
+            if let imdbID {
+                details = TubiTitleDetails(name: details?.name, releaseYear: details?.releaseYear, imdbID: imdbID)
             }
-            if details.releaseYear != nil, page.kind != .film || details.imdbID != nil { return }
+        }
+        if let details {
+            if details.imdbID != nil {
+                if cachedTitleDetails.count >= 256 { cachedTitleDetails.removeAll(keepingCapacity: true) }
+                cachedTitleDetails[page.id] = details
+            }
+            applyCatalogueDetails(details, for: page)
+        }
+    }
+
+    private func applyCatalogueDetails(_ details: TubiTitleDetails, for page: TubiSite.TitlePage) {
+        catalogueDetails = (page.id, details)
+        if let library, library.savedTitle(id: page.id) != nil {
+            performLibraryAction { try $0.updateDetails(details, for: page) }
         }
     }
 
@@ -467,9 +512,9 @@ private enum DeskError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidTubiLink: "Enter an HTTPS link from tubitv.com."
-        case .libraryUnavailable: "Your local library could not be opened."
-        case .browserUnavailable: "macOS could not open a browser for this link."
+        case .invalidTubiLink: String(localized: "Enter an HTTPS link from tubitv.com.")
+        case .libraryUnavailable: String(localized: "Your local library could not be opened.")
+        case .browserUnavailable: String(localized: "macOS could not open a browser for this link.")
         }
     }
 }

@@ -1,20 +1,32 @@
 import Foundation
 import Security
 
-struct TMDBScore: Equatable {
+struct TMDBScore: Equatable, Sendable {
     let value: Double
-    let movieID: Int
+    let url: URL
 }
 
 actor TMDBRatings {
+    struct Title: Hashable, Sendable {
+        let kind: TubiSite.TitlePage.Kind
+        let imdbID: String?
+        let name: String?
+        let year: Int?
+    }
+
+    struct Match: Sendable {
+        let imdbID: String?
+        let score: TMDBScore?
+    }
+
     private enum Lookup {
-        case loading(Task<TMDBScore?, any Error>)
-        case complete(TMDBScore?, expiresAt: Date)
+        case loading(Task<Match?, any Error>)
+        case complete(Match?, expiresAt: Date)
     }
 
     private let token: String
     private let session: URLSession
-    private var lookups: [String: Lookup] = [:]
+    private var lookups: [Title: Lookup] = [:]
 
     init(token: String, session: URLSession = URLSession(configuration: .ephemeral)) {
         self.token = token
@@ -22,39 +34,83 @@ actor TMDBRatings {
     }
 
     func validate() async throws {
-        _ = try await read(URL(string: "https://api.themoviedb.org/3/authentication")!)
+        _ = try await read(endpoint("authentication"))
     }
 
-    func score(for imdbID: String) async -> TMDBScore? {
-        guard IMDbTitleID.number(in: imdbID) != nil else { return nil }
-        switch lookups[imdbID] {
+    func match(_ title: Title) async -> Match? {
+        let key = title.imdbID.map { Title(kind: title.kind, imdbID: $0, name: nil, year: nil) } ?? title
+        switch lookups[key] {
         case .loading(let pending): return try? await pending.value
         case .complete(let score, let expiry) where expiry > Date(): return score
         default: break
         }
 
-        var endpoint = URLComponents(string: "https://api.themoviedb.org/3/find/\(imdbID)")!
-        endpoint.queryItems = [URLQueryItem(name: "external_source", value: "imdb_id")]
-        let url = endpoint.url!
-        let pending = Task {
-            try Self.decodeScore(from: await read(url))
-        }
-        lookups[imdbID] = .loading(pending)
+        let pending: Task<Match?, any Error> = Task { try await self.resolve(key) }
+        lookups[key] = .loading(pending)
         do {
-            let score = try await pending.value
-            lookups[imdbID] = .complete(score, expiresAt: Date().addingTimeInterval(3600))
-            return score
+            let result = try await pending.value
+            lookups[key] = .complete(result, expiresAt: Date().addingTimeInterval(3600))
+            return result
         } catch {
-            lookups[imdbID] = .complete(nil, expiresAt: Date().addingTimeInterval(60))
+            lookups[key] = .complete(nil, expiresAt: Date().addingTimeInterval(60))
             return nil
         }
     }
 
-    static func decodeScore(from data: Data) throws -> TMDBScore? {
-        let results = try JSONDecoder().decode(Results.self, from: data).movieResults
-        guard results.count == 1, let movie = results.first, movie.id > 0,
-              movie.voteCount > 0, (0...10).contains(movie.voteAverage) else { return nil }
-        return TMDBScore(value: movie.voteAverage, movieID: movie.id)
+    private func resolve(_ title: Title) async throws -> Match? {
+        if let id = title.imdbID, IMDbTitleID.number(in: id) != nil {
+            let url = endpoint("find/\(id)", query: [.init(name: "external_source", value: "imdb_id")])
+            return Match(imdbID: id, score: try Self.decodeScore(from: await read(url), kind: title.kind))
+        }
+
+        guard let name = title.name, let year = title.year, title.kind != .episode else { return nil }
+        let tv = title.kind == .series
+        let path = tv ? "tv" : "movie"
+        let url = endpoint("search/\(path)", query: [
+            .init(name: "query", value: name),
+            .init(name: tv ? "first_air_date_year" : "year", value: String(year)),
+        ])
+        guard let result = try Self.uniqueSearchResult(from: await read(url), name: name, year: year) else { return nil }
+        let external = try? await read(endpoint("\(path)/\(result.id)/external_ids"))
+        let id = external.flatMap { try? JSONDecoder().decode(ExternalIDs.self, from: $0).imdbID }
+        return Match(
+            imdbID: id.flatMap { IMDbTitleID.number(in: $0) != nil ? $0 : nil },
+            score: result.score(kind: title.kind)
+        )
+    }
+
+    static func decodeScore(from data: Data, kind: TubiSite.TitlePage.Kind = .film) throws -> TMDBScore? {
+        let results = try JSONDecoder().decode(FindResults.self, from: data)
+        let candidates = switch kind {
+        case .film: results.movies
+        case .series: results.series
+        case .episode: results.episodes
+        }
+        guard let candidates, candidates.count == 1 else { return nil }
+        return candidates.first?.score(kind: kind)
+    }
+
+    static func uniqueSearchResult(from data: Data, name: String, year: Int) throws -> Result? {
+        let search = try JSONDecoder().decode(SearchResults.self, from: data)
+        guard search.totalPages == 1 else { return nil }
+        func normalised(_ text: String) -> String {
+            let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            return String(String.UnicodeScalarView(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
+        }
+        let expected = normalised(name)
+        guard !expected.isEmpty else { return nil }
+        let matches = search.results.filter { result in
+            let date = result.releaseDate ?? result.firstAirDate
+            let names = [result.title, result.originalTitle, result.name, result.originalName].compactMap { $0 }
+            return result.id > 0 && date.map { String($0.prefix(4)) } == String(year) && names.contains { normalised($0) == expected }
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    private func endpoint(_ path: String, query: [URLQueryItem] = []) -> URL {
+        var components = URLComponents(string: "https://api.themoviedb.org/3/\(path)")!
+        if !query.isEmpty { components.queryItems = query }
+        return components.url!
     }
 
     private func read(_ url: URL) async throws -> Data {
@@ -78,19 +134,61 @@ actor TMDBRatings {
         }
     }
 
-    private struct Results: Decodable {
-        let movieResults: [Movie]
-        enum CodingKeys: String, CodingKey { case movieResults = "movie_results" }
+    private struct FindResults: Decodable {
+        let movies: [Result]?
+        let series: [Result]?
+        let episodes: [Result]?
+        enum CodingKeys: String, CodingKey {
+            case movies = "movie_results", series = "tv_results", episodes = "tv_episode_results"
+        }
     }
 
-    private struct Movie: Decodable {
+    private struct SearchResults: Decodable {
+        let results: [Result]
+        let totalPages: Int
+        enum CodingKeys: String, CodingKey { case results, totalPages = "total_pages" }
+    }
+
+    private struct ExternalIDs: Decodable {
+        let imdbID: String?
+        enum CodingKeys: String, CodingKey { case imdbID = "imdb_id" }
+    }
+
+    struct Result: Decodable {
         let id: Int
-        let voteCount: Int
-        let voteAverage: Double
+        let title: String?
+        let originalTitle: String?
+        let name: String?
+        let originalName: String?
+        let releaseDate: String?
+        let firstAirDate: String?
+        let voteCount: Int?
+        let voteAverage: Double?
+        let showID: Int?
+        let seasonNumber: Int?
+        let episodeNumber: Int?
+
         enum CodingKeys: String, CodingKey {
-            case id
-            case voteCount = "vote_count"
-            case voteAverage = "vote_average"
+            case id, title, name
+            case originalTitle = "original_title", originalName = "original_name"
+            case releaseDate = "release_date", firstAirDate = "first_air_date"
+            case voteCount = "vote_count", voteAverage = "vote_average"
+            case showID = "show_id", seasonNumber = "season_number", episodeNumber = "episode_number"
+        }
+
+        func score(kind: TubiSite.TitlePage.Kind) -> TMDBScore? {
+            guard id > 0, let voteCount, voteCount > 0,
+                  let value = voteAverage, (0...10).contains(value) else { return nil }
+            let path: String
+            switch kind {
+            case .film: path = "movie/\(id)"
+            case .series: path = "tv/\(id)"
+            case .episode:
+                guard let showID, showID > 0, let seasonNumber, seasonNumber >= 0,
+                      let episodeNumber, episodeNumber > 0 else { return nil }
+                path = "tv/\(showID)/season/\(seasonNumber)/episode/\(episodeNumber)"
+            }
+            return TMDBScore(value: value, url: URL(string: "https://www.themoviedb.org/\(path)")!)
         }
     }
 }
@@ -100,10 +198,10 @@ enum TMDBError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidToken: "Enter a TMDB API read access token."
-        case .rejectedToken: "TMDB rejected this token. Check the API read access token in your TMDB account."
-        case .serviceUnavailable: "TMDB could not be reached. Try again later."
-        case .keychain(let status): "The TMDB token could not be accessed in Keychain (\(status))."
+        case .invalidToken: String(localized: "Enter a TMDB API read access token.")
+        case .rejectedToken: String(localized: "TMDB rejected this token. Check the API read access token in your TMDB account.")
+        case .serviceUnavailable: String(localized: "TMDB could not be reached. Try again later.")
+        case .keychain(let status): String(localized: "The TMDB token could not be accessed in Keychain (\(status)).")
         }
     }
 }

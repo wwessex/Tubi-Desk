@@ -1,11 +1,11 @@
 import SwiftUI
 
 struct TextEntrySheet: View {
-    let title: String
-    let field: String
-    let placeholder: String
+    let title: LocalizedStringKey
+    let field: LocalizedStringKey
+    let placeholder: LocalizedStringKey
     let initialValue: String
-    let actionTitle: String
+    let actionTitle: LocalizedStringKey
     let action: (String) throws -> Void
 
     @Environment(\.dismiss) private var dismiss

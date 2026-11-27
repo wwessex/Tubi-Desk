@@ -58,45 +58,58 @@ struct IMDbRatings {
     }
 
     enum SourceError: LocalizedError {
-        case invalidDataset
+        case invalidDataset, downloadFailed
 
-        var errorDescription: String? { "Choose IMDb’s title.ratings.tsv.gz or title.ratings.tsv file." }
+        var errorDescription: String? {
+            switch self {
+            case .invalidDataset: String(localized: "IMDb’s ratings file is invalid.")
+            case .downloadFailed: String(localized: "IMDb ratings could not be downloaded. Try again later.")
+            }
+        }
     }
 }
 
 actor IMDbRatingsSource {
     let file: URL
+    private let session: URLSession
     private var ratings: IMDbRatings?
 
-    init(file: URL) { self.file = file }
+    init(file: URL, session: URLSession = URLSession(configuration: .ephemeral)) {
+        self.file = file
+        self.session = session
+    }
 
     func score(for id: String) throws -> Double? {
-        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-        if ratings == nil { ratings = try IMDbRatings(contentsOf: file) }
+        if ratings == nil {
+            guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+            ratings = try IMDbRatings(contentsOf: file)
+        }
         return ratings?[id]
     }
 
-    func importData(from source: URL) throws {
-        let scoped = source.startAccessingSecurityScopedResource()
-        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
-        guard let fileSize = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+    static let datasetURL = URL(string: "https://datasets.imdbws.com/title.ratings.tsv.gz")!
+
+    func download() async throws {
+        var request = URLRequest(url: Self.datasetURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        request.setValue("application/gzip, application/octet-stream", forHTTPHeaderField: "Accept")
+        let (temporaryFile, response) = try await session.download(for: request)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200,
+              response.url == Self.datasetURL else { throw IMDbRatings.SourceError.downloadFailed }
+
+        let manager = FileManager.default
+        guard let fileSize = try temporaryFile.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               (1...96 * 1024 * 1024).contains(fileSize) else { throw IMDbRatings.SourceError.invalidDataset }
-        let data = try Data(contentsOf: source, options: .mappedIfSafe)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let candidate = file.deletingLastPathComponent().appending(component: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: candidate) }
-        try data.write(to: candidate, options: .atomic)
+        let folder = file.deletingLastPathComponent()
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let candidate = folder.appending(component: UUID().uuidString)
+        defer { try? manager.removeItem(at: candidate) }
+        try manager.copyItem(at: temporaryFile, to: candidate)
         let parsed = try IMDbRatings(contentsOf: candidate)
-        if FileManager.default.fileExists(atPath: file.path) {
-            _ = try FileManager.default.replaceItemAt(file, withItemAt: candidate)
+        if manager.fileExists(atPath: file.path(percentEncoded: false)) {
+            _ = try manager.replaceItemAt(file, withItemAt: candidate)
         } else {
-            try FileManager.default.moveItem(at: candidate, to: file)
+            try manager.moveItem(at: candidate, to: file)
         }
         ratings = parsed
-    }
-
-    func remove() throws {
-        try FileManager.default.removeItem(at: file)
-        ratings = nil
     }
 }

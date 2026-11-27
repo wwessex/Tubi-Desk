@@ -1,11 +1,8 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct RatingsSettings: View {
     let ratings: FilmRatings
     @State private var token = ""
-    @State private var choosingIMDbFile = false
-    @State private var updatingIMDb = false
     @State private var connectingTMDB = false
     @State private var error: String?
 
@@ -13,24 +10,27 @@ struct RatingsSettings: View {
         Form {
             Section("IMDb") {
                 Text("Use IMDb’s title ratings dataset for personal, non-commercial viewing on this Mac.")
+                Toggle("Automatically update IMDb ratings", isOn: Bindable(ratings).automaticallyUpdatesIMDb)
+                    .onChange(of: ratings.automaticallyUpdatesIMDb) { _, enabled in
+                        if enabled { Task { await ratings.refreshIMDb() } }
+                    }
                 HStack {
-                    Button(ratings.hasIMDbSource ? "Replace Ratings File…" : "Import Ratings File…") {
-                        choosingIMDbFile = true
+                    Button(ratings.hasIMDbSource ? String(localized: "Refresh IMDb Ratings") : String(localized: "Download IMDb Ratings")) {
+                        Task { await ratings.refreshIMDb(force: true) }
                     }
-                    if ratings.hasIMDbSource {
-                        Button("Remove Ratings File", role: .destructive) {
-                            updateIMDb { try await ratings.removeIMDb() }
-                        }
-                    }
-                    if updatingIMDb { ProgressView().controlSize(.small).accessibilityLabel("Updating IMDb ratings") }
+                    .disabled(ratings.isUpdatingIMDb)
+                    if ratings.isUpdatingIMDb { ProgressView().controlSize(.small).accessibilityLabel("Updating IMDb ratings") }
                 }
-                .disabled(updatingIMDb)
-                Link("Get the IMDb ratings dataset", destination: URL(string: "https://data.imdb.com/non-commercial-datasets/#imdb-dataset-details")!)
+                if let updated = ratings.imdbUpdatedAt {
+                    LabeledContent("Last updated") { Text(updated, format: .dateTime.day().month().year()) }
+                }
+                if let message = ratings.imdbUpdateError { Text(message).foregroundStyle(.secondary) }
+                Link("IMDb dataset and terms", destination: URL(string: "https://data.imdb.com/non-commercial-datasets/")!)
             }
 
             Section("TMDB") {
                 if ratings.isTMDBConnected {
-                    LabeledContent("API access", value: "Connected")
+                    LabeledContent("API access") { Text("Connected") }
                     Button("Disconnect TMDB") {
                         do { try ratings.disconnectTMDB() } catch { self.error = error.localizedDescription }
                     }
@@ -46,11 +46,6 @@ struct RatingsSettings: View {
                     if let message = ratings.tmdbKeychainError { Text(message).foregroundStyle(.secondary) }
                     Link("Get TMDB API access", destination: URL(string: "https://developer.themoviedb.org/docs/authentication-application")!)
                 }
-            }
-
-            Section("Rotten Tomatoes") {
-                Text("Rotten Tomatoes scores require an approved data licence.")
-                Link("Rotten Tomatoes licensing", destination: URL(string: "https://www.rottentomatoes.com/help_desk/licensing")!)
             }
 
             if ratings.hasIMDbSource || ratings.isTMDBConnected {
@@ -72,12 +67,9 @@ struct RatingsSettings: View {
             }
         }
         .formStyle(.grouped)
-        .task { ratings.loadTMDB() }
-        .fileImporter(
-            isPresented: $choosingIMDbFile,
-            allowedContentTypes: [.tabSeparatedText, UTType(filenameExtension: "gz") ?? .archive]
-        ) { selected in
-            updateIMDb { try await ratings.importIMDb(from: selected.get()) }
+        .task {
+            ratings.loadTMDB()
+            await ratings.refreshIMDb()
         }
         .alert("Ratings", isPresented: Binding(
             get: { error != nil }, set: { if !$0 { error = nil } }
@@ -85,14 +77,6 @@ struct RatingsSettings: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
-        }
-    }
-
-    private func updateIMDb(_ work: @escaping () async throws -> Void) {
-        updatingIMDb = true
-        Task {
-            defer { updatingIMDb = false }
-            do { try await work() } catch { self.error = error.localizedDescription }
         }
     }
 

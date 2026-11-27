@@ -36,11 +36,11 @@ struct DeskKeyboardActions {
     let search: () -> Void
     let openLink: () -> Void
     let reload: (() -> Void)?
-    let theatreTitle: String
+    let theatreTitle: LocalizedStringKey
     let theatre: (() -> Void)?
-    let fullScreenTitle: String
+    let fullScreenTitle: LocalizedStringKey
     let fullScreen: (() -> Void)?
-    let pictureInPictureTitle: String
+    let pictureInPictureTitle: LocalizedStringKey
     let pictureInPicture: (() -> Void)?
 }
 

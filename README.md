@@ -67,6 +67,14 @@ Scores appear in the title-page toolbar and in local library rows for films, ser
 - **IMDb** downloads its official `title.ratings.tsv.gz` file directly to this Mac for personal, non-commercial use. Tubi Desk checks for updates daily when ratings are used. **Settings → Ratings** offers a manual refresh and a switch for automatic updates. [IMDb datasets](https://data.imdb.com/non-commercial-datasets/)
 - **TMDB** resolves films, series and episodes through its documented API. Enter your **API Read Access Token** under **Settings → Ratings** and select **Connect TMDB**. Tubi Desk validates the token and saves it in Keychain. [TMDB API access](https://developer.themoviedb.org/docs/authentication-application) · [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq)
 
+## Licence and third-party materials
+
+The [MIT licence](LICENSE) applies only to Tubi Desk’s original source code and build scripts.
+
+- **Tubi** branding, and catalogue artwork or video imagery shown in the screenshots, belong to their respective rights holders. Tubi Desk is an unofficial companion app. [Tubi Terms of Use](https://tubitv.com/static/terms)
+- **IMDb** ratings come from IMDb’s official dataset, which Tubi Desk downloads to the user’s Mac for personal, non-commercial use. IMDb’s terms govern use and redistribution of the data. [IMDb data terms](https://help.imdb.com/article/imdb/general-information/can-i-use-imdb-data-in-my-software/G5JTRESSHJBBHTGX)
+- **TMDB** ratings come from the optional TMDB API integration. The app bundles the TMDB logo for attribution in **Settings → Ratings → Credits**. TMDB’s terms govern API use, data and logo attribution. [TMDB API terms and attribution](https://developer.themoviedb.org/docs/faq)
+
 ## Regional availability
 
 Home, Films, TV Shows and genre shortcuts use region-neutral Tubi routes. Tubi chooses the catalogue for your location. Browsing should work in countries where Tubi offers web access. Live testing has covered the UK. The US, Canada and other supported regions have yet to be verified in Tubi Desk. Catalogue availability, account access, advertising and protected playback depend on the region and Tubi’s embedded player. [Tubi’s supported devices outside the US](https://tubitv.com/help-center/About-Tubi/articles/4409969055259)

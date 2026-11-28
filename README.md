@@ -92,6 +92,8 @@ make app
 
 `make app` produces `dist/Tubi Desk.app` with a local ad-hoc signature and verifies the bundle. If your checkout lives in a synced folder, point `TUBI_DESK_OUTPUT_DIR` at a local, unsynced directory so the sync provider does not alter the signed bundle’s metadata.
 
+Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-macOS-<architecture>.zip` in `dist` or the directory set by `TUBI_DESK_OUTPUT_DIR`. The ZIP includes the signed app, `LICENSE` and `THIRD-PARTY-NOTICES.md` at the top level. The notices come from the licence section above.
+
 ## Live service checks
 
 The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.

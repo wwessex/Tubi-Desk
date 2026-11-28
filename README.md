@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.0.0 includes a filterable Discover catalogue, automatic IMDb ratings updates and optional TMDB scores on title pages and saved titles.
+Version 1.1.0 adds Smart Watchlist for your saved titles.
 
 ## Screenshots
 
@@ -43,6 +43,14 @@ Version 1.0.0 includes a filterable Discover catalogue, automatic IMDb ratings u
 - Select **Add to Local Watchlist** on a title page. Use the heart and actions menu on a Watchlist row to add that title to Favourites or to one or more custom collections. These lists are stored on this Mac. Removing a title from the Watchlist also removes it from Favourites and its collections.
 - Open **Tubi List & History** to access your Tubi account’s **My List** and viewing history. Use **Tubi Account** for account settings. Tubi opens its sign-in form when the requested page needs an active session.
 - Go to **Tubi Desk → Settings → Playback → Autoplay**. **On** allows Tubi to start videos automatically. **Off** lets the title page load and waits for you to select **Play** in the Tubi player, so you can read the description first. The switch persists across launches. Changing it reloads the open Tubi page and starts a new embedded browsing history.
+
+### Smart Watchlist
+
+- Select a saved title’s **Watched** checkbox to mark it as watched. Clear the checkbox to mark it as unwatched. Tubi Desk saves watched status on this Mac.
+- Combine **Unwatched Only** with **Films**, **TV Series** or **Episodes** in the title type menu. Use **Filter Titles** to narrow the results by name.
+- Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
+
+When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.
 
 ### App language
 

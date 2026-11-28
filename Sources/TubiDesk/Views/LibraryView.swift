@@ -175,13 +175,17 @@ struct LibraryView: View {
             }
             .labelsHidden()
             .help("Filter by title type")
-            Picker("Sort By", selection: $watchlist.sort) {
-                ForEach(WatchlistOptions.Sort.allCases, id: \.self) { sort in
-                    Text(sort.label).tag(sort)
+            HStack(spacing: 8) {
+                Text("Sort by")
+                    .accessibilityHidden(true)
+                Picker("Sort by", selection: $watchlist.sort) {
+                    ForEach(WatchlistOptions.Sort.allCases, id: \.self) { sort in
+                        Text(sort.label).tag(sort)
+                    }
                 }
+                .labelsHidden()
+                .help("Sort the Watchlist")
             }
-            .labelsHidden()
-            .help("Sort the Watchlist")
         }
         .padding(.horizontal, 30)
         .padding(.bottom, 12)
@@ -305,10 +309,12 @@ struct LibraryView: View {
                     get: { title.isWatched },
                     set: { watched in perform { try library.setWatched(watched, for: title) } }
                 )) {
-                    Text("Watched status for \(titleWithYear)")
+                    Text("Watched")
+                        .font(.caption)
                 }
                 .toggleStyle(.checkbox)
-                .labelsHidden()
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityLabel("Watched status for \(titleWithYear)")
                 .help(title.isWatched ? "Mark as Unwatched" : "Mark as Watched")
             }
 

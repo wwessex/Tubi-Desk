@@ -110,7 +110,7 @@
 "TV Series" = "Séries";
 "Episodes" = "Épisodes";
 "Filter by title type" = "Filtrer par type de titre";
-"Sort By" = "Trier par";
+"Sort by" = "Trier par";
 "Sort the Watchlist" = "Trier la liste à regarder";
 "Date Added" = "Date d’ajout";
 "Release Year" = "Année de sortie";
@@ -119,6 +119,7 @@
 "Loading ratings…" = "Chargement des notes…";
 "No Matching Titles" = "Aucun titre correspondant";
 "Clear Filters" = "Effacer les filtres";
+"Watched" = "Vu";
 "Watched status for %@" = "Statut de visionnage de %@";
 "Mark as Watched" = "Marquer comme vu";
 "Mark as Unwatched" = "Marquer comme non vu";

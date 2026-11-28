@@ -1,0 +1,28 @@
+name: Upgrade smoke test tools
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Build and validate smoke-test tools
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Validate the smoke-test scripts
+        run: |
+          bash -n scripts/build-upgrade-smoke-helpers.sh
+          bash -n scripts/upgrade-smoke-guest.sh
+          python3 scripts/upgrade-smoke.py --help
+
+      - name: Compile and verify the guest helpers
+        run: bash scripts/build-upgrade-smoke-helpers.sh "$RUNNER_TEMP/tubi-upgrade-smoke-helpers"

@@ -104,6 +104,8 @@ Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-mac
 
 ### Pre-release upgrade smoke test
 
+The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) builds both guest helpers and validates the shell scripts and Python command line. Run the end-to-end upgrade in the isolated macOS guest using the steps below.
+
 Run the smoke test with the previous published ZIP and the candidate ZIP. You need Python 3.8 or later and the Xcode toolchain on the host, plus an isolated macOS 15 or later guest of the same architecture with an English desktop session. The helpers require the account that is signed in to the guest desktop.
 
 From the checkout, build the two helpers into a dedicated host directory. This Tart example assumes an existing QA VM with the [Tart Guest Agent](https://tart.run/blog/2025/06/01/bridging-the-gaps-with-the-tart-guest-agent/) installed. Set `TUBI_SMOKE_VM` to its name and make sure `tart` is on your path.

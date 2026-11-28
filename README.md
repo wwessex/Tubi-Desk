@@ -102,6 +102,29 @@ make app
 
 Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-macOS-<architecture>.zip` in `dist` or the directory set by `TUBI_DESK_OUTPUT_DIR`. The ZIP includes the signed app, `LICENSE` and `THIRD-PARTY-NOTICES.md` at the top level. The notices come from the licence section above.
 
+### Pre-release upgrade smoke test
+
+Run the smoke test with the previous published ZIP and the candidate ZIP. Use the isolated macOS QA guest with an English desktop session and the existing authorised `guest-ax-autoplay` and `guest-input` helpers in its read-only QA share. The `--guest` executable forwards the command and arguments to that guest account. Quit any running copy of Tubi Desk with the production bundle identifier in the guest before starting.
+
+```sh
+python3 scripts/upgrade-smoke.py \
+  --guest /path/to/qa/guest \
+  --share /path/to/qa/share \
+  /path/to/previous-release.zip /path/to/candidate.zip
+```
+
+The default guest mount is `/Volumes/My Shared Files/QA`. Set `--guest-share` if your mount differs. The test uses *Black Friday* (2021) and *Mama* (2013) from Tubi. If the guest catalogue changes, pass `--film "Title" "https://tubitv.com/movies/…"` twice to supply two available films with different names. TMDB access is unnecessary.
+
+The test sets the guest's existing library aside, creates the fixture in the previous app, and swaps in the candidate at the same path. It checks the Watchlist, Favourites, both collection memberships and watched status after upgrade and relaunch. Builds that already support watched status also have that value checked across the upgrade.
+
+Each run prints its report directory and writes `report.json` with the result of each check. An incomplete or failed run exits non-zero. The test restores the guest's original library on exit. If the process is forcibly stopped, use the staged guest script from that run to restore the library before retrying. Replace `upgrade-smoke-RUN` with the reported directory name.
+
+```sh
+/path/to/qa/guest /bin/bash \
+  "/Volumes/My Shared Files/QA/upgrade-smoke-RUN/upgrade-smoke-guest.sh" \
+  restore "/Volumes/My Shared Files/QA" upgrade-smoke-RUN
+```
+
 ## Live service checks
 
 The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.

@@ -23,7 +23,11 @@ fail() { echo "$*" >&2; exit 1; }
 require_idle_app() {
     local status=0
     "$driver" dump "$bundle" >/dev/null || status=$?
-    [[ "$status" == 4 ]] || fail 'Quit the existing Tubi Desk instance in this guest before starting the test.'
+    case "$status" in
+        4) return 0 ;;
+        0) fail 'Quit the existing Tubi Desk instance in this guest before starting the test.' ;;
+        *) fail 'The helper could not check whether Tubi Desk is running. Run the guest permission probes in the README.' ;;
+    esac
 }
 
 installed_pid() {

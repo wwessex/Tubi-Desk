@@ -104,12 +104,45 @@ Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-mac
 
 ### Pre-release upgrade smoke test
 
-Run the smoke test with the previous published ZIP and the candidate ZIP. Use the isolated macOS QA guest with an English desktop session and the existing authorised `guest-ax-autoplay` and `guest-input` helpers in its read-only QA share. The `--guest` executable forwards the command and arguments to that guest account. Quit any running copy of Tubi Desk with the production bundle identifier in the guest before starting.
+Run the smoke test with the previous published ZIP and the candidate ZIP. You need Python 3.8 or later and the Xcode toolchain on the host, plus an isolated macOS 15 or later guest of the same architecture with an English desktop session. The helpers require the account that is signed in to the guest desktop.
+
+From the checkout, build the two helpers into a dedicated host directory. This Tart example assumes an existing QA VM with the [Tart Guest Agent](https://tart.run/blog/2025/06/01/bridging-the-gaps-with-the-tart-guest-agent/) installed. Set `TUBI_SMOKE_VM` to its name and make sure `tart` is on your path.
+
+```sh
+qa_share="$HOME/tubi-upgrade-qa"
+export TUBI_SMOKE_VM=tubi-qa
+bash scripts/build-upgrade-smoke-helpers.sh "$qa_share"
+
+cat > "$qa_share/guest" <<'SH'
+#!/bin/sh
+set -eu
+exec tart exec "${TUBI_SMOKE_VM:?Set TUBI_SMOKE_VM to your isolated QA guest name}" "$@"
+SH
+chmod +x "$qa_share/guest"
+```
+
+Start the VM with the host directory mounted read-only as `QA`. With the same `qa_share` path and `TUBI_SMOKE_VM` value, leave this command running in a separate shell. [Tart directory sharing](https://tart.run/quick-start/#mounting-directories)
+
+```sh
+tart run --no-graphics "--dir=QA:$qa_share:ro" "$TUBI_SMOKE_VM"
+```
+
+With the guest signed in, check that both helpers have access.
+
+```sh
+guest_share="/Volumes/My Shared Files/QA"
+"$qa_share/guest" "$guest_share/guest-ax-autoplay" check
+"$qa_share/guest" "$guest_share/guest-input" check
+```
+
+If either probe reports that access is unavailable, use the guest’s console or remote display to review **Privacy & Security → Accessibility** in the guest. Authorise the helper or its launcher as identified by macOS, then repeat the probes. [Apple’s Accessibility permission guide](https://support.apple.com/en-ie/guide/mac-help/mh43185/27/mac/27)
+
+Quit any running copy of Tubi Desk with the production bundle identifier in the guest, then run the smoke test from the host. You can also pass an existing guest transport to `--guest` if it forwards the executable and its arguments unchanged to the signed-in guest account.
 
 ```sh
 python3 scripts/upgrade-smoke.py \
-  --guest /path/to/qa/guest \
-  --share /path/to/qa/share \
+  --guest "$qa_share/guest" \
+  --share "$qa_share" \
   /path/to/previous-release.zip /path/to/candidate.zip
 ```
 

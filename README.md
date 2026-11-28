@@ -104,7 +104,7 @@ Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-mac
 
 ### Pre-release upgrade smoke test
 
-The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) builds both guest helpers and validates the shell scripts and Python command line. Run the end-to-end upgrade in the isolated macOS guest using the steps below.
+The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) builds both guest helpers, validates the scripts, and tests ZIP and version checks offline with synthetic archives. Run those tests locally with `python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v`. Run the end-to-end upgrade in the isolated macOS guest using the steps below.
 
 Run the smoke test with the previous published ZIP and the candidate ZIP. You need Python 3.8 or later and the Xcode toolchain on the host, plus an isolated macOS 15 or later guest of the same architecture with an English desktop session. The helpers require the account that is signed in to the guest desktop.
 

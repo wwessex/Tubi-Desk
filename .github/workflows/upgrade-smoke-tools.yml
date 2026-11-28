@@ -23,6 +23,7 @@ jobs:
           bash -n scripts/build-upgrade-smoke-helpers.sh
           bash -n scripts/upgrade-smoke-guest.sh
           python3 scripts/upgrade-smoke.py --help
+          python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v
 
       - name: Compile and verify the guest helpers
         run: bash scripts/build-upgrade-smoke-helpers.sh "$RUNNER_TEMP/tubi-upgrade-smoke-helpers"

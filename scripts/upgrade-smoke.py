@@ -10,8 +10,10 @@ import shutil
 import subprocess
 import tempfile
 import time
+import zlib
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
+from xml.parsers.expat import ExpatError
 from zipfile import BadZipFile, ZipFile
 
 
@@ -37,11 +39,29 @@ def require(condition, message):
 
 
 def package_version(archive):
-    with ZipFile(archive) as bundle:
-        plist = plistlib.loads(bundle.read("Tubi Desk.app/Contents/Info.plist"))
-        require(bundle.testzip() is None, f"Archive integrity check failed for {archive}.")
-    require(plist["CFBundleIdentifier"] == BUNDLE, f"Unexpected bundle identifier in {archive}.")
-    return plist["CFBundleShortVersionString"], plist["CFBundleVersion"]
+    try:
+        with ZipFile(archive) as bundle:
+            require(bundle.testzip() is None, f"Archive integrity check failed for {archive}.")
+            plist_data = bundle.read("Tubi Desk.app/Contents/Info.plist")
+    except (BadZipFile, zlib.error) as error:
+        raise SmokeFailure(f"Invalid ZIP archive {archive}. {error}") from error
+    except KeyError as error:
+        raise SmokeFailure(f"Missing Tubi Desk Info.plist in {archive}.") from error
+
+    try:
+        plist = plistlib.loads(plist_data)
+    except (ValueError, ExpatError) as error:
+        raise SmokeFailure(f"Invalid Info.plist in {archive}.") from error
+
+    require(isinstance(plist, dict), f"Invalid Info.plist in {archive}. Expected a dictionary.")
+    require(plist.get("CFBundleIdentifier") == BUNDLE, f"Unexpected bundle identifier in {archive}.")
+    versions = []
+    for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+        value = plist.get(key)
+        require(isinstance(value, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", value),
+                f"Invalid {key} in {archive}. Expected dot-separated numbers.")
+        versions.append(value)
+    return tuple(versions)
 
 
 def numeric_version(version):
@@ -342,7 +362,7 @@ def main():
         shutil.copyfile(Path(__file__).with_name("upgrade-smoke-guest.sh"), report_dir / test.remote_script.name)
         restore_needed = True
         test.run()
-    except (RuntimeError, OSError, subprocess.SubprocessError, ValueError, KeyError, BadZipFile, KeyboardInterrupt) as failure:
+    except (RuntimeError, OSError, subprocess.SubprocessError, ValueError, KeyError, KeyboardInterrupt) as failure:
         error = str(failure) or "Interrupted"
         test.results[test.checkpoint] = "FAIL"
         print(f"{test.checkpoint}: {error}", flush=True)

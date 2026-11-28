@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 0.2 adds a filterable Discover catalogue, automatic IMDb ratings updates and optional TMDB scores on title pages and saved titles.
+Version 1.0.0 includes a filterable Discover catalogue, automatic IMDb ratings updates and optional TMDB scores on title pages and saved titles.
 
 ## Screenshots
 
@@ -53,7 +53,7 @@ The native interface follows your macOS language preference, including any per-a
 Use the **Video Presentation** menu in the toolbar or the commands in **View** while a film or episode is open.
 
 - **Theatre Mode** expands the player inside the existing window and hides the sidebar and catalogue controls. Use **Shift–Command–T** to toggle it.
-- **Full Screen Video** fills the display with the same embedded player. Use Tubi’s full-screen control, **F** while the player has focus, or **Shift–Command–F**. Press **Escape** or select **Exit Full Screen Video** to return to the previous layout.
+- **Full Screen Video** fills the display with the embedded player and hides the surrounding Tubi page. Use Tubi’s full-screen control, **F** while the player has focus, or **Shift–Command–F**. Move the pointer to the top of the display to reveal the toolbar with Bookmark and any available IMDb and TMDB scores. Press **Escape** or select **Exit Full Screen Video** to return to the previous layout.
 - Select **Picture in Picture** in the video controls or **Enter Picture in Picture** in the **View** menu. This uses the system player when WebKit supports it for the video. When the system mode is unavailable, the app can keep the existing video in a compact **Floating Player** above other windows. Select **Restore Window** to return to browsing. If Tubi removes the video player, the window restores itself so you can see Tubi’s page.
 
 Safari can offer native Picture in Picture for a title even when the embedded player cannot. Open the title in Safari, start playback and choose **Enter Picture in Picture** from Safari’s **Page Menu**. [Apple’s Safari video guide](https://support.apple.com/en-euro/guide/safari/ibrw27291639/mac)

@@ -1,5 +1,6 @@
 import JavaScriptCore
 import Testing
+import WebKit
 @testable import TubiDesk
 
 @MainActor
@@ -21,16 +22,67 @@ struct PlayerPresentationTests {
     }
 
     @Test
-    func fullScreenAndFloatingPlayerHideOnlySiteNavigationOutsideThePlayer() throws {
-        let context = try makeContext()
-        #expect(context.evaluateScript("tubiDeskPresentation.expand('fullScreen')")?.toBool() == true)
-        let stylesheet = try #require(context.evaluateScript("document.head.style.textContent")?.toString())
-        let selector = #"html:is([data-tubi-desk-expanded="fullScreen"], [data-tubi-desk-expanded="floating"])"#
-        let navigation = #"nav:has(svg[data-test-id="icons-menu"]):not([data-tubi-desk-stage] *, :has([data-tubi-desk-stage]))"#
-        let rules = stylesheet.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        #expect(rules.contains("\(selector) \(navigation) { display: none !important; }"))
-        #expect(context.evaluateScript("tubiDeskPresentation.expand('browsing')")?.toBool() == true)
-        #expect(context.evaluateScript("!document.documentElement.hasAttribute('data-tubi-desk-expanded')")?.toBool() == true)
+    func fullScreenHidesPagePanelsAndPreservesThePlayerAndItsControls() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addUserScript(TubiPlayerPresentation.script)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 960, height: 580), configuration: configuration)
+        view.loadHTMLString("""
+            <!doctype html><title>Player presentation fixture</title>
+            <nav id="site-nav"><svg data-test-id="icons-menu"></svg>Site navigation</nav>
+            <main>
+              <div style="position: relative; z-index: 0">
+                <section>
+                  <div><video style="width: 640px; height: 360px"></video></div>
+                  <nav id="player-nav"><svg data-test-id="icons-menu"></svg><button>Playback options</button></nav>
+                  <div id="ad" role="status">Advertisement</div>
+                </section>
+              </div>
+              <aside id="details" style="position: fixed; top: 0; right: 0; z-index: 10">
+                <button>Details</button>
+              </aside>
+            </main>
+            """, baseURL: URL(string: "https://tubitv.com/movies/1/fixture"))
+
+        var ready = false
+        for _ in 0..<60 {
+            let loaded = try? await view.evaluateJavaScript(
+                "Boolean(globalThis.tubiDeskPresentation && document.querySelector('video')?.clientWidth)",
+                in: nil, contentWorld: .defaultClient
+            ) as? Bool
+            if loaded == true {
+                ready = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(ready)
+
+        for (mode, siteNavVisible, detailsVisible) in [
+            ("browsing", true, true), ("fullScreen", false, false),
+            ("browsing", true, true), ("theatre", true, true),
+            ("fullScreen", false, false), ("theatre", true, true),
+            ("floating", false, true), ("browsing", true, true)
+        ] {
+            let result = try await view.callAsyncJavaScript("""
+                const visible = element => element.getClientRects().length > 0 &&
+                    getComputedStyle(element).visibility === "visible";
+                const video = document.querySelector("video");
+                if (!tubiDeskPresentation.expand(mode)) return null;
+
+                // Page content can be mounted after the user enters full screen.
+                const panel = document.createElement("aside");
+                panel.textContent = "Recommendations";
+                document.body.append(panel);
+                const visibility = [
+                    ...["site-nav", "details", "player-nav", "ad"].map(id => visible(document.getElementById(id))),
+                    visible(video), visible(panel)
+                ];
+                panel.remove();
+                return visibility;
+                """, arguments: ["mode": mode], in: nil, contentWorld: .defaultClient)
+            #expect(result as? [Bool] == [siteNavVisible, detailsVisible, true, true, true, detailsVisible], "Layout: \(mode)")
+        }
     }
 
     @Test

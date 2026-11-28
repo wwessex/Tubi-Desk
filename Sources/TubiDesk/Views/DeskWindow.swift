@@ -299,7 +299,7 @@ struct DeskWindow: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if destination == .website {
-            if browser.playerLayout == .browsing,
+            if browser.playerLayout == .browsing || browser.playerLayout == .fullScreen,
                let page = browser.ratingTitlePage, catalogueDetails?.id == page.id,
                let details = catalogueDetails?.details,
                let lookup = ratings.lookup(name: details.name, year: details.releaseYear, kind: page.kind, imdbID: details.imdbID) {

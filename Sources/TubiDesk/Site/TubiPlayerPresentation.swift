@@ -146,8 +146,12 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
             style = document.createElement("style");
             style.textContent = `
                 html[data-tubi-desk-expanded] { overflow: hidden !important; background: #000 !important; }
-                /* Tubi's site navigation sits in a higher stacking context than the player. */
-                html:is([data-tubi-desk-expanded="fullScreen"], [data-tubi-desk-expanded="floating"])
+                /* Hide page branches beside the player while keeping its ancestors and controls in place. */
+                html[data-tubi-desk-expanded="fullScreen"]
+                    :is(body, body :has([data-tubi-desk-stage])) > :not([data-tubi-desk-stage], :has([data-tubi-desk-stage])) {
+                    display: none !important;
+                }
+                html[data-tubi-desk-expanded="floating"]
                     nav:has(svg[data-test-id="icons-menu"]):not([data-tubi-desk-stage] *, :has([data-tubi-desk-stage])) {
                     display: none !important;
                 }

@@ -102,6 +102,12 @@ make app
 
 Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-macOS-<architecture>.zip` in `dist` or the directory set by `TUBI_DESK_OUTPUT_DIR`. The ZIP includes the signed app, `LICENSE` and `THIRD-PARTY-NOTICES.md` at the top level. The notices come from the licence section above.
 
+### Pre-release checklist
+
+- [ ] Confirm the [hosted macOS CI check](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) passed for the release commit.
+- [ ] Build the signed ZIP with `make release-zip`. Run `unzip -t` on the ZIP and `codesign --verify --deep --strict` on the extracted app. Confirm the version, build number, architecture, `LICENSE` and `THIRD-PARTY-NOTICES.md`, then record the ZIP’s SHA-256.
+- [ ] Run the [upgrade smoke test](#pre-release-upgrade-smoke-test) in the isolated macOS guest with the previous published ZIP and this exact candidate ZIP. Confirm saved titles, Favourites, Collections and watched status survive a relaunch.
+
 ### Pre-release upgrade smoke test
 
 The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) builds both guest helpers, validates the scripts, and tests ZIP and version checks offline with synthetic archives. Run those tests locally with `python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v`. Run the end-to-end upgrade in the isolated macOS guest using the steps below.

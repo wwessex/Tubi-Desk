@@ -7,6 +7,7 @@ final class SavedTitle {
     fileprivate(set) var name: String
     fileprivate(set) var url: URL
     fileprivate(set) var isFavourite: Bool = false
+    fileprivate var watched: Bool?
     fileprivate(set) var releaseYear: Int?
     fileprivate(set) var imdbID: String?
     fileprivate(set) var dateAdded: Date
@@ -14,6 +15,7 @@ final class SavedTitle {
     private var kindValue: String
 
     var kind: TubiSite.TitlePage.Kind? { TubiSite.TitlePage.Kind(rawValue: kindValue) }
+    var isWatched: Bool { watched == true }
 
     var displayName: String {
         if let releaseYear {
@@ -149,6 +151,14 @@ final class LibraryStore {
         guard title.isFavourite != favourite else { return }
 
         title.isFavourite = favourite
+        try saveChanges()
+    }
+
+    func setWatched(_ watched: Bool, for title: SavedTitle) throws {
+        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
+        guard title.isWatched != watched else { return }
+
+        title.watched = watched ? true : nil
         try saveChanges()
     }
 

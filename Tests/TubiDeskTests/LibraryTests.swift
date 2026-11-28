@@ -141,10 +141,114 @@ struct LibraryTests {
 
         #expect(throws: (any Error).self) { try readOnly.setFavourite(true, for: saved) }
         #expect(!saved.isFavourite)
+        #expect(throws: (any Error).self) { try readOnly.setWatched(true, for: saved) }
+        #expect(!saved.isWatched)
         #expect(throws: (any Error).self) { try readOnly.delete(collection) }
         #expect(readOnly.collections.map(\.id) == [collection.id])
         #expect(saved.collections.map(\.id) == [collection.id])
         #expect(collection.titles.map(\.id) == [saved.id])
+    }
+
+    @Test
+    func olderLibraryKeepsItsTitlesAndCollectionsWhenWatchedStatusIsAdded() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration("Library", url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let page = try film()
+        let dateAdded = Date(timeIntervalSince1970: 1_725_000_000)
+        let collectionID = UUID()
+
+        do {
+            let schema = Schema([PreWatchedLibrary.SavedTitle.self, PreWatchedLibrary.TitleCollection.self])
+            let container = try ModelContainer(for: schema, configurations: [configuration])
+            let context = ModelContext(container)
+            let title = PreWatchedLibrary.SavedTitle(page, dateAdded: dateAdded)
+            let collection = PreWatchedLibrary.TitleCollection(id: collectionID, name: "Classic horror")
+            context.insert(title)
+            context.insert(collection)
+            collection.titles.append(title)
+            try context.save()
+        }
+
+        do {
+            let upgraded = try LibraryStore(configuration: configuration)
+            let title = try #require(upgraded.savedTitle(id: page.id))
+            let collection = try #require(upgraded.collections.first)
+            #expect(!title.isWatched)
+            #expect(title.name == page.defaultName)
+            #expect(title.url == page.url)
+            #expect(title.kind == .film)
+            #expect(title.dateAdded == dateAdded)
+            #expect(title.releaseYear == 1968)
+            #expect(title.imdbID == "tt0063350")
+            #expect(title.isFavourite)
+            #expect(collection.id == collectionID)
+            #expect(collection.name == "Classic horror")
+            #expect(collection.titles.map(\.id) == [title.id])
+            #expect(title.collections.map(\.id) == [collectionID])
+
+            try upgraded.setWatched(true, for: title)
+            try upgraded.setWatched(true, for: title)
+            #expect(try upgraded.save(title: page).isWatched)
+        }
+
+        do {
+            let reopened = try LibraryStore(configuration: configuration)
+            let title = try #require(reopened.savedTitle(id: page.id))
+            #expect(title.isWatched)
+            try reopened.setWatched(false, for: title)
+            #expect(title.collections.map(\.id) == [collectionID])
+        }
+        let reopened = try LibraryStore(configuration: configuration)
+        #expect(reopened.savedTitle(id: page.id)?.isWatched == false)
+        #expect(reopened.collections.first?.titles.map(\.id) == [page.id])
+    }
+
+    @Test
+    func watchlistFiltersCombineWatchedStatusAndTitleType() throws {
+        let store = try makeStore()
+        let watched = try store.save(title: film())
+        let unwatched = try store.save(title: film(path: "movies/763654/the-general"))
+        let episode = try store.save(title: film(path: "tv-shows/380852/s01-e01-yesterday-s-jam"))
+        try store.setWatched(true, for: watched)
+        var options = WatchlistOptions(unwatchedOnly: true, kind: .film)
+
+        #expect(store.titles.filter(options.includes).map(\.id) == [unwatched.id])
+        options.kind = .episode
+        #expect(store.titles.filter(options.includes).map(\.id) == [episode.id])
+        options.kind = nil
+        #expect(store.titles.filter(options.includes).map(\.id) == [episode.id, unwatched.id])
+        options.unwatchedOnly = false
+        #expect(store.titles.filter(options.includes).map(\.id) == store.titles.map(\.id))
+    }
+
+    @Test
+    func watchlistSortsByTheSelectedProviderWithUnratedTitlesLast() throws {
+        let store = try makeStore()
+        let first = try store.save(title: film(), details: .init(name: nil, releaseYear: 1968, imdbID: nil))
+        let second = try store.save(
+            title: film(path: "movies/763654/the-general"), details: .init(name: nil, releaseYear: 1926, imdbID: nil)
+        )
+        let unrated = try store.save(title: film(path: "movies/585218/mama"))
+        let tmdbURL = try #require(URL(string: "https://www.themoviedb.org/movie/123"))
+        let secondScore = FilmRatings.Scores(imdb: 7, imdbID: nil, tmdb: .init(value: 8, url: tmdbURL))
+        let scores: [String: FilmRatings.Scores] = [
+            first.id: .init(imdb: 9, imdbID: nil, tmdb: .init(value: 6, url: tmdbURL)),
+            second.id: secondScore
+        ]
+        var options = WatchlistOptions()
+
+        #expect(options.ordered(store.titles).map(\.id) == [unrated.id, second.id, first.id])
+        options.sort = .releaseYear
+        #expect(options.ordered(store.titles).map(\.id) == [first.id, second.id, unrated.id])
+        options.sort = .imdbScore
+        #expect(options.ordered(store.titles, scores: scores).map(\.id) == [first.id, second.id, unrated.id])
+        options.sort = .tmdbScore
+        #expect(options.ordered(store.titles, scores: scores).map(\.id) == [second.id, first.id, unrated.id])
+
+        let tied = scores.merging([first.id: secondScore]) { _, new in new }
+        #expect(options.ordered(store.titles, scores: tied).map(\.id) == [second.id, first.id, unrated.id])
     }
 
     private func makeStore() throws -> LibraryStore {
@@ -154,5 +258,45 @@ struct LibraryTests {
     private func film(path: String = "movies/675222/night-of-the-living-dead") throws -> TubiSite.TitlePage {
         let url = try #require(URL(string: "https://tubitv.com/\(path)"))
         return try #require(TubiSite.titlePage(for: url))
+    }
+}
+
+// The on-disk model shipped before the Watchlist gained watched status.
+private enum PreWatchedLibrary {
+    @Model
+    final class SavedTitle {
+        @Attribute(.unique) var id: String
+        var name: String
+        var url: URL
+        var isFavourite: Bool = false
+        var releaseYear: Int?
+        var imdbID: String?
+        var dateAdded: Date
+        var collections: [TitleCollection] = []
+        private var kindValue: String
+
+        init(_ page: TubiSite.TitlePage, dateAdded: Date) {
+            id = page.id
+            name = page.defaultName
+            url = page.url
+            isFavourite = true
+            releaseYear = 1968
+            imdbID = "tt0063350"
+            self.dateAdded = dateAdded
+            kindValue = page.kind.rawValue
+        }
+    }
+
+    @Model
+    final class TitleCollection {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        @Relationship(deleteRule: .nullify, inverse: \SavedTitle.collections)
+        var titles: [SavedTitle] = []
+
+        init(id: UUID, name: String) {
+            self.id = id
+            self.name = name
+        }
     }
 }

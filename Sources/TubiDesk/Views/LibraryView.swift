@@ -12,7 +12,16 @@ struct LibraryView: View {
     let removeTitle: (SavedTitle) -> Void
     let reportError: (any Error) -> Void
 
+    private struct RatingRequest: Equatable, Sendable {
+        let id: String
+        let lookup: FilmRatings.Lookup
+    }
+
     @State private var filter = ""
+    @State private var watchlist = WatchlistOptions()
+    @State private var loadedRatings: (requests: [RatingRequest], scores: [String: FilmRatings.Scores])?
+
+    private var isWatchlist: Bool { destination == .watchlist }
 
     private var collection: TitleCollection? {
         guard case .collection(let id) = destination else { return nil }
@@ -49,9 +58,17 @@ struct LibraryView: View {
     var body: some View {
         let titles = savedTitles
         let term = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        let results = term.isEmpty ? titles : titles.filter {
-            $0.name.localizedStandardContains(term) || rowTitle($0).localizedStandardContains(term)
+        let matching = titles.filter {
+            (!isWatchlist || watchlist.includes($0)) &&
+                (term.isEmpty || $0.name.localizedStandardContains(term) || rowTitle($0).localizedStandardContains(term))
         }
+        let loadsSortScores = isWatchlist && watchlist.sort.usesScores &&
+            (watchlist.sort != .tmdbScore || ratings.isTMDBConnected)
+        let requests: [RatingRequest] = loadsSortScores ? matching.compactMap { title in
+            ratings.lookup(for: title).map { RatingRequest(id: title.id, lookup: $0) }
+        } : []
+        let sortScores = loadedRatings?.requests == requests ? loadedRatings?.scores : nil
+        let results = isWatchlist ? watchlist.ordered(matching, scores: sortScores ?? [:]) : matching
 
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 18) {
@@ -108,14 +125,23 @@ struct LibraryView: View {
                 .padding(.horizontal, 30)
                 .padding(.bottom, 12)
 
+                if isWatchlist {
+                    watchlistFilters
+                    if !requests.isEmpty && sortScores == nil {
+                        ProgressView("Loading ratings…")
+                            .controlSize(.small)
+                            .padding(.horizontal, 30)
+                            .padding(.bottom, 8)
+                    }
+                }
+
                 if results.isEmpty {
-                    ContentUnavailableView.search(text: term)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    emptyResults(term: term)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 8) {
                             ForEach(results) { title in
-                                titleRow(title)
+                                titleRow(title, useSortScores: loadsSortScores, scores: sortScores?[title.id])
                             }
                         }
                         .padding(.horizontal, 30)
@@ -128,6 +154,77 @@ struct LibraryView: View {
         .frame(maxWidth: 1150, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.background)
+        .task(id: requests) {
+            if requests.isEmpty {
+                loadedRatings = nil
+            } else if loadedRatings?.requests != requests {
+                await loadRatings(for: requests)
+            }
+        }
+    }
+
+    private var watchlistFilters: some View {
+        HStack(spacing: 12) {
+            Toggle("Unwatched Only", isOn: $watchlist.unwatchedOnly)
+                .toggleStyle(.checkbox)
+            Picker("Title Type", selection: $watchlist.kind) {
+                Text("All Types").tag(Optional<TubiSite.TitlePage.Kind>.none)
+                Text("Films").tag(Optional(TubiSite.TitlePage.Kind.film))
+                Text("TV Series").tag(Optional(TubiSite.TitlePage.Kind.series))
+                Text("Episodes").tag(Optional(TubiSite.TitlePage.Kind.episode))
+            }
+            .labelsHidden()
+            .help("Filter by title type")
+            Picker("Sort By", selection: $watchlist.sort) {
+                ForEach(WatchlistOptions.Sort.allCases, id: \.self) { sort in
+                    Text(sort.label).tag(sort)
+                }
+            }
+            .labelsHidden()
+            .help("Sort the Watchlist")
+        }
+        .padding(.horizontal, 30)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder private func emptyResults(term: String) -> some View {
+        Group {
+            if isWatchlist {
+                ContentUnavailableView {
+                    Label("No Matching Titles", systemImage: "magnifyingglass")
+                } actions: {
+                    Button("Clear Filters") {
+                        filter = ""
+                        watchlist.unwatchedOnly = false
+                        watchlist.kind = nil
+                    }
+                }
+            } else {
+                ContentUnavailableView.search(text: term)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func loadRatings(for requests: [RatingRequest]) async {
+        let ratings = ratings
+        let scores = await withTaskGroup(of: (String, FilmRatings.Scores).self) { group in
+            let concurrentLookups = 4
+            var remaining = requests.dropFirst(concurrentLookups).makeIterator()
+            for request in requests.prefix(concurrentLookups) {
+                group.addTask { (request.id, await ratings.scores(for: request.lookup)) }
+            }
+            var scores: [String: FilmRatings.Scores] = [:]
+            for await (id, score) in group {
+                guard !Task.isCancelled else { break }
+                scores[id] = score
+                if let request = remaining.next() {
+                    group.addTask { (request.id, await ratings.scores(for: request.lookup)) }
+                }
+            }
+            return scores
+        }
+        if !Task.isCancelled { loadedRatings = (requests, scores) }
     }
 
     private var emptyLibrary: some View {
@@ -163,7 +260,7 @@ struct LibraryView: View {
         return "Open a title on Tubi and select Add to Local Watchlist in the toolbar to save it on this Mac."
     }
 
-    private func titleRow(_ title: SavedTitle) -> some View {
+    private func titleRow(_ title: SavedTitle, useSortScores: Bool, scores: FilmRatings.Scores?) -> some View {
         let isFavourite = title.isFavourite
         let kind = title.kind
         let titleWithYear = rowTitle(title)
@@ -197,8 +294,22 @@ struct LibraryView: View {
             .accessibilityHint("Open on Tubi")
             .help("Open on Tubi")
 
-            if let lookup = ratings.lookup(for: title) {
+            if useSortScores {
+                TitleRatingBadges(scores: scores)
+            } else if let lookup = ratings.lookup(for: title) {
                 TitleRatingLinks(ratings: ratings, lookup: lookup)
+            }
+
+            if isWatchlist {
+                Toggle(isOn: Binding(
+                    get: { title.isWatched },
+                    set: { watched in perform { try library.setWatched(watched, for: title) } }
+                )) {
+                    Text("Watched status for \(titleWithYear)")
+                }
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .help(title.isWatched ? "Mark as Unwatched" : "Mark as Watched")
             }
 
             Button {
@@ -252,6 +363,17 @@ struct LibraryView: View {
 
     private func perform(_ action: () throws -> Void) {
         do { try action() } catch { reportError(error) }
+    }
+}
+
+private extension WatchlistOptions.Sort {
+    var label: LocalizedStringKey {
+        switch self {
+        case .dateAdded: "Date Added"
+        case .releaseYear: "Release Year"
+        case .imdbScore: "IMDb Score"
+        case .tmdbScore: "TMDB Score"
+        }
     }
 }
 

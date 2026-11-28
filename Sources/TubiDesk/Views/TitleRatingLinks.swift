@@ -6,19 +6,25 @@ struct TitleRatingLinks: View {
     @State private var result: (lookup: FilmRatings.Lookup, scores: FilmRatings.Scores)?
 
     var body: some View {
-        HStack(spacing: 7) {
-            if result?.lookup == lookup, let scores = result?.scores {
-                if let score = scores.imdb, let id = scores.imdbID {
-                    rating("IMDb", value: score, link: URL(string: "https://www.imdb.com/title/\(id)/")!)
-                }
-                if let score = scores.tmdb {
-                    rating("TMDB", value: score.value, link: score.url)
-                }
+        TitleRatingBadges(scores: result?.lookup == lookup ? result?.scores : nil)
+            .task(id: lookup) {
+                let scores = await ratings.scores(for: lookup)
+                if !Task.isCancelled { result = (lookup, scores) }
             }
-        }
-        .task(id: lookup) {
-            let scores = await ratings.scores(for: lookup)
-            if !Task.isCancelled { result = (lookup, scores) }
+    }
+}
+
+struct TitleRatingBadges: View {
+    let scores: FilmRatings.Scores?
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let score = scores?.imdb, let id = scores?.imdbID {
+                rating("IMDb", value: score, link: URL(string: "https://www.imdb.com/title/\(id)/")!)
+            }
+            if let score = scores?.tmdb {
+                rating("TMDB", value: score.value, link: score.url)
+            }
         }
     }
 

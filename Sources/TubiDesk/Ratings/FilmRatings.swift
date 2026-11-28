@@ -4,13 +4,13 @@ import Observation
 @MainActor
 @Observable
 final class FilmRatings {
-    struct Lookup: Equatable {
+    struct Lookup: Equatable, Sendable {
         let title: TMDBRatings.Title
         let imdbRevision: Int
         let tmdbRevision: Int
     }
 
-    struct Scores {
+    struct Scores: Sendable {
         let imdb: Double?
         let imdbID: String?
         let tmdb: TMDBScore?

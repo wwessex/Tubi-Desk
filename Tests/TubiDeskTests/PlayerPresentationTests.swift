@@ -21,6 +21,19 @@ struct PlayerPresentationTests {
     }
 
     @Test
+    func fullScreenAndFloatingPlayerHideOnlySiteNavigationOutsideThePlayer() throws {
+        let context = try makeContext()
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('fullScreen')")?.toBool() == true)
+        let stylesheet = try #require(context.evaluateScript("document.head.style.textContent")?.toString())
+        let selector = #"html:is([data-tubi-desk-expanded="fullScreen"], [data-tubi-desk-expanded="floating"])"#
+        let navigation = #"nav:has(svg[data-test-id="icons-menu"]):not([data-tubi-desk-stage] *, :has([data-tubi-desk-stage]))"#
+        let rules = stylesheet.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(rules.contains("\(selector) \(navigation) { display: none !important; }"))
+        #expect(context.evaluateScript("tubiDeskPresentation.expand('browsing')")?.toBool() == true)
+        #expect(context.evaluateScript("!document.documentElement.hasAttribute('data-tubi-desk-expanded')")?.toBool() == true)
+    }
+
+    @Test
     func floatingPlayerFollowsReplacementAndKeepsThePageVisibleWhileWaiting() throws {
         let context = try makeContext()
         #expect(context.evaluateScript("tubiDeskPresentation.expand('floating')")?.toBool() == true)

@@ -1,0 +1,45 @@
+name: Build release ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify Tubi Desk
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build and verify the release ZIP
+        shell: bash
+        run: |
+          export TUBI_DESK_OUTPUT_DIR="$RUNNER_TEMP/tubi-desk-release"
+          make release-zip
+
+          shopt -s nullglob
+          archives=("$TUBI_DESK_OUTPUT_DIR"/Tubi-Desk-*-macOS-*.zip)
+          if [[ "${#archives[@]}" -ne 1 ]]; then
+            printf 'Expected one Tubi Desk release ZIP, found %s.\n' "${#archives[@]}" >&2
+            exit 1
+          fi
+
+          archive="${archives[0]}"
+          make verify-release-zip ZIP="$archive"
+          (
+            cd "$TUBI_DESK_OUTPUT_DIR"
+            shasum -a 256 "${archive##*/}" > "${archive##*/}.sha256"
+          )
+
+      - name: Upload the verified ZIP and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tubi-desk-release-zip
+          path: |
+            ${{ runner.temp }}/tubi-desk-release/Tubi-Desk-*-macOS-*.zip
+            ${{ runner.temp }}/tubi-desk-release/Tubi-Desk-*-macOS-*.zip.sha256
+          if-no-files-found: error

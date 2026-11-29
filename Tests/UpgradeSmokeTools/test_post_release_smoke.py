@@ -24,6 +24,7 @@ class PostReleaseSmokeTests(unittest.TestCase):
         with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
             script = runpy.run_path(str(CLI))
         self.failure = script["SmokeFailure"]
+        self.preflight = script["preflight"]
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         self.directory = Path(workspace.name)
@@ -36,7 +37,7 @@ class PostReleaseSmokeTests(unittest.TestCase):
         self.test.press = Mock()
         self.test.wait = Mock(return_value="Update Available\nTubi Desk 1.5.0 is available on GitHub.")
 
-    def test_rejects_same_version_and_sparkle_builds_before_guest_calls(self):
+    def test_preflight_rejects_same_version_and_sparkle_builds(self):
         path = self.directory / "baseline.zip"
         for version, extra_fields, message in (
             ("1.5.0", {}, "must be older"),
@@ -52,8 +53,7 @@ class PostReleaseSmokeTests(unittest.TestCase):
                 with ZipFile(path, "w") as archive:
                     archive.writestr("Tubi Desk.app/Contents/Info.plist", plistlib.dumps(info))
                 with self.assertRaisesRegex(self.failure, message):
-                    self.test.preflight(path)
-        self.test.guest.assert_not_called()
+                    self.preflight(path, "v1.5.0", None, {})
 
     def test_wrong_version_alert_does_not_press_view_on_github(self):
         self.test.wait.return_value = "Update Available\nTubi Desk 1.6.0 is available on GitHub."
@@ -90,22 +90,22 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.workspace = Path(workspace.name).resolve()
         self.guest = self.workspace / "guest-stub"
         self.library = self.guest.with_suffix(".library")
-
-    def run_cli(self, browser_url, *, advance_browser_clock=False, checksum_contents=None):
-        workspace = self.workspace
-        archive = workspace / "older.zip"
-        with ZipFile(archive, "w") as contents:
+        self.archive = self.workspace / "older.zip"
+        with ZipFile(self.archive, "w") as contents:
             contents.writestr("Tubi Desk.app/Contents/Info.plist", plistlib.dumps({
                 "CFBundleIdentifier": "com.williamwessex.tubidesk",
                 "CFBundleShortVersionString": "1.4.0",
                 "CFBundleVersion": "19",
             }))
 
-        sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+        self.sha256 = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+
+    def run_cli(self, browser_url, *, advance_browser_clock=False, checksum_contents=None):
+        workspace = self.workspace
         checksum_args = []
         if checksum_contents is not None:
             checksum_file = workspace / "older.zip.sha256"
-            checksum_file.write_text(checksum_contents(sha256), encoding="utf-8")
+            checksum_file.write_text(checksum_contents(self.sha256), encoding="utf-8")
             checksum_args = ["--sha256-file", str(checksum_file)]
 
         guest = self.guest
@@ -116,7 +116,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
             case "${{1##*/}}" in
                 shasum)
                     test -f "$4"
-                    printf '%s  %s\\n' '{sha256}' "$4" ;;
+                    printf '%s  %s\\n' '{self.sha256}' "$4" ;;
                 bash)
                     test -f "$2"
                     printf '%s\\n' "$3" >> "$0.calls"
@@ -187,12 +187,59 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
 
         result = subprocess.run(
             [sys.executable, "-B", *entry_point, "--guest", str(guest), "--share", str(workspace),
-             "--guest-share", str(workspace), *checksum_args, str(archive), "v1.5.0"],
+             "--guest-share", str(workspace), *checksum_args, str(self.archive), "v1.5.0"],
             capture_output=True, text=True, timeout=45,
         )
         reports = list(workspace.glob("upgrade-smoke-*/report.json"))
         self.assertEqual(len(reports), 1, result.stdout + result.stderr)
         return result, reports[0]
+
+    def run_preflight_only(self, *options, expected_tag="v1.5.0"):
+        return subprocess.run(
+            [sys.executable, "-B", str(CLI), "--preflight-only", *options, str(self.archive), expected_tag],
+            cwd=self.workspace, capture_output=True, text=True, timeout=10,
+        )
+
+    def test_preflight_only_reports_build_and_digest_without_guest_options(self):
+        result = self.run_preflight_only()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Preflight passed for Tubi Desk 1.4.0 (build 19).", result.stdout)
+        self.assertIn(f"SHA-256 {self.sha256}", result.stdout)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(list(self.workspace.iterdir()), [self.archive])
+
+    def test_preflight_only_matches_checksum_without_resolving_guest_paths(self):
+        checksum_file = self.workspace / "older.zip.sha256"
+        checksum_file.write_text(f"{self.sha256}  {self.archive.name}\n", encoding="utf-8")
+        result = self.run_preflight_only(
+            "--sha256-file", str(checksum_file), "--guest", str(self.guest),
+            "--share", str(self.workspace / "unmounted"),
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("SHA-256 matched the supplied checksum file.", result.stdout)
+
+    def test_preflight_only_reports_checksum_mismatch_as_failure(self):
+        checksum_file = self.workspace / "older.zip.sha256"
+        wrong_sha256 = "0" * 64
+        checksum_file.write_text(wrong_sha256 + "\n", encoding="utf-8")
+        result = self.run_preflight_only("--sha256-file", str(checksum_file))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn(f"Input ZIP SHA-256 mismatch. Expected {wrong_sha256}, got {self.sha256}.", result.stderr)
+
+    def test_preflight_only_rejects_a_build_with_the_expected_version(self):
+        result = self.run_preflight_only(expected_tag="v1.4.0")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("The test build version 1.4.0 must be older than v1.4.0.", result.stderr)
+
+    def test_guest_run_requires_guest_and_share(self):
+        result = subprocess.run(
+            [sys.executable, "-B", str(CLI), str(self.archive), "v1.5.0"],
+            cwd=self.workspace, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("--guest and --share are required for the guest smoke test.", result.stderr)
 
     def test_success_reports_exact_release_url_and_restores_library(self):
         result, report_path = self.run_cli(EXPECTED_URL)

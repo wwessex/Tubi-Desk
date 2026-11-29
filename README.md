@@ -243,6 +243,14 @@ The runner prints a report directory with `report.json` and accessibility snapsh
 
 After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. To test v1.7.0, use `Tubi-Desk-1.6.0-macOS-arm64.zip` from the published v1.6.0 release. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Published v1.6.0 release and assets](https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.6.0)
 
+Use `--preflight-only` to check the ZIP on the host without starting the guest or mounting a shared directory. This validates the archive and its app metadata, including the Tubi Desk bundle identifier, manual update configuration and version relative to the expected release. It prints the version, build number and SHA-256, and exits non-zero if validation fails.
+
+```sh
+python3 -B scripts/post-release-smoke.py --preflight-only \
+  --sha256-file /path/to/Tubi-Desk-1.6.0-macOS-arm64.zip.sha256 \
+  /path/to/Tubi-Desk-1.6.0-macOS-arm64.zip v1.7.0
+```
+
 Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test), rebuilding the helpers from this checkout for the browser URL check. Quit any running Tubi Desk instance in the guest. The guest’s default browser must be able to open GitHub and expose the active page URL to Accessibility. The check has been exercised with Safari.
 
 ```sh
@@ -253,7 +261,7 @@ python3 -B scripts/post-release-smoke.py \
   /path/to/Tubi-Desk-1.6.0-macOS-arm64.zip v1.7.0
 ```
 
-The optional `--sha256-file` accepts the release’s matching checksum file with a single SHA-256 entry. The command checks the staged ZIP against it before contacting the guest and exits with an error if the file is invalid or the checksum differs.
+Both modes accept the optional `--sha256-file` with a single SHA-256 entry and exit with an error if the file is invalid or the checksum differs. The guest run verifies the staged ZIP before contacting the guest.
 
 The command checks that **Update Available** names the expected version and that **View on GitHub** opens the exact tagged release in the guest browser. It first opens the repository’s releases list so an already-open release page cannot satisfy the check. It uses a disposable library and restores the original on exit. If interrupted forcibly, use the same [guest restoration procedure](#pre-release-upgrade-smoke-test) with the report directory printed by this run.
 

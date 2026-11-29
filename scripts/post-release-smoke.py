@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Tubi Desk’s manual GitHub updater in an isolated macOS guest."""
+"""Validate a Tubi Desk ZIP and check its manual GitHub updater in an isolated macOS guest."""
 
 import argparse
 import hashlib
@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -19,6 +20,30 @@ RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 NOTICES = ("Update Available", "Tubi Desk Is Up to Date", "Could Not Check for Updates")
 CHECKS = ("Test build", "Update Available", "View on GitHub", "Guest library restoration")
+
+
+def preflight(archive, expected_tag, sha256_file, report):
+    version, build = package_version(archive, manual_update=True)
+    expected_version = expected_tag[1:]
+    require(re.fullmatch(VERSION, version) and numeric_version((version,)) < numeric_version((expected_version,)),
+            f"The test build version {version} must be older than {expected_tag}.")
+
+    digest = hashlib.sha256()
+    with archive.open("rb") as contents:
+        for block in iter(lambda: contents.read(1024 * 1024), b""):
+            digest.update(block)
+    sha256 = digest.hexdigest()
+    report["testBuild"] = {"version": version, "build": build, "sha256": sha256}
+    if sha256_file is not None:
+        entry = re.fullmatch(
+            r"([0-9a-fA-F]{64})(?:[ \t]+[^\r\n]+)?",
+            sha256_file.read_text(encoding="utf-8").strip(),
+        )
+        require(entry is not None, "The SHA-256 file must contain exactly one SHA-256 checksum.")
+        expected = entry[1].lower()
+        report["expectedSHA256"] = expected
+        require(sha256 == expected, f"Input ZIP SHA-256 mismatch. Expected {expected}, got {sha256}.")
+    return sha256
 
 
 class PostReleaseSmokeTest(GuestSmokeTest):
@@ -43,28 +68,6 @@ class PostReleaseSmokeTest(GuestSmokeTest):
                     break
             time.sleep(0.25)
         return browser, observed_url
-
-    def preflight(self, archive, sha256_file=None):
-        version, build = package_version(archive, manual_update=True)
-        require(re.fullmatch(VERSION, version) and numeric_version((version,)) < numeric_version((self.version,)),
-                f"The test build version {version} must be older than {self.report['expectedTag']}.")
-
-        digest = hashlib.sha256()
-        with archive.open("rb") as contents:
-            for block in iter(lambda: contents.read(1024 * 1024), b""):
-                digest.update(block)
-        sha256 = digest.hexdigest()
-        self.report["testBuild"] = {"version": version, "build": build, "sha256": sha256}
-        if sha256_file is not None:
-            entry = re.fullmatch(
-                r"([0-9a-fA-F]{64})(?:[ \t]+[^\r\n]+)?",
-                sha256_file.read_text(encoding="utf-8").strip(),
-            )
-            require(entry is not None, "The SHA-256 file must contain exactly one SHA-256 checksum.")
-            expected = entry[1].lower()
-            self.report["expectedSHA256"] = expected
-            require(sha256 == expected, f"Input ZIP SHA-256 mismatch. Expected {expected}, got {sha256}.")
-        return sha256
 
     def run(self, archive, sha256):
         checks = self.report["checks"]
@@ -104,17 +107,38 @@ class PostReleaseSmokeTest(GuestSmokeTest):
         checks[self.checkpoint] = "PASS"
 
 
+def run_preflight_only(args):
+    report = {}
+    try:
+        sha256 = preflight(args.older_zip, args.expected_tag, args.sha256_file, report)
+    except (RuntimeError, OSError, ValueError, KeyboardInterrupt) as failure:
+        print(f"Preflight failed. {str(failure) or 'Interrupted'}", file=sys.stderr)
+        return 1
+
+    build = report["testBuild"]
+    print(f"Preflight passed for Tubi Desk {build['version']} (build {build['build']}).")
+    print(f"SHA-256 {sha256}")
+    if args.sha256_file is not None:
+        print("SHA-256 matched the supplied checksum file.")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--guest", required=True, type=Path, help="Executable transport into the guest session")
-    parser.add_argument("--share", required=True, type=Path, help="Host directory mounted read-only in the guest")
+    parser.add_argument("--preflight-only", action="store_true", help="Check the ZIP without using a guest")
+    parser.add_argument("--guest", type=Path, help="Executable transport required for the guest smoke test")
+    parser.add_argument("--share", type=Path, help="Read-only guest mount source required for the guest smoke test")
     parser.add_argument("--guest-share", default="/Volumes/My Shared Files/QA", help="Mount path inside the guest")
-    parser.add_argument("--sha256-file", type=Path, help="Verify the input ZIP against this SHA-256 file before using the guest")
+    parser.add_argument("--sha256-file", type=Path, help="Verify the input ZIP against this SHA-256 file")
     parser.add_argument("older_zip", type=Path, help="Older test ZIP with manual Check for Updates enabled")
     parser.add_argument("expected_tag", help="Expected stable GitHub tag (for example, v1.5.0)")
     args = parser.parse_args()
     if not re.fullmatch("v" + VERSION, args.expected_tag):
         parser.error("Supply a stable GitHub tag in the form vX.Y.Z.")
+    if args.preflight_only:
+        return run_preflight_only(args)
+    if args.guest is None or args.share is None:
+        parser.error("--guest and --share are required for the guest smoke test.")
 
     args.guest = args.guest.resolve(strict=True)
     report_dir = Path(tempfile.mkdtemp(prefix="upgrade-smoke-", dir=args.share))
@@ -126,7 +150,7 @@ def main():
     try:
         archive = report_dir / "baseline.zip"
         shutil.copyfile(args.older_zip, archive)
-        sha256 = test.preflight(archive, args.sha256_file)
+        sha256 = preflight(archive, args.expected_tag, args.sha256_file, test.report)
         shutil.copyfile(Path(__file__).with_name("upgrade-smoke-guest.sh"), report_dir / test.remote_script.name)
         restore_needed = True
         test.run(archive, sha256)

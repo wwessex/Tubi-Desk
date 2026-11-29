@@ -49,11 +49,12 @@ Version 1.6.0 adds **Release Decade** and **Minimum IMDb Score** filters to Smar
 - Select a saved title’s **Watched** checkbox to mark it as watched. Clear the checkbox to mark it as unwatched. Tubi Desk saves watched status on this Mac.
 - Combine **Unwatched Only** with **Films**, **TV Series** or **Episodes** in the title type menu. Use **Filter Titles** to narrow the results by name.
 - Choose a **Release Decade** from the years in your Watchlist. Use **Minimum IMDb Score** to show titles at or above a score, such as **7/10**. Titles with an unknown year appear under **All Decades**, and titles with an unavailable IMDb score appear when you choose **No Minimum**.
+- Set **Maximum Runtime** to find films that fit the time you have. The Watchlist switches to **Films** and hides films with unknown runtimes until you choose **No Limit**. Open a saved film’s title page in Tubi Desk to capture its runtime when Tubi provides it. The runtime limit can also be stored in a Saved View.
 - Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
 - Choose **Saved Views → Save Current View…** to name the current search, filters and sort order. Choose its name from **Saved Views** to apply those settings to your current Watchlist, including after relaunch.
 - In **Saved Views**, choose **Rename View**, **Update with Current Settings** or **Delete View**, then select the view you want to change. To update a view, set the search, filters and sort order in the Watchlist first.
 - Choose **Saved Views → Pin to Sidebar** and tick a view. Select its name under **Pinned Views** in the sidebar to apply its saved settings. To remove a shortcut, clear its tick or choose **Unpin from Sidebar** from its context menu.
-- Select **Pick for Me** for a random title from the current results, with its release year and any available ratings. Choose **Open on Tubi** to open it, or **Pick Again** when another title matches.
+- Select **Pick for Me** for a random title from the current results, with its release year, known film runtime and any available ratings. Choose **Open on Tubi** to open it, or **Pick Again** when another title matches.
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.
 

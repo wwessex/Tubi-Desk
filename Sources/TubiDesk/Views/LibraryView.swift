@@ -86,7 +86,7 @@ struct LibraryView: View {
     var body: some View {
         let titles = savedTitles
         let filters = isWatchlist ? watchlist : WatchlistOptions()
-        let matching = filters.matchingMetadata(titles, search: filter)
+        let (matching, hasUnknownRuntimes) = filters.matchingRuntime(filters.matchingMetadata(titles, search: filter))
         let filtersIMDb = filters.minimumIMDbScore != nil
         let loadsSharedRatings = filtersIMDb || (isWatchlist && filters.sort.usesScores &&
             (filters.sort != .tmdbScore || ratings.isTMDBConnected))
@@ -142,6 +142,13 @@ struct LibraryView: View {
                 watchlistFilters(titles: titles)
                 if let pickedTitle {
                     pickCard(pickedTitle, scores: scores?[pickedTitle.id], candidates: results)
+                }
+                if hasUnknownRuntimes {
+                    Text("Films with unknown runtimes are hidden.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 30)
+                        .padding(.bottom, 8)
                 }
                 if loadingRatings {
                     let progressLabel: LocalizedStringKey = filtersIMDb ? "Checking IMDb scores…" : "Loading ratings…"
@@ -325,11 +332,18 @@ struct LibraryView: View {
 
     private func watchlistFilters(titles: [SavedTitle]) -> some View {
         let decades = watchlist.availableDecades(in: titles)
+        let titleType = Binding(
+            get: { watchlist.kind },
+            set: { kind in
+                watchlist.kind = kind
+                if kind != .film { watchlist.maximumRuntimeMinutes = nil }
+            }
+        )
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 Toggle("Unwatched Only", isOn: $watchlist.unwatchedOnly)
                     .toggleStyle(.checkbox)
-                Picker("Title Type", selection: $watchlist.kind) {
+                Picker("Title Type", selection: titleType) {
                     Text("All Types").tag(Optional<TubiSite.TitlePage.Kind>.none)
                     Text("Films").tag(Optional(TubiSite.TitlePage.Kind.film))
                     Text("TV Series").tag(Optional(TubiSite.TitlePage.Kind.series))
@@ -353,10 +367,12 @@ struct LibraryView: View {
                 HStack(spacing: 12) {
                     releaseDecadePicker(decades)
                     minimumIMDbScorePicker
+                    maximumRuntimePicker
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     releaseDecadePicker(decades)
                     minimumIMDbScorePicker
+                    maximumRuntimePicker
                 }
             }
         }
@@ -394,6 +410,29 @@ struct LibraryView: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
+    private var maximumRuntimePicker: some View {
+        let limit = Binding(
+            get: { watchlist.maximumRuntimeMinutes },
+            set: { minutes in
+                watchlist.maximumRuntimeMinutes = minutes
+                if minutes != nil { watchlist.kind = .film }
+            }
+        )
+        return HStack(spacing: 8) {
+            Text("Maximum Runtime")
+                .accessibilityHidden(true)
+            Picker("Maximum Runtime", selection: limit) {
+                Text("No Limit").tag(Int?.none)
+                ForEach([45, 60, 75, 90, 105, 120, 150, 180], id: \.self) { minutes in
+                    Text("\(minutes) min").tag(Optional(minutes))
+                }
+            }
+            .labelsHidden()
+            .help("Limit Watchlist results to films that fit this runtime")
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private func pick(from candidates: [SavedTitle]) {
         pickedTitleID = WatchlistOptions.pick(from: candidates, excluding: pickedTitleID)?.id
     }
@@ -401,10 +440,17 @@ struct LibraryView: View {
     private func pickCard(_ title: SavedTitle, scores: FilmRatings.Scores?, candidates: [SavedTitle]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
-                Text(title.displayNameWithYear)
-                    .font(.headline)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title.displayNameWithYear)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    if let minutes = title.runtimeMinutes {
+                        Text(Duration.seconds(minutes * 60), format: .units(allowed: [.hours, .minutes], width: .abbreviated))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer(minLength: 8)
                 if let scores {
                     TitleRatingBadges(scores: scores)

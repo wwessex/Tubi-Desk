@@ -473,7 +473,7 @@ struct DeskWindow: View {
     private func readCatalogueDetails() async {
         guard let page = browser.ratingTitlePage else { return }
         if catalogueDetails?.id != page.id { catalogueDetails = nil }
-        if let cached = cachedTitleDetails[page.id] {
+        if let cached = cachedTitleDetails[page.id], page.kind != .film || cached.runtimeSeconds != nil {
             applyCatalogueDetails(cached, for: page)
             return
         }
@@ -490,18 +490,25 @@ struct DeskWindow: View {
             details = TubiTitleDetails(
                 name: candidate.name ?? details?.name,
                 releaseYear: candidate.releaseYear ?? details?.releaseYear,
-                imdbID: candidate.imdbID ?? details?.imdbID
+                imdbID: candidate.imdbID ?? details?.imdbID,
+                runtimeSeconds: candidate.runtimeSeconds ?? details?.runtimeSeconds
             )
             if let details { catalogueDetails = (page.id, details) }
-            if details?.releaseYear != nil, details?.imdbID != nil { break }
+            if details?.releaseYear != nil, details?.imdbID != nil,
+               page.kind != .film || details?.runtimeSeconds != nil { break }
         }
         // Search and category links can leave Tubi's catalogue data from the previous page in place.
         // The public title document has its own catalogue record even after client-side navigation.
-        if details?.imdbID == nil, page.kind != .episode {
-            let imdbID = await browser.catalogueIMDbID(for: page, fromPublicDocument: true)
+        if page.kind != .episode, details?.imdbID == nil || (page.kind == .film && details?.runtimeSeconds == nil) {
+            let publicDetails = await browser.publicCatalogueDetails(for: page)
             guard !Task.isCancelled, browser.ratingTitlePage?.url == page.url else { return }
-            if let imdbID {
-                details = TubiTitleDetails(name: details?.name, releaseYear: details?.releaseYear, imdbID: imdbID)
+            if let publicDetails {
+                details = TubiTitleDetails(
+                    name: details?.name ?? publicDetails.name,
+                    releaseYear: details?.releaseYear ?? publicDetails.releaseYear,
+                    imdbID: details?.imdbID ?? publicDetails.imdbID,
+                    runtimeSeconds: details?.runtimeSeconds ?? publicDetails.runtimeSeconds
+                )
             }
         }
         if let details {

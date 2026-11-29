@@ -10,6 +10,7 @@ final class SavedTitle {
     fileprivate var watched: Bool?
     fileprivate(set) var releaseYear: Int?
     fileprivate(set) var imdbID: String?
+    fileprivate(set) var runtimeSeconds: Int?
     fileprivate(set) var dateAdded: Date
     fileprivate(set) var collections: [TitleCollection] = []
     private var kindValue: String
@@ -17,6 +18,7 @@ final class SavedTitle {
     var kind: TubiSite.TitlePage.Kind? { TubiSite.TitlePage.Kind(rawValue: kindValue) }
     var isWatched: Bool { watched == true }
     var releaseDecade: Int? { releaseYear.map { ($0 / 10) * 10 } }
+    var runtimeMinutes: Int? { runtimeSeconds.map { ($0 + 59) / 60 } }
 
     var displayName: String {
         if let releaseYear {
@@ -37,6 +39,7 @@ final class SavedTitle {
         url = title.url
         releaseYear = details?.releaseYear
         imdbID = details?.imdbID
+        runtimeSeconds = title.kind == .film ? details?.runtimeSeconds : nil
         dateAdded = Date()
         kindValue = title.kind.rawValue
     }
@@ -66,6 +69,7 @@ final class SavedWatchlistView {
     private var sortValue: String
     private var releaseDecade: Int?
     private var minimumIMDbScore: Int?
+    private var maximumRuntimeMinutes: Int?
 
     var isPinned: Bool { pinned == true }
 
@@ -76,7 +80,8 @@ final class SavedWatchlistView {
                 kind: kindValue.flatMap(TubiSite.TitlePage.Kind.init(rawValue:)),
                 sort: WatchlistOptions.Sort(rawValue: sortValue) ?? .dateAdded,
                 releaseDecade: releaseDecade,
-                minimumIMDbScore: minimumIMDbScore
+                minimumIMDbScore: minimumIMDbScore,
+                maximumRuntimeMinutes: maximumRuntimeMinutes
             )
         }
         set {
@@ -85,6 +90,7 @@ final class SavedWatchlistView {
             sortValue = newValue.sort.rawValue
             releaseDecade = newValue.releaseDecade
             minimumIMDbScore = newValue.minimumIMDbScore
+            maximumRuntimeMinutes = newValue.maximumRuntimeMinutes
         }
     }
 
@@ -97,6 +103,7 @@ final class SavedWatchlistView {
         sortValue = options.sort.rawValue
         releaseDecade = options.releaseDecade
         minimumIMDbScore = options.minimumIMDbScore
+        maximumRuntimeMinutes = options.maximumRuntimeMinutes
     }
 }
 
@@ -192,10 +199,12 @@ final class LibraryStore {
         guard let title = savedTitle(id: page.id) else { return }
         let year = details.releaseYear ?? title.releaseYear
         let imdbID = details.imdbID ?? title.imdbID
-        guard year != title.releaseYear || imdbID != title.imdbID else { return }
+        let runtime = page.kind == .film ? details.runtimeSeconds ?? title.runtimeSeconds : nil
+        guard year != title.releaseYear || imdbID != title.imdbID || runtime != title.runtimeSeconds else { return }
 
         title.releaseYear = year
         title.imdbID = imdbID
+        title.runtimeSeconds = runtime
         try saveChanges()
     }
 

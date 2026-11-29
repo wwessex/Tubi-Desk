@@ -48,7 +48,27 @@ def extract_archive(path, destination):
                 (destination / member.filename).chmod(permissions)
 
 
-def verify_release(archive_path):
+def check_packaged_resources(app, info):
+    # Older releases handle unfamiliar arguments by launching the app normally.
+    if info.get("TubiDeskSupportsResourceCheck") is not True:
+        raise ValueError("This app does not support the headless packaged resource check.")
+
+    executable = app / "Contents/MacOS/TubiDesk"
+    try:
+        result = subprocess.run(
+            [executable, "--check-packaged-resources"], cwd=app.parent,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=10,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("Packaged resource check timed out.") from error
+
+    if result.returncode or "Verified packaged Tubi Desk images." not in result.stdout.splitlines():
+        raise ValueError(f"Packaged resource check failed (exit status {result.returncode}).\n{result.stdout.strip()}")
+    print(result.stdout.strip())
+
+
+def verify_release(archive_path, check_resources=False):
     if not archive_path.is_file():
         raise ValueError(f"Release ZIP does not exist at {archive_path}.")
 
@@ -84,6 +104,9 @@ def verify_release(archive_path):
             if document.read_bytes() != reference:
                 raise ValueError(f"{name} differs from the release checkout.")
 
+        if check_resources:
+            check_packaged_resources(app, actual)
+
         digest = hashlib.sha256()
         with snapshot.open("rb") as contents:
             for chunk in iter(lambda: contents.read(1024 * 1024), b""):
@@ -94,10 +117,12 @@ def verify_release(archive_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-resources", action="store_true",
+                        help="Run the headless resource check in a trusted app from this ZIP.")
     parser.add_argument("archive", type=Path, help="Tubi Desk release ZIP")
     args = parser.parse_args()
     try:
-        verify_release(args.archive.expanduser().resolve())
+        verify_release(args.archive.expanduser().resolve(), check_resources=args.check_resources)
     except (OSError, ValueError, RuntimeError, BadZipFile, ExpatError, zlib.error, subprocess.CalledProcessError) as error:
         print(f"Release ZIP verification failed. {error}", file=sys.stderr)
         return 1

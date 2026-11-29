@@ -29,7 +29,7 @@ jobs:
           fi
 
           archive="${archives[0]}"
-          make verify-release-zip ZIP="$archive"
+          make verify-release-zip ZIP="$archive" CHECK_RESOURCES=1
           (
             cd "$TUBI_DESK_OUTPUT_DIR"
             shasum -a 256 "${archive##*/}" > "${archive##*/}.sha256"

@@ -9,8 +9,8 @@ release-zip:
 unexport ZIP
 verify-release-zip: export TUBI_DESK_VERIFY_ZIP := $(value ZIP)
 verify-release-zip:
-	@test -n "$$TUBI_DESK_VERIFY_ZIP" || { printf '%s\n' 'Usage: make verify-release-zip ZIP=/path/to/Tubi-Desk.zip' >&2; exit 2; }
-	@python3 scripts/verify-release-zip.py -- "$$TUBI_DESK_VERIFY_ZIP"
+	@test -n "$$TUBI_DESK_VERIFY_ZIP" || { printf '%s\n' 'Usage: make verify-release-zip ZIP=/path/to/Tubi-Desk.zip [CHECK_RESOURCES=1]' >&2; exit 2; }
+	@python3 scripts/verify-release-zip.py $(if $(filter 1,$(CHECK_RESOURCES)),--check-resources) -- "$$TUBI_DESK_VERIFY_ZIP"
 
 test:
 	swift test

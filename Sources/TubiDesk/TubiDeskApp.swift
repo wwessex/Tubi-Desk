@@ -1,6 +1,18 @@
+import Darwin
 import SwiftUI
 
 @main
+enum TubiDeskEntryPoint {
+    @MainActor
+    static func main() {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--check-packaged-resources"]) {
+            exit(TubiResources.checkPackagedImages() ? EXIT_SUCCESS : EXIT_FAILURE)
+        }
+
+        TubiDeskApp.main()
+    }
+}
+
 struct TubiDeskApp: App {
     @State private var ratings = FilmRatings()
     @AppStorage(PlaybackPreferences.autoplayKey) private var autoplayEnabled = PlaybackPreferences.autoplayDefault

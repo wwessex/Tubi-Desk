@@ -112,7 +112,9 @@ The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) tests the verifi
 
 ### On-demand release build
 
-In GitHub Actions, open **Build release ZIP**, choose **Run workflow**, and select the release branch. Download the **tubi-desk-release-zip** artifact from the successful run for the verified app ZIP and its SHA-256 file. Use that ZIP for the guest upgrade check and the separate release publication step.
+In GitHub Actions, open **Build release ZIP**, choose **Run workflow**, and select the release branch. Before upload, the workflow runs the extracted executable in headless mode and checks that it can load the Tubi Desk and TMDB images from the packaged resources. To run the same check on a ZIP you built, add `CHECK_RESOURCES=1` to `make verify-release-zip`.
+
+Download the **tubi-desk-release-zip** artifact from the successful run for the verified app ZIP and its SHA-256 file. Use that ZIP for the full upgrade smoke test in the isolated macOS guest and the separate release publication step.
 
 ### Pre-release checklist
 

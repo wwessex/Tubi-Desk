@@ -70,14 +70,7 @@ struct DeskWindow: View {
         }
         .onChange(of: autoplayEnabled, initial: true) { _, enabled in changeAutoplay(to: enabled) }
         .onChange(of: destination) { old, new in
-            if old == .website, new != .website {
-                browser.dismissExternalLink()
-                Task { await browser.leavePresentationForNavigation() }
-            }
-            if new == .website, browser.currentURL == nil, !browser.isLoading, browser.failure == nil {
-                browser.open(resumePage ?? TubiSite.home)
-                resumePage = nil
-            }
+            handleDestinationChange(from: old, to: new)
         }
         .onChange(of: browser.currentURL.flatMap(TubiSite.titlePage(for:))?.id) { _, _ in
             if browser.playerLayout != .browsing {
@@ -171,6 +164,19 @@ struct DeskWindow: View {
             Text("“\(title.name)” will also be removed from your favourites and collections.")
         }
         .tint(DeskTheme.accent)
+    }
+
+    private func handleDestinationChange(from old: Destination?, to new: Destination?) {
+        if old == .website, new != .website {
+            browser.dismissExternalLink()
+            Task { await browser.leavePresentationForNavigation() }
+        }
+
+        guard new == .website, browser.currentURL == nil, !browser.isLoading, browser.failure == nil else {
+            return
+        }
+        browser.open(resumePage ?? TubiSite.home)
+        resumePage = nil
     }
 
     private var presentationSidebarVisibility: Binding<NavigationSplitViewVisibility> {

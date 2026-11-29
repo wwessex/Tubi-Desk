@@ -119,6 +119,14 @@
 "Loading ratings…" = "Chargement des notes…";
 "No Matching Titles" = "Aucun titre correspondant";
 "Clear Filters" = "Effacer les filtres";
+"Saved Views" = "Vues enregistrées";
+"Save Current View…" = "Enregistrer la vue actuelle…";
+"Save Watchlist View" = "Enregistrer la vue de la liste à regarder";
+"View Name" = "Nom de la vue";
+"e.g. Unwatched Films" = "Ex. Films non vus";
+"Save" = "Enregistrer";
+"Enter a name for the saved view." = "Saisissez un nom pour la vue enregistrée.";
+"A saved view with that name already exists." = "Une vue enregistrée porte déjà ce nom.";
 "Pick for Me" = "Choisir pour moi";
 "Pick Again" = "Choisir un autre titre";
 "Dismiss Pick" = "Masquer la suggestion";

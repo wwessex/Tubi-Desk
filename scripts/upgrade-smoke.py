@@ -158,6 +158,24 @@ class SmokeTest:
         output = self.guest("/bin/zsh", "-c", command)
         return json.loads(output) if output else []
 
+    def collection_memberships(self):
+        # SwiftData can renumber entities when the schema gains a model.
+        entities = {row["name"]: row["number"] for row in self.query("""
+            SELECT Z_NAME AS name, Z_ENT AS number FROM Z_PRIMARYKEY
+            WHERE Z_NAME IN ('SavedTitle', 'TitleCollection')
+        """)}
+        title = entities.get("SavedTitle")
+        collection = entities.get("TitleCollection")
+        require(all(type(number) is int and number > 0 for number in (title, collection)),
+                "The library is missing the title or collection entity number.")
+        return self.query(f"""
+            SELECT t.ZID AS title, hex(c.ZID) AS collection
+            FROM Z_{title}COLLECTIONS m
+            JOIN ZSAVEDTITLE t ON t.Z_PK = m.Z_{title}TITLES
+            JOIN ZTITLECOLLECTION c ON c.Z_PK = m.Z_{collection}COLLECTIONS
+            ORDER BY t.ZID, c.ZID
+        """)
+
     def records(self):
         return {
             "titles": self.query("""
@@ -167,13 +185,7 @@ class SmokeTest:
             """),
             "favourites": self.query("SELECT ZID AS id FROM ZSAVEDTITLE WHERE ZISFAVOURITE ORDER BY ZID"),
             "collections": self.query("SELECT hex(ZID) AS id, ZNAME AS name FROM ZTITLECOLLECTION ORDER BY ZNAME"),
-            "memberships": self.query("""
-                SELECT t.ZID AS title, hex(c.ZID) AS collection
-                FROM Z_1COLLECTIONS m
-                JOIN ZSAVEDTITLE t ON t.Z_PK = m.Z_1TITLES
-                JOIN ZTITLECOLLECTION c ON c.Z_PK = m.Z_2COLLECTIONS
-                ORDER BY t.ZID, c.ZID
-            """),
+            "memberships": self.collection_memberships(),
         }
 
     def status_snapshot(self):

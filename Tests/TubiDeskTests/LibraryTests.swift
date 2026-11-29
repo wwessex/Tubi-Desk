@@ -129,6 +129,7 @@ struct LibraryTests {
             let saved = try writable.save(title: title)
             let collection = try writable.createCollection(named: "Horror")
             try writable.setMembership(true, for: saved, in: collection)
+            try writable.saveWatchlistView(named: "Everything", search: "", options: WatchlistOptions())
         }
 
         let readOnly = try LibraryStore(configuration: ModelConfiguration(
@@ -147,6 +148,10 @@ struct LibraryTests {
         #expect(readOnly.collections.map(\.id) == [collection.id])
         #expect(saved.collections.map(\.id) == [collection.id])
         #expect(collection.titles.map(\.id) == [saved.id])
+        #expect(throws: (any Error).self) {
+            try readOnly.saveWatchlistView(named: "Unwatched Films", search: "", options: WatchlistOptions())
+        }
+        #expect(readOnly.watchlistViews.map(\.name) == ["Everything"])
     }
 
     @Test
@@ -175,6 +180,7 @@ struct LibraryTests {
             let upgraded = try LibraryStore(configuration: configuration)
             let title = try #require(upgraded.savedTitle(id: page.id))
             let collection = try #require(upgraded.collections.first)
+            #expect(upgraded.watchlistViews.isEmpty)
             #expect(!title.isWatched)
             #expect(title.name == page.defaultName)
             #expect(title.url == page.url)
@@ -191,6 +197,7 @@ struct LibraryTests {
             try upgraded.setWatched(true, for: title)
             try upgraded.setWatched(true, for: title)
             #expect(try upgraded.save(title: page).isWatched)
+            try upgraded.saveWatchlistView(named: "Films", search: "", options: WatchlistOptions(kind: .film))
         }
 
         do {
@@ -203,6 +210,65 @@ struct LibraryTests {
         let reopened = try LibraryStore(configuration: configuration)
         #expect(reopened.savedTitle(id: page.id)?.isWatched == false)
         #expect(reopened.collections.first?.titles.map(\.id) == [page.id])
+        #expect(reopened.watchlistViews.first?.name == "Films")
+        #expect(reopened.watchlistViews.first?.options.kind == .film)
+    }
+
+    @Test
+    func savedWatchlistViewsRestoreTheirNamesAndApplySearchFiltersAndSortOrder() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: folder) }
+        let configuration = ModelConfiguration("Library", url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let newer = try film(path: "movies/1000/newer-night")
+        let older = try film(path: "movies/1001/older-night")
+        let savedID: UUID
+
+        do {
+            let store = try LibraryStore(configuration: configuration)
+            _ = try store.save(title: newer, name: "Newer Night", details: .init(name: nil, releaseYear: 2018, imdbID: nil))
+            _ = try store.save(title: older, name: "Older Night", details: .init(name: nil, releaseYear: 1968, imdbID: nil))
+            let watched = try store.save(title: film(), name: "Watched Night")
+            _ = try store.save(title: film(path: "tv-shows/380852/s01-e01-yesterday-s-jam"), name: "Night Shift")
+            _ = try store.save(title: film(path: "movies/585218/mama"), name: "Mama")
+            try store.setWatched(true, for: watched)
+
+            let options = WatchlistOptions(unwatchedOnly: true, kind: .film, sort: .releaseYear)
+            savedID = try store.saveWatchlistView(named: " Unwatched Films ", search: "night", options: options).id
+            try store.saveWatchlistView(named: "All Titles", search: "", options: WatchlistOptions(sort: .tmdbScore))
+        }
+
+        let reopened = try LibraryStore(configuration: configuration)
+        #expect(reopened.watchlistViews.map(\.name) == ["All Titles", "Unwatched Films"])
+        let allTitles = try #require(reopened.watchlistViews.first)
+        #expect(allTitles.search.isEmpty)
+        #expect(!allTitles.options.unwatchedOnly)
+        #expect(allTitles.options.kind == nil)
+        #expect(allTitles.options.sort == .tmdbScore)
+
+        let view = try #require(reopened.watchlistViews.first { $0.id == savedID })
+        #expect(view.search == "night")
+        #expect(view.options.unwatchedOnly)
+        #expect(view.options.kind == .film)
+        #expect(view.options.sort == .releaseYear)
+        let matches = view.options.matching(reopened.titles, search: view.search)
+        #expect(view.options.ordered(matches).map(\.id) == [newer.id, older.id])
+    }
+
+    @Test
+    func savedWatchlistViewNamesRejectBlanksAndCaseInsensitiveDuplicates() throws {
+        let store = try makeStore()
+        try store.saveWatchlistView(named: " Unwatched Films ", search: "night", options: WatchlistOptions(kind: .film))
+
+        #expect(throws: LibraryError.emptyWatchlistViewName) {
+            try store.saveWatchlistView(named: " \n ", search: "", options: WatchlistOptions())
+        }
+        #expect(throws: LibraryError.duplicateWatchlistViewName) {
+            try store.saveWatchlistView(named: "unwatched films", search: "", options: WatchlistOptions())
+        }
+        #expect(store.watchlistViews.map(\.name) == ["Unwatched Films"])
+        #expect(store.watchlistViews.first?.search == "night")
     }
 
     @Test

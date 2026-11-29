@@ -1,6 +1,9 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import plistlib
+import runpy
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -144,6 +147,28 @@ class UpgradeSmokePreflightTests(unittest.TestCase):
         ]:
             with self.subTest(archive=candidate.name):
                 self.assert_rejected(baseline, candidate, f"Invalid {field}")
+
+
+class UpgradeSmokeLibraryTests(unittest.TestCase):
+    def test_collection_memberships_use_the_store_entity_numbers(self):
+        smoke_test = runpy.run_path(str(CLI))["SmokeTest"]
+        for collection in (2, 3):
+            with self.subTest(collection_entity=collection), closing(sqlite3.connect(":memory:")) as database:
+                database.row_factory = sqlite3.Row
+                database.executescript(f"""
+                    CREATE TABLE Z_PRIMARYKEY (Z_ENT INTEGER, Z_NAME TEXT);
+                    INSERT INTO Z_PRIMARYKEY VALUES (1, 'SavedTitle'), ({collection}, 'TitleCollection');
+                    CREATE TABLE ZSAVEDTITLE (Z_PK INTEGER, ZID TEXT);
+                    INSERT INTO ZSAVEDTITLE VALUES (1, 'movies/123');
+                    CREATE TABLE ZTITLECOLLECTION (Z_PK INTEGER, ZID BLOB);
+                    INSERT INTO ZTITLECOLLECTION VALUES (1, X'ABCD');
+                    CREATE TABLE Z_1COLLECTIONS (Z_1TITLES INTEGER, Z_{collection}COLLECTIONS INTEGER);
+                    INSERT INTO Z_1COLLECTIONS VALUES (1, 1);
+                """)
+                test = smoke_test.__new__(smoke_test)
+                test.query = lambda sql: [dict(row) for row in database.execute(sql)]
+
+                self.assertEqual(test.collection_memberships(), [{"title": "movies/123", "collection": "ABCD"}])
 
 
 if __name__ == "__main__":

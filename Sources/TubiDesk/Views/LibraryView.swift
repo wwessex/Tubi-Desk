@@ -19,6 +19,7 @@ struct LibraryView: View {
 
     @State private var filter = ""
     @State private var watchlist = WatchlistOptions()
+    @State private var isSavingWatchlistView = false
     @State private var pickedTitleID: String?
     @State private var loadedRatings: (requests: [RatingRequest], scores: [String: FilmRatings.Scores])?
 
@@ -106,59 +107,35 @@ struct LibraryView: View {
             .padding(.horizontal, 30)
             .padding(.vertical, 24)
 
+            if isWatchlist || !titles.isEmpty { filterBar }
+
+            if isWatchlist {
+                watchlistFilters
+                if let pickedTitle {
+                    pickCard(pickedTitle, scores: sortScores?[pickedTitle.id], candidates: results)
+                }
+                if !requests.isEmpty && sortScores == nil {
+                    ProgressView("Loading ratings…")
+                        .controlSize(.small)
+                        .padding(.horizontal, 30)
+                        .padding(.bottom, 8)
+                }
+            }
+
             if titles.isEmpty {
                 emptyLibrary
+            } else if results.isEmpty {
+                emptyResults(term: filter.trimmingCharacters(in: .whitespacesAndNewlines))
             } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    TextField("Filter Titles", text: $filter)
-                        .textFieldStyle(.plain)
-                        .accessibilityLabel("Filter Titles")
-                    if !filter.isEmpty {
-                        Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Clear Filter")
-                    }
-                }
-                .padding(9)
-                .frame(maxWidth: 265)
-                .background(DeskTheme.surface, in: .rect(cornerRadius: 7))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7).strokeBorder(DeskTheme.border)
-                        .allowsHitTesting(false)
-                }
-                .padding(.horizontal, 30)
-                .padding(.bottom, 12)
-
-                if isWatchlist {
-                    watchlistFilters
-                    if let pickedTitle {
-                        pickCard(pickedTitle, scores: sortScores?[pickedTitle.id], candidates: results)
-                    }
-                    if !requests.isEmpty && sortScores == nil {
-                        ProgressView("Loading ratings…")
-                            .controlSize(.small)
-                            .padding(.horizontal, 30)
-                            .padding(.bottom, 8)
-                    }
-                }
-
-                if results.isEmpty {
-                    emptyResults(term: filter.trimmingCharacters(in: .whitespacesAndNewlines))
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(results) { title in
-                                titleRow(title, useSortScores: loadsSortScores, scores: sortScores?[title.id])
-                            }
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(results) { title in
+                            titleRow(title, useSortScores: loadsSortScores, scores: sortScores?[title.id])
                         }
-                        .padding(.horizontal, 30)
-                        .padding(.top, 3)
-                        .padding(.bottom, 24)
                     }
+                    .padding(.horizontal, 30)
+                    .padding(.top, 3)
+                    .padding(.bottom, 24)
                 }
             }
         }
@@ -173,6 +150,63 @@ struct LibraryView: View {
                 loadedRatings = nil
             } else if loadedRatings?.requests != requests {
                 await loadRatings(for: requests)
+            }
+        }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Filter Titles", text: $filter)
+                    .textFieldStyle(.plain)
+                    .accessibilityLabel("Filter Titles")
+                if !filter.isEmpty {
+                    Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Clear Filter")
+                }
+            }
+            .padding(9)
+            .frame(maxWidth: 265)
+            .background(DeskTheme.surface, in: .rect(cornerRadius: 7))
+            .overlay {
+                RoundedRectangle(cornerRadius: 7).strokeBorder(DeskTheme.border)
+                    .allowsHitTesting(false)
+            }
+
+            if isWatchlist { savedViewsMenu.fixedSize() }
+        }
+        .padding(.horizontal, 30)
+        .padding(.bottom, 12)
+    }
+
+    private var savedViewsMenu: some View {
+        Menu {
+            ForEach(library.watchlistViews) { view in
+                Button(view.name) {
+                    filter = view.search
+                    watchlist = view.options
+                    pickedTitleID = nil
+                }
+            }
+            if !library.watchlistViews.isEmpty { Divider() }
+            Button("Save Current View…") { isSavingWatchlistView = true }
+        } label: {
+            Label("Saved Views", systemImage: "line.3.horizontal.decrease")
+        }
+        .sheet(isPresented: $isSavingWatchlistView) {
+            TextEntrySheet(
+                title: "Save Watchlist View",
+                field: "View Name",
+                placeholder: "e.g. Unwatched Films",
+                initialValue: "",
+                actionTitle: "Save"
+            ) { name in
+                try library.saveWatchlistView(named: name, search: filter, options: watchlist)
             }
         }
     }

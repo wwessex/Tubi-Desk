@@ -54,9 +54,38 @@ final class TitleCollection {
     }
 }
 
+@Model
+final class SavedWatchlistView {
+    @Attribute(.unique) private(set) var id: UUID
+    private(set) var name: String
+    private(set) var search: String
+    private var unwatchedOnly: Bool
+    private var kindValue: String?
+    private var sortValue: String
+
+    var options: WatchlistOptions {
+        WatchlistOptions(
+            unwatchedOnly: unwatchedOnly,
+            kind: kindValue.flatMap(TubiSite.TitlePage.Kind.init(rawValue:)),
+            sort: WatchlistOptions.Sort(rawValue: sortValue) ?? .dateAdded
+        )
+    }
+
+    fileprivate init(name: String, search: String, options: WatchlistOptions) {
+        id = UUID()
+        self.name = name
+        self.search = search
+        unwatchedOnly = options.unwatchedOnly
+        kindValue = options.kind?.rawValue
+        sortValue = options.sort.rawValue
+    }
+}
+
 enum LibraryError: LocalizedError, Equatable {
     case emptyCollectionName
     case duplicateCollectionName
+    case emptyWatchlistViewName
+    case duplicateWatchlistViewName
     case missingTitle
     case missingCollection
 
@@ -64,6 +93,8 @@ enum LibraryError: LocalizedError, Equatable {
         switch self {
         case .emptyCollectionName: String(localized: "Enter a name for the collection.")
         case .duplicateCollectionName: String(localized: "A collection with that name already exists.")
+        case .emptyWatchlistViewName: String(localized: "Enter a name for the saved view.")
+        case .duplicateWatchlistViewName: String(localized: "A saved view with that name already exists.")
         case .missingTitle: String(localized: "This title is no longer in your watchlist.")
         case .missingCollection: String(localized: "This collection is no longer in your library.")
         }
@@ -75,6 +106,7 @@ enum LibraryError: LocalizedError, Equatable {
 final class LibraryStore {
     private(set) var titles: [SavedTitle]
     private(set) var collections: [TitleCollection]
+    private(set) var watchlistViews: [SavedWatchlistView]
 
     private let context: ModelContext
 
@@ -96,7 +128,7 @@ final class LibraryStore {
     }
 
     init(configuration: ModelConfiguration) throws {
-        let schema = Schema([SavedTitle.self, TitleCollection.self])
+        let schema = Schema([SavedTitle.self, TitleCollection.self, SavedWatchlistView.self])
         let container = try ModelContainer(for: schema, configurations: configuration)
         context = ModelContext(container)
         context.autosaveEnabled = false
@@ -105,7 +137,9 @@ final class LibraryStore {
             SortDescriptor(\SavedTitle.id)
         ]))
         collections = try context.fetch(FetchDescriptor<TitleCollection>())
+        watchlistViews = try context.fetch(FetchDescriptor<SavedWatchlistView>())
         sortCollections()
+        sortWatchlistViews()
     }
 
     func savedTitle(id: String) -> SavedTitle? {
@@ -165,6 +199,22 @@ final class LibraryStore {
 
         title.watched = watched ? true : nil
         try saveChanges()
+    }
+
+    @discardableResult
+    func saveWatchlistView(named name: String, search: String, options: WatchlistOptions) throws -> SavedWatchlistView {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { throw LibraryError.emptyWatchlistViewName }
+        guard !watchlistViews.contains(where: { $0.name.localizedCaseInsensitiveCompare(trimmedName) == .orderedSame }) else {
+            throw LibraryError.duplicateWatchlistViewName
+        }
+
+        let view = SavedWatchlistView(name: trimmedName, search: search, options: options)
+        context.insert(view)
+        try saveChanges()
+        watchlistViews.append(view)
+        sortWatchlistViews()
+        return view
     }
 
     @discardableResult
@@ -233,5 +283,9 @@ final class LibraryStore {
 
     private func sortCollections() {
         collections.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private func sortWatchlistViews() {
+        watchlistViews.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }

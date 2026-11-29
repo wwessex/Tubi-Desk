@@ -45,82 +45,9 @@ struct DeskWindow: View {
     @State private var categoryDirectory = TubiCategoryDirectory()
 
     var body: some View {
-        NavigationSplitView(columnVisibility: presentationSidebarVisibility) {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 170, ideal: 214, max: 280)
-        } detail: {
-            detail
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(DeskTheme.background)
-        }
-        .navigationSplitViewStyle(.balanced)
-        .frame(minWidth: browser.playerLayout == .floating ? 320 : 760, minHeight: browser.playerLayout == .floating ? 180 : 520)
-        .toolbarVisibility(browser.playerLayout == .floating ? .hidden : .automatic, for: .windowToolbar)
-        .windowToolbarFullScreenVisibility(.onHover)
-        .toolbar { toolbar }
-        .searchable(text: $query, isPresented: $searchIsPresented, placement: .toolbar, prompt: "Search Tubi")
-        .onSubmit(of: .search, searchTubi)
-        .focusedSceneValue(\.deskActions, keyboardActions)
-        .task {
-            prepareLibrary()
-            if destination == .discover, resumePage == nil { browser.prepareHome() }
-        }
-        .task(id: CatalogueDetailsRequest(url: browser.ratingTitlePage?.url, documentRevision: browser.documentRevision)) {
-            await readCatalogueDetails()
-        }
-        .onChange(of: autoplayEnabled, initial: true) { _, enabled in changeAutoplay(to: enabled) }
-        .onChange(of: destination) { old, new in
-            handleDestinationChange(from: old, to: new)
-        }
-        .onChange(of: browser.currentURL.flatMap(TubiSite.titlePage(for:))?.id) { _, _ in
-            if browser.playerLayout != .browsing {
-                Task { await browser.leavePresentationForNavigation() }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
-            guard let window = notification.object as? NSWindow else { return }
-            Task { await browser.windowDidExitFullScreen(window) }
-        }
+        windowWithNavigation
         .sheet(item: $editor) { item in
-            switch item {
-            case .link:
-                TextEntrySheet(
-                    title: "Open a Tubi Link",
-                    field: "Tubi URL",
-                    placeholder: "https://tubitv.com/…",
-                    initialValue: "",
-                    actionTitle: "Open"
-                ) { input in
-                    guard let url = URL(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
-                          TubiSite.isTubiURL(url) else {
-                        throw DeskError.invalidTubiLink
-                    }
-                    openSite(url)
-                }
-            case .newCollection:
-                TextEntrySheet(
-                    title: "New Collection",
-                    field: "Collection name",
-                    placeholder: "e.g. Late-night horror",
-                    initialValue: "",
-                    actionTitle: "Create"
-                ) { name in
-                    guard let library else { throw DeskError.libraryUnavailable }
-                    let collection = try library.createCollection(named: name)
-                    destination = .collection(collection.id)
-                }
-            case .renameCollection(let collection):
-                TextEntrySheet(
-                    title: "Rename Collection",
-                    field: "Collection name",
-                    placeholder: "Collection name",
-                    initialValue: collection.name,
-                    actionTitle: "Rename"
-                ) { name in
-                    guard let library else { throw DeskError.libraryUnavailable }
-                    try library.rename(collection, to: name)
-                }
-            }
+            editorSheet(for: item)
         }
         .alert("Tubi Desk", isPresented: Binding(
             get: { operationError != nil || browser.playerNotice != nil },
@@ -164,6 +91,92 @@ struct DeskWindow: View {
             Text("“\(title.name)” will also be removed from your favourites and collections.")
         }
         .tint(DeskTheme.accent)
+    }
+
+    private var windowWithNavigation: some View {
+        windowLayout
+            .task {
+                prepareLibrary()
+                if destination == .discover, resumePage == nil { browser.prepareHome() }
+            }
+            .task(id: CatalogueDetailsRequest(url: browser.ratingTitlePage?.url, documentRevision: browser.documentRevision)) {
+                await readCatalogueDetails()
+            }
+            .onChange(of: autoplayEnabled, initial: true) { _, enabled in changeAutoplay(to: enabled) }
+            .onChange(of: destination) { old, new in
+                handleDestinationChange(from: old, to: new)
+            }
+            .onChange(of: browser.currentURL.flatMap(TubiSite.titlePage(for:))?.id) { _, _ in
+                if browser.playerLayout != .browsing {
+                    Task { await browser.leavePresentationForNavigation() }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
+                guard let window = notification.object as? NSWindow else { return }
+                Task { await browser.windowDidExitFullScreen(window) }
+            }
+    }
+
+    private var windowLayout: some View {
+        NavigationSplitView(columnVisibility: presentationSidebarVisibility) {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 170, ideal: 214, max: 280)
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(DeskTheme.background)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .frame(minWidth: browser.playerLayout == .floating ? 320 : 760, minHeight: browser.playerLayout == .floating ? 180 : 520)
+        .toolbarVisibility(browser.playerLayout == .floating ? .hidden : .automatic, for: .windowToolbar)
+        .windowToolbarFullScreenVisibility(.onHover)
+        .toolbar { toolbar }
+        .searchable(text: $query, isPresented: $searchIsPresented, placement: .toolbar, prompt: "Search Tubi")
+        .onSubmit(of: .search, searchTubi)
+        .focusedSceneValue(\.deskActions, keyboardActions)
+    }
+
+    @ViewBuilder
+    private func editorSheet(for item: Editor) -> some View {
+        switch item {
+        case .link:
+            TextEntrySheet(
+                title: "Open a Tubi Link",
+                field: "Tubi URL",
+                placeholder: "https://tubitv.com/…",
+                initialValue: "",
+                actionTitle: "Open"
+            ) { input in
+                guard let url = URL(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+                      TubiSite.isTubiURL(url) else {
+                    throw DeskError.invalidTubiLink
+                }
+                openSite(url)
+            }
+        case .newCollection:
+            TextEntrySheet(
+                title: "New Collection",
+                field: "Collection name",
+                placeholder: "e.g. Late-night horror",
+                initialValue: "",
+                actionTitle: "Create"
+            ) { name in
+                guard let library else { throw DeskError.libraryUnavailable }
+                let collection = try library.createCollection(named: name)
+                destination = .collection(collection.id)
+            }
+        case .renameCollection(let collection):
+            TextEntrySheet(
+                title: "Rename Collection",
+                field: "Collection name",
+                placeholder: "Collection name",
+                initialValue: collection.name,
+                actionTitle: "Rename"
+            ) { name in
+                guard let library else { throw DeskError.libraryUnavailable }
+                try library.rename(collection, to: name)
+            }
+        }
     }
 
     private func handleDestinationChange(from old: Destination?, to new: Destination?) {

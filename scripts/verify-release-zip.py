@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import os
 import plistlib
 import shutil
 import stat
@@ -19,33 +20,117 @@ from zipfile import BadZipFile, ZipFile
 PROJECT = Path(__file__).resolve().parents[1]
 
 
+SPARKLE_FRAMEWORK = Path("Tubi Desk.app/Contents/Frameworks/Sparkle.framework")
+
+
+def zip_path_key(path):
+    # The destination may be a case-insensitive macOS volume.
+    return unicodedata.normalize("NFD", path).casefold()
+
+
+def check_sparkle_links(framework, links):
+    resolved = {}
+    resolving = set()
+
+    def resolve_link(link):
+        key = zip_path_key(link.relative_to(framework).as_posix())
+        if key in resolved:
+            return resolved[key]
+        if key in resolving:
+            raise ValueError(f"Cyclic ZIP symlink {key!r}.")
+
+        resolving.add(key)
+        current = link.parent
+        # Walk each component so that neither a link chain nor a parent step
+        # can leave the framework while resolving a target.
+        for part in os.readlink(link).split("/"):
+            if not current.is_dir():
+                raise ValueError(f"Unresolved ZIP symlink {key!r}.")
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if current == framework:
+                    raise ValueError(f"ZIP symlink {key!r} escapes Sparkle.framework.")
+                current = current.parent
+                continue
+            child = current / part
+            if child.is_symlink():
+                current = resolve_link(child)
+            elif child.exists():
+                current = child
+            else:
+                raise ValueError(f"Unresolved ZIP symlink {key!r}.")
+
+        if current in link.parents:
+            raise ValueError(f"Cyclic ZIP symlink {key!r}.")
+        resolving.remove(key)
+        resolved[key] = current
+        return current
+
+    for link in links:
+        resolve_link(link)
+
+
 def extract_archive(path, destination):
-    seen = set()
+    entries = {}
+    regular = []
+    links = {}
     with ZipFile(path) as archive:
+        max_link_size = os.pathconf(destination.parent, "PC_PATH_MAX")
         for member in archive.infolist():
             name = member.filename
             relative = name[:-1] if name.endswith("/") else name
             parts = relative.split("/")
             kind = stat.S_IFMT(member.external_attr >> 16)
             expected_kind = stat.S_IFDIR if member.is_dir() else stat.S_IFREG
+            sparkle_link = (
+                kind == stat.S_IFLNK and not member.is_dir()
+                and len(parts) > len(SPARKLE_FRAMEWORK.parts)
+                and tuple(parts[:len(SPARKLE_FRAMEWORK.parts)]) == SPARKLE_FRAMEWORK.parts
+            )
             if ("\x00" in member.orig_filename or "\\" in name or any(part in ("", ".", "..") for part in parts)
-                    or kind not in (0, expected_kind)):
+                    or (kind not in (0, expected_kind) and not sparkle_link)):
                 raise ValueError(f"Unsafe ZIP entry {name!r}.")
-            # The destination may be a case-insensitive macOS volume.
-            key = unicodedata.normalize("NFD", relative).casefold()
-            if key in seen:
+
+            key = zip_path_key(relative)
+            if key in entries:
                 raise ValueError(f"Duplicate ZIP path {name!r}.")
-            seen.add(key)
+            entries[key] = member
+
+            if sparkle_link:
+                if member.file_size > max_link_size:
+                    raise ValueError(f"Unsafe ZIP symlink target for {name!r}.")
+                try:
+                    target = archive.read(member).decode("utf-8")
+                except UnicodeDecodeError as error:
+                    raise ValueError(f"Invalid ZIP symlink target for {name!r}.") from error
+                if not target or target.startswith("/") or "\x00" in target or "\\" in target:
+                    raise ValueError(f"Unsafe ZIP symlink target for {name!r}.")
+                links[destination / relative] = target
+            else:
+                regular.append(member)
+
+        for key, member in entries.items():
+            for parent in Path(key).parents:
+                ancestor = entries.get(parent.as_posix())
+                if ancestor is not None and not ancestor.is_dir():
+                    raise ValueError(f"ZIP entry {member.filename!r} has a non-directory parent.")
 
         damaged = archive.testzip()
         if damaged is not None:
             raise ValueError(f"ZIP integrity check failed for {damaged!r}.")
 
-        archive.extractall(destination)
-        for member in archive.infolist():
+        # Finish writing files and directories before creating any symlinks.
+        archive.extractall(destination, members=regular)
+        for member in regular:
             permissions = (member.external_attr >> 16) & 0o777
             if not member.is_dir() and permissions:
                 (destination / member.filename).chmod(permissions)
+        for link in links:
+            link.parent.mkdir(parents=True, exist_ok=True)
+        for link, target in links.items():
+            link.symlink_to(target)
+        check_sparkle_links(destination / SPARKLE_FRAMEWORK, links)
 
 
 def check_packaged_resources(app, info):

@@ -1,15 +1,25 @@
 import hashlib
 import plistlib
 import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from zipfile import ZipFile, ZipInfo
 
 
 PROJECT = Path(__file__).resolve().parents[2]
 DOCUMENTS = ("LICENSE", "THIRD-PARTY-NOTICES.md")
 RESOURCE = Path("Tubi Desk.app/Contents/Resources/fixture.txt")
+SPARKLE = Path("Tubi Desk.app/Contents/Frameworks/Sparkle.framework")
+
+
+def zip_symlink(path, target):
+    entry = ZipInfo(path.as_posix())
+    entry.create_system = 3
+    entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+    return entry, target
 
 
 class VerifyReleaseZipTests(unittest.TestCase):
@@ -48,7 +58,28 @@ class VerifyReleaseZipTests(unittest.TestCase):
             """, text=True, check=True, timeout=30,
         )
 
-    def package(self, *, include_resource=True, **metadata):
+    def add_sparkle_framework(self, package):
+        framework = package / SPARKLE
+        version = framework / "Versions/B"
+        resources = version / "Resources"
+        (resources / "Nested").mkdir(parents=True)
+        shutil.copy2(self.executable, version / "Sparkle")
+        (resources / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": "org.sparkle-project.Sparkle",
+            "CFBundleExecutable": "Sparkle",
+            "CFBundlePackageType": "FMWK",
+            "CFBundleVersion": "2.10.1",
+        }))
+        (resources / "fixture.txt").write_text("Framework resource.\n", encoding="utf-8")
+        (resources / "Nested/FixtureAlias").symlink_to("../fixture.txt")
+        (framework / "Versions/Current").symlink_to("B")
+        (framework / "Sparkle").symlink_to("Versions/Current/Sparkle")
+        (framework / "Resources").symlink_to("Versions/Current/Resources")
+        subprocess.run(
+            ["/usr/bin/codesign", "--force", "--sign", "-", framework], check=True, timeout=30,
+        )
+
+    def package(self, *, include_resource=True, include_sparkle=False, **metadata):
         folder = Path(tempfile.mkdtemp(dir=self.workspace))
         package = folder / "release"
         app = package / "Tubi Desk.app"
@@ -61,6 +92,9 @@ class VerifyReleaseZipTests(unittest.TestCase):
             resource = package / RESOURCE
             resource.parent.mkdir()
             resource.write_text("This resource is covered by the app signature.\n", encoding="utf-8")
+        if include_sparkle:
+            self.add_sparkle_framework(package)
+
         shutil.copyfile(PROJECT / "LICENSE", package / "LICENSE")
         (package / "THIRD-PARTY-NOTICES.md").write_bytes(self.notices)
 
@@ -72,20 +106,24 @@ class VerifyReleaseZipTests(unittest.TestCase):
         self.assertEqual(signed.returncode, 0, signed.stdout + signed.stderr)
         return package
 
-    def verify(self, package, *, check_resources=False):
+    def verify(self, package, *, check_resources=False, extra_entries=()):
         archive = package.parent / "Tubi Desk fixture.zip"
         subprocess.run(
             ["/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", package, archive],
             check=True, timeout=15,
         )
+        if extra_entries:
+            with ZipFile(archive, "a") as zip_file:
+                for entry, content in extra_entries:
+                    zip_file.writestr(entry, content)
         command = ["make", "verify-release-zip", f"ZIP={archive}"]
         if check_resources:
             command.append("CHECK_RESOURCES=1")
         result = subprocess.run(command, cwd=PROJECT, capture_output=True, text=True, timeout=15)
         return archive, result
 
-    def assert_rejected(self, package, message, *, check_resources=False):
-        _, result = self.verify(package, check_resources=check_resources)
+    def assert_rejected(self, package, message, *, check_resources=False, extra_entries=()):
+        _, result = self.verify(package, check_resources=check_resources, extra_entries=extra_entries)
         output = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0, output)
         self.assertIn(message, result.stderr, output)
@@ -98,6 +136,47 @@ class VerifyReleaseZipTests(unittest.TestCase):
         build = self.info["CFBundleVersion"]
         self.assertIn(f"Verified Tubi Desk {version} (build {build}).", result.stdout.splitlines())
         self.assertIn(f"SHA-256 {hashlib.sha256(archive.read_bytes()).hexdigest()}", result.stdout.splitlines())
+
+    def test_signed_sparkle_framework_preserves_safe_relative_links(self):
+        archive, result = self.verify(self.package(include_sparkle=True), check_resources=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Verified packaged Tubi Desk images.", result.stdout.splitlines())
+        self.assertIn(f"SHA-256 {hashlib.sha256(archive.read_bytes()).hexdigest()}", result.stdout.splitlines())
+
+    def test_symlinks_outside_sparkle_are_rejected(self):
+        self.assert_rejected(
+            self.package(), "Unsafe ZIP entry",
+            extra_entries=[zip_symlink(RESOURCE.with_name("FixtureAlias"), "fixture.txt")],
+        )
+
+    def test_sparkle_symlinks_with_unsafe_targets_are_rejected(self):
+        package = self.package(include_sparkle=True)
+        for target, message in (
+            ("/tmp/fixture.txt", "Unsafe ZIP symlink target"),
+            ("../Sparkle.framework/Sparkle", "escapes Sparkle.framework"),
+            ("Versions/Current/Missing", "Unresolved ZIP symlink"),
+            (b"bad\x00path", "Unsafe ZIP symlink target"),
+            (b"bad\xffpath", "Invalid ZIP symlink target"),
+        ):
+            with self.subTest(target=target):
+                self.assert_rejected(
+                    package, message, extra_entries=[zip_symlink(SPARKLE / "TestLink", target)],
+                )
+
+    def test_sparkle_symlink_cycles_are_rejected(self):
+        self.assert_rejected(
+            self.package(include_sparkle=True), "Cyclic ZIP symlink",
+            extra_entries=[
+                zip_symlink(SPARKLE / "FirstLink", "SecondLink"),
+                zip_symlink(SPARKLE / "SecondLink", "FirstLink"),
+            ],
+        )
+
+    def test_archive_members_cannot_use_a_sparkle_symlink_as_a_parent(self):
+        self.assert_rejected(
+            self.package(include_sparkle=True), "has a non-directory parent",
+            extra_entries=[((SPARKLE / "RESOURCES/extra.txt").as_posix(), "Unexpected resource.")],
+        )
 
     def test_headless_check_runs_the_executable_inside_the_extracted_zip(self):
         archive, result = self.verify(self.package(), check_resources=True)

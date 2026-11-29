@@ -15,18 +15,42 @@ enum TubiDeskEntryPoint {
 
 struct TubiDeskApp: App {
     @State private var ratings = FilmRatings()
+    @State private var updates = AppUpdates()
+    @Environment(\.openURL) private var openURL
     @AppStorage(PlaybackPreferences.autoplayKey) private var autoplayEnabled = PlaybackPreferences.autoplayDefault
 
     var body: some Scene {
         Window("Tubi Desk", id: "main") {
             DeskWindow(ratings: ratings, autoplayEnabled: autoplayEnabled)
                 .preferredColorScheme(.dark)
-                .task { ratings.loadTMDB() }
+                .task {
+                    ratings.loadTMDB()
+                    updates.start()
+                }
+                .alert(
+                    Text(updates.notice?.title ?? ""),
+                    isPresented: Binding(
+                        get: { updates.notice != nil },
+                        set: { if !$0 { updates.notice = nil } }
+                    ),
+                    presenting: updates.notice
+                ) { notice in
+                    if let page = notice.releasePage {
+                        Button("View on GitHub") { openURL(page) }
+                    }
+                    Button("OK", role: .cancel) {}
+                } message: { notice in
+                    Text(notice.message)
+                }
         }
         .defaultSize(width: 1160, height: 780)
         .windowResizability(.contentMinSize)
         .commands {
             DeskCommands()
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…", action: updates.checkForUpdates)
+                    .disabled(!updates.canCheck)
+            }
         }
 
         Settings {
@@ -35,6 +59,23 @@ struct TubiDeskApp: App {
                     PlaybackSettings(autoplayEnabled: $autoplayEnabled)
                 }
                 Tab("Ratings", systemImage: "star") { RatingsSettings(ratings: ratings) }
+                Tab("Updates", systemImage: "arrow.clockwise") {
+                    Form {
+                        if updates.supportsAutomaticInstallation {
+                            Toggle("Install updates automatically", isOn: Binding(
+                                get: { updates.installsAutomatically },
+                                set: updates.setAutomaticInstallation
+                            ))
+                            .accessibilityLabel("Install updates automatically")
+                        } else {
+                            Text("Check GitHub for new releases and install updates from their release page.")
+                                .foregroundStyle(.secondary)
+                        }
+                        Button("Check for Updates…", action: updates.checkForUpdates)
+                            .disabled(!updates.canCheck)
+                    }
+                    .formStyle(.grouped)
+                }
             }
             .frame(width: 550, height: 560)
         }

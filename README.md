@@ -81,19 +81,16 @@ Scores appear in the title-page toolbar and in local library rows for films, ser
 
 ## App updates
 
-Choose **Tubi Desk → Check for Updates…** to look for a newer stable release. When an update is available, select **View on GitHub** to open its download page. You can also find the latest version directly on GitHub. [Tubi Desk releases](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest)
+The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose **Tubi Desk → Check for Updates…**. When a newer stable release is available, choose **View on GitHub**. For a first install or an upgrade from 1.4.0, start on GitHub. [Tubi Desk releases](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest)
 
 ### Install or update from the ZIP
 
-1. Under **Assets** on the release page, download the `Tubi-Desk-…-macOS-arm64.zip` file for Apple silicon.
-2. Quit Tubi Desk if it’s running, then double-click the ZIP in Finder to extract it.
-3. Drag **Tubi Desk.app** into **Applications**, or into the folder where you keep your existing copy. If Finder asks, choose **Replace**, then open Tubi Desk.
+1. Under **Assets** on the release page, download the Tubi Desk macOS ZIP ending in `-arm64.zip` for Apple silicon.
+2. To verify the download before installing, save the matching `.sha256` file beside the ZIP. In Terminal, go to that folder and run `shasum -a 256 -c` followed by the checksum filename. The ZIP should report `OK`.
+3. Quit Tubi Desk if it’s running, then double-click the ZIP in Finder to extract **Tubi Desk.app**.
+4. Drag the app into **Applications**, or into the folder where you keep your existing copy. Choose **Replace** if prompted, then open Tubi Desk.
 
-To check the download, save the matching `.sha256` file beside the ZIP. In Terminal, go to that folder and run `shasum -a 256 -c` followed by the checksum filename. The ZIP should report `OK`.
-
-The GitHub ZIP is ad-hoc signed, so macOS may ask you to confirm the app before it opens. If you see an alert, check the ZIP’s source and checksum first. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-gb/102445)
-
-Builds configured for signed updates also offer **Install updates automatically** in **Settings → Updates**. Automatic installation is opt-in.
+macOS may block the first launch of the ad-hoc-signed app. If you see a Gatekeeper alert, verify the download’s source and checksum before following Apple’s instructions. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-gb/102445)
 
 ## Licence and third-party materials
 
@@ -138,6 +135,8 @@ In GitHub Actions, open **Build release ZIP**, choose **Run workflow**, and sele
 Download the **tubi-desk-release-zip** artifact from the successful run for the verified app ZIP and its SHA-256 file. Use that ZIP for the full upgrade smoke test in the isolated macOS guest and the separate release publication step.
 
 ### Build a release with automatic updates
+
+Builds configured for signed updates offer the opt-in **Install updates automatically** setting under **Settings → Updates**.
 
 Use Sparkle 2.10.1’s `generate_keys --account tubi-desk` to create the update signing key. Keep the private key in your Keychain or a protected signing environment. Set the build’s public key and macOS code signing identity before packaging.
 

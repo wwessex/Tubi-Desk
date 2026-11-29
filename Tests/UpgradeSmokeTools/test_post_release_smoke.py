@@ -163,6 +163,28 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.assertEqual(len(reports), 1, result.stdout + result.stderr)
         return result, reports[0]
 
+    def test_success_reports_exact_release_url_and_restores_library(self):
+        result, report_path = self.run_cli(EXPECTED_URL)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["expectedURL"], EXPECTED_URL)
+        self.assertEqual(report["observedURL"], EXPECTED_URL)
+        self.assertEqual(report["checks"], {
+            "Test build": "PASS",
+            "Update Available": "PASS",
+            "View on GitHub": "PASS",
+            "Guest library restoration": "PASS",
+        })
+        self.assertIsNone(report["error"])
+        self.assertIsNone(report["restore_error"])
+        self.assertEqual(
+            self.guest.with_suffix(".calls").read_text(encoding="utf-8").splitlines(),
+            ["prepare-update", "launch", "View on GitHub", "restore"],
+        )
+        self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
+        self.assertFalse(self.guest.with_suffix(".backup").exists())
+
     def test_wrong_release_url_reports_failure_and_restores_library(self):
         wrong_url = RELEASES + "/tag/v1.6.0"
         result, report_path = self.run_cli(wrong_url)

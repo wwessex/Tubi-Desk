@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.6.0 adds **Release Decade** and **Minimum IMDb Score** filters to Smart Watchlist. Save both filters in a **Saved View**, pin it to the sidebar, and use **Pick for Me** to choose from the filtered titles.
+Version 1.7.0 adds **Maximum Runtime** to Smart Watchlist so you can find films that fit the time you have. Combine it with **Release Decade** and **Minimum IMDb Score**, save the filters in a **Saved View**, and pin it to the sidebar.
 
 ## Screenshots
 

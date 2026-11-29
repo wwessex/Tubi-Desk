@@ -203,7 +203,7 @@ struct DeskWindow: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image("tubi-desk-brand", bundle: .module)
+                Image("tubi-desk-brand", bundle: TubiResources.bundle)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 28, height: 28)

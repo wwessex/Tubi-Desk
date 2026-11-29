@@ -55,7 +55,7 @@ struct RatingsSettings: View {
                     }
                     if ratings.isTMDBConnected {
                         Link(destination: URL(string: "https://www.themoviedb.org")!) {
-                            Image("tmdb-logo", bundle: .module)
+                            Image("tmdb-logo", bundle: TubiResources.bundle)
                                 .resizable()
                                 .scaledToFit()
                                 .frame(width: 140)

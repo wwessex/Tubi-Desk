@@ -25,5 +25,8 @@ jobs:
           python3 scripts/upgrade-smoke.py --help
           python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v
 
+      - name: Test release ZIP verification
+        run: python3 -B -m unittest discover -s Tests/ReleaseZipTools -v
+
       - name: Compile and verify the guest helpers
         run: bash scripts/build-upgrade-smoke-helpers.sh "$RUNNER_TEMP/tubi-upgrade-smoke-helpers"

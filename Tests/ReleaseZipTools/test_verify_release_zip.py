@@ -1,0 +1,113 @@
+import hashlib
+import plistlib
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+PROJECT = Path(__file__).resolve().parents[2]
+DOCUMENTS = ("LICENSE", "THIRD-PARTY-NOTICES.md")
+RESOURCE = Path("Tubi Desk.app/Contents/Resources/fixture.txt")
+
+
+class VerifyReleaseZipTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        workspace = tempfile.TemporaryDirectory(prefix="tubi-zip-tests-")
+        cls.addClassCleanup(workspace.cleanup)
+        cls.workspace = Path(workspace.name)
+        cls.executable = cls.workspace / "TubiDesk"
+        cls.info = plistlib.loads((PROJECT / "Config/Info.plist").read_bytes())
+        cls.notices = subprocess.check_output([
+            "/usr/bin/awk", "-f", PROJECT / "scripts/release-notices.awk", PROJECT / "README.md",
+        ])
+        subprocess.run(
+            ["/usr/bin/xcrun", "--sdk", "macosx", "clang", "-x", "c", "-", "-o", cls.executable],
+            input="int main(void) { return 0; }\n", text=True, check=True, timeout=30,
+        )
+
+    def package(self, **metadata):
+        folder = Path(tempfile.mkdtemp(dir=self.workspace))
+        package = folder / "release"
+        app = package / "Tubi Desk.app"
+        executable = app / "Contents/MacOS/TubiDesk"
+        executable.parent.mkdir(parents=True)
+        shutil.copy2(self.executable, executable)
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps({**self.info, **metadata}))
+
+        resource = package / RESOURCE
+        resource.parent.mkdir()
+        resource.write_text("This resource is covered by the app signature.\n", encoding="utf-8")
+        shutil.copyfile(PROJECT / "LICENSE", package / "LICENSE")
+        (package / "THIRD-PARTY-NOTICES.md").write_bytes(self.notices)
+
+        signed = subprocess.run(
+            ["/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime",
+             "--entitlements", PROJECT / "Config/TubiDesk.entitlements", app],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(signed.returncode, 0, signed.stdout + signed.stderr)
+        return package
+
+    def verify(self, package):
+        archive = package.parent / "Tubi Desk fixture.zip"
+        subprocess.run(
+            ["/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", package, archive],
+            check=True, timeout=15,
+        )
+        result = subprocess.run(
+            ["make", "verify-release-zip", f"ZIP={archive}"], cwd=PROJECT,
+            capture_output=True, text=True, timeout=15,
+        )
+        return archive, result
+
+    def assert_rejected(self, package, message):
+        _, result = self.verify(package)
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(message, result.stderr, output)
+        self.assertNotIn("SHA-256 ", result.stdout, output)
+
+    def test_valid_signed_archive_prints_version_build_and_checksum(self):
+        archive, result = self.verify(self.package())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        version = self.info["CFBundleShortVersionString"]
+        build = self.info["CFBundleVersion"]
+        self.assertIn(f"Verified Tubi Desk {version} (build {build}).", result.stdout.splitlines())
+        self.assertIn(f"SHA-256 {hashlib.sha256(archive.read_bytes()).hexdigest()}", result.stdout.splitlines())
+
+    def test_app_resource_modified_after_signing_is_rejected(self):
+        package = self.package()
+        (package / RESOURCE).write_text("Changed after signing.\n", encoding="utf-8")
+        self.assert_rejected(package, "/usr/bin/codesign")
+
+    def test_signed_apps_with_wrong_metadata_are_rejected(self):
+        major = int(self.info["CFBundleShortVersionString"].split(".")[0]) + 1
+        build = int(self.info["CFBundleVersion"].split(".")[0]) + 1
+        for field, value in (
+            ("CFBundleIdentifier", self.info["CFBundleIdentifier"] + ".fixture"),
+            ("CFBundleShortVersionString", f"{major}.0.0"),
+            ("CFBundleVersion", str(build)),
+        ):
+            with self.subTest(field=field):
+                self.assert_rejected(self.package(**{field: value}), f"Expected {field}")
+
+    def test_missing_release_documents_are_rejected(self):
+        for name in DOCUMENTS:
+            with self.subTest(document=name):
+                package = self.package()
+                (package / name).unlink()
+                self.assert_rejected(package, f"Missing {name}")
+
+    def test_changed_release_documents_are_rejected(self):
+        for name in DOCUMENTS:
+            with self.subTest(document=name):
+                package = self.package()
+                (package / name).write_text("Incorrect release document.\n", encoding="utf-8")
+                self.assert_rejected(package, f"{name} differs from the release checkout.")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -108,6 +108,8 @@ Verify a supplied ZIP from the checkout for that release. The command uses Pytho
 make verify-release-zip ZIP="/path/to/Tubi-Desk-1.1.0-macOS-arm64.zip"
 ```
 
+The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) tests the verifier with a temporary ad-hoc-signed app. Run the same tests locally with `python3 -B -m unittest discover -s Tests/ReleaseZipTools -v`.
+
 ### Pre-release checklist
 
 - [ ] Confirm the [hosted macOS CI check](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) passed for the release commit.

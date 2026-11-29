@@ -91,7 +91,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.guest = self.workspace / "guest-stub"
         self.library = self.guest.with_suffix(".library")
 
-    def run_cli(self, browser_url, *, advance_browser_clock=False):
+    def run_cli(self, browser_url, *, advance_browser_clock=False, checksum_contents=None):
         workspace = self.workspace
         archive = workspace / "older.zip"
         with ZipFile(archive, "w") as contents:
@@ -102,10 +102,17 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
             }))
 
         sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+        checksum_args = []
+        if checksum_contents is not None:
+            checksum_file = workspace / "older.zip.sha256"
+            checksum_file.write_text(checksum_contents(sha256), encoding="utf-8")
+            checksum_args = ["--sha256-file", str(checksum_file)]
+
         guest = self.guest
         self.library.write_text("original library\n", encoding="utf-8")
         guest.write_text("#!/bin/sh\n" + dedent(f"""\
             set -eu
+            touch "$0.called"
             case "${{1##*/}}" in
                 shasum)
                     test -f "$4"
@@ -180,7 +187,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
 
         result = subprocess.run(
             [sys.executable, "-B", *entry_point, "--guest", str(guest), "--share", str(workspace),
-             "--guest-share", str(workspace), str(archive), "v1.5.0"],
+             "--guest-share", str(workspace), *checksum_args, str(archive), "v1.5.0"],
             capture_output=True, text=True, timeout=45,
         )
         reports = list(workspace.glob("upgrade-smoke-*/report.json"))
@@ -208,6 +215,50 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         )
         self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
         self.assertFalse(self.guest.with_suffix(".backup").exists())
+
+    def test_matching_checksum_allows_guest_checks(self):
+        result, report_path = self.run_cli(
+            EXPECTED_URL, checksum_contents=lambda digest: f"{digest.upper()}  published release.zip\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["expectedSHA256"], report["testBuild"]["sha256"])
+        self.assertEqual(report["observedURL"], EXPECTED_URL)
+        self.assertEqual(report["checks"]["Guest library restoration"], "PASS")
+        self.assertTrue(self.guest.with_suffix(".called").exists())
+
+    def test_mismatched_checksum_stops_before_guest_access(self):
+        expected = "0" * 64
+        result, report_path = self.run_cli(
+            EXPECTED_URL, checksum_contents=lambda _: expected + "\n"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Input ZIP SHA-256 mismatch", result.stdout)
+
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        actual = report["testBuild"]["sha256"]
+        self.assertEqual(report["expectedSHA256"], expected)
+        self.assertEqual(report["error"], f"Input ZIP SHA-256 mismatch. Expected {expected}, got {actual}.")
+        self.assertEqual(report["checks"], {
+            "Test build": "FAIL",
+            "Update Available": "NOT RUN",
+            "View on GitHub": "NOT RUN",
+            "Guest library restoration": "NOT RUN",
+        })
+        self.assertFalse(self.guest.with_suffix(".called").exists())
+        self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
+        self.assertFalse(self.guest.with_suffix(".backup").exists())
+
+    def test_multiple_checksums_stop_before_guest_access(self):
+        result, report_path = self.run_cli(
+            EXPECTED_URL, checksum_contents=lambda digest: f"{digest}  older.zip\n{digest}  other.zip\n"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["error"], "The SHA-256 file must contain exactly one SHA-256 checksum.")
+        self.assertFalse(self.guest.with_suffix(".called").exists())
 
     def test_wrong_release_url_reports_failure_and_restores_library(self):
         wrong_url = RELEASES + "/tag/v1.6.0"

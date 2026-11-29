@@ -249,8 +249,11 @@ Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test),
 python3 -B scripts/post-release-smoke.py \
   --guest "$qa_share/guest" \
   --share "$qa_share" \
+  --sha256-file /path/to/Tubi-Desk-1.6.0-macOS-arm64.zip.sha256 \
   /path/to/Tubi-Desk-1.6.0-macOS-arm64.zip v1.7.0
 ```
+
+The optional `--sha256-file` accepts the release’s matching checksum file with a single SHA-256 entry. The command checks the staged ZIP against it before contacting the guest and exits with an error if the file is invalid or the checksum differs.
 
 The command checks that **Update Available** names the expected version and that **View on GitHub** opens the exact tagged release in the guest browser. It first opens the repository’s releases list so an already-open release page cannot satisfy the check. It uses a disposable library and restores the original on exit. If interrupted forcibly, use the same [guest restoration procedure](#pre-release-upgrade-smoke-test) with the report directory printed by this run.
 

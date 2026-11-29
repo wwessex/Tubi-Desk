@@ -44,7 +44,7 @@ class PostReleaseSmokeTest(GuestSmokeTest):
             time.sleep(0.25)
         return browser, observed_url
 
-    def preflight(self, archive):
+    def preflight(self, archive, sha256_file=None):
         version, build = package_version(archive, manual_update=True)
         require(re.fullmatch(VERSION, version) and numeric_version((version,)) < numeric_version((self.version,)),
                 f"The test build version {version} must be older than {self.report['expectedTag']}.")
@@ -55,6 +55,15 @@ class PostReleaseSmokeTest(GuestSmokeTest):
                 digest.update(block)
         sha256 = digest.hexdigest()
         self.report["testBuild"] = {"version": version, "build": build, "sha256": sha256}
+        if sha256_file is not None:
+            entry = re.fullmatch(
+                r"([0-9a-fA-F]{64})(?:[ \t]+[^\r\n]+)?",
+                sha256_file.read_text(encoding="utf-8").strip(),
+            )
+            require(entry is not None, "The SHA-256 file must contain exactly one SHA-256 checksum.")
+            expected = entry[1].lower()
+            self.report["expectedSHA256"] = expected
+            require(sha256 == expected, f"Input ZIP SHA-256 mismatch. Expected {expected}, got {sha256}.")
         return sha256
 
     def run(self, archive, sha256):
@@ -100,6 +109,7 @@ def main():
     parser.add_argument("--guest", required=True, type=Path, help="Executable transport into the guest session")
     parser.add_argument("--share", required=True, type=Path, help="Host directory mounted read-only in the guest")
     parser.add_argument("--guest-share", default="/Volumes/My Shared Files/QA", help="Mount path inside the guest")
+    parser.add_argument("--sha256-file", type=Path, help="Verify the input ZIP against this SHA-256 file before using the guest")
     parser.add_argument("older_zip", type=Path, help="Older test ZIP with manual Check for Updates enabled")
     parser.add_argument("expected_tag", help="Expected stable GitHub tag (for example, v1.5.0)")
     args = parser.parse_args()
@@ -116,7 +126,7 @@ def main():
     try:
         archive = report_dir / "baseline.zip"
         shutil.copyfile(args.older_zip, archive)
-        sha256 = test.preflight(archive)
+        sha256 = test.preflight(archive, args.sha256_file)
         shutil.copyfile(Path(__file__).with_name("upgrade-smoke-guest.sh"), report_dir / test.remote_script.name)
         restore_needed = True
         test.run(archive, sha256)

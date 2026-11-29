@@ -50,6 +50,7 @@ Version 1.3.0 adds **Saved Views** to Smart Watchlist so you can reuse your favo
 - Combine **Unwatched Only** with **Films**, **TV Series** or **Episodes** in the title type menu. Use **Filter Titles** to narrow the results by name.
 - Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
 - Choose **Saved Views → Save Current View…** to name the current search, filters and sort order. Choose its name from **Saved Views** to apply those settings to your current Watchlist, including after relaunch.
+- In **Saved Views**, choose **Rename View**, **Update with Current Settings** or **Delete View**, then select the view you want to change. To update a view, set the search, filters and sort order in the Watchlist first.
 - Select **Pick for Me** for a random title from the current results, with its release year and any available ratings. Choose **Open on Tubi** to open it, or **Pick Again** when another title matches.
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.

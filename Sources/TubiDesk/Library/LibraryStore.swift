@@ -57,18 +57,25 @@ final class TitleCollection {
 @Model
 final class SavedWatchlistView {
     @Attribute(.unique) private(set) var id: UUID
-    private(set) var name: String
-    private(set) var search: String
+    fileprivate(set) var name: String
+    fileprivate(set) var search: String
     private var unwatchedOnly: Bool
     private var kindValue: String?
     private var sortValue: String
 
-    var options: WatchlistOptions {
-        WatchlistOptions(
-            unwatchedOnly: unwatchedOnly,
-            kind: kindValue.flatMap(TubiSite.TitlePage.Kind.init(rawValue:)),
-            sort: WatchlistOptions.Sort(rawValue: sortValue) ?? .dateAdded
-        )
+    fileprivate(set) var options: WatchlistOptions {
+        get {
+            WatchlistOptions(
+                unwatchedOnly: unwatchedOnly,
+                kind: kindValue.flatMap(TubiSite.TitlePage.Kind.init(rawValue:)),
+                sort: WatchlistOptions.Sort(rawValue: sortValue) ?? .dateAdded
+            )
+        }
+        set {
+            unwatchedOnly = newValue.unwatchedOnly
+            kindValue = newValue.kind?.rawValue
+            sortValue = newValue.sort.rawValue
+        }
     }
 
     fileprivate init(name: String, search: String, options: WatchlistOptions) {
@@ -86,6 +93,7 @@ enum LibraryError: LocalizedError, Equatable {
     case duplicateCollectionName
     case emptyWatchlistViewName
     case duplicateWatchlistViewName
+    case missingWatchlistView
     case missingTitle
     case missingCollection
 
@@ -95,6 +103,7 @@ enum LibraryError: LocalizedError, Equatable {
         case .duplicateCollectionName: String(localized: "A collection with that name already exists.")
         case .emptyWatchlistViewName: String(localized: "Enter a name for the saved view.")
         case .duplicateWatchlistViewName: String(localized: "A saved view with that name already exists.")
+        case .missingWatchlistView: String(localized: "This saved view is no longer in your watchlist.")
         case .missingTitle: String(localized: "This title is no longer in your watchlist.")
         case .missingCollection: String(localized: "This collection is no longer in your library.")
         }
@@ -203,18 +212,41 @@ final class LibraryStore {
 
     @discardableResult
     func saveWatchlistView(named name: String, search: String, options: WatchlistOptions) throws -> SavedWatchlistView {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { throw LibraryError.emptyWatchlistViewName }
-        guard !watchlistViews.contains(where: { $0.name.localizedCaseInsensitiveCompare(trimmedName) == .orderedSame }) else {
-            throw LibraryError.duplicateWatchlistViewName
-        }
-
-        let view = SavedWatchlistView(name: trimmedName, search: search, options: options)
+        let view = SavedWatchlistView(name: try watchlistViewName(name), search: search, options: options)
         context.insert(view)
         try saveChanges()
         watchlistViews.append(view)
         sortWatchlistViews()
         return view
+    }
+
+    func rename(_ view: SavedWatchlistView, to name: String) throws {
+        guard watchlistViews.contains(where: { $0 === view }) else { throw LibraryError.missingWatchlistView }
+        let validatedName = try watchlistViewName(name, excluding: view)
+        guard view.name != validatedName else { return }
+
+        view.name = validatedName
+        try saveChanges()
+        sortWatchlistViews()
+    }
+
+    func update(_ view: SavedWatchlistView, search: String, options: WatchlistOptions) throws {
+        guard watchlistViews.contains(where: { $0 === view }) else { throw LibraryError.missingWatchlistView }
+        guard view.search != search || view.options != options else { return }
+
+        view.search = search
+        view.options = options
+        try saveChanges()
+    }
+
+    func delete(_ view: SavedWatchlistView) throws {
+        guard let index = watchlistViews.firstIndex(where: { $0 === view }) else {
+            throw LibraryError.missingWatchlistView
+        }
+
+        context.delete(view)
+        try saveChanges()
+        watchlistViews.remove(at: index)
     }
 
     @discardableResult
@@ -277,6 +309,17 @@ final class LibraryStore {
             $0 !== collection && $0.name.localizedCaseInsensitiveCompare(trimmedName) == .orderedSame
         }) else {
             throw LibraryError.duplicateCollectionName
+        }
+        return trimmedName
+    }
+
+    private func watchlistViewName(_ name: String, excluding view: SavedWatchlistView? = nil) throws -> String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { throw LibraryError.emptyWatchlistViewName }
+        guard !watchlistViews.contains(where: {
+            $0 !== view && $0.name.localizedCaseInsensitiveCompare(trimmedName) == .orderedSame
+        }) else {
+            throw LibraryError.duplicateWatchlistViewName
         }
         return trimmedName
     }

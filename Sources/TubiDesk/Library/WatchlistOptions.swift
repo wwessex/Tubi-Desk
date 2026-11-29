@@ -1,6 +1,6 @@
 import Foundation
 
-struct WatchlistOptions {
+struct WatchlistOptions: Equatable {
     enum Sort: String, CaseIterable {
         case dateAdded, releaseYear, imdbScore, tmdbScore
 

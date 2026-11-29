@@ -17,9 +17,34 @@ struct LibraryView: View {
         let lookup: FilmRatings.Lookup
     }
 
+    private enum WatchlistViewEditor: Identifiable {
+        case create
+        case rename(SavedWatchlistView)
+
+        var id: String {
+            switch self {
+            case .create: "create"
+            case .rename(let view): view.id.uuidString
+            }
+        }
+    }
+
+    private enum WatchlistViewChange {
+        case update(SavedWatchlistView)
+        case delete(SavedWatchlistView)
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .update: "Update Saved View?"
+            case .delete: "Delete Saved View?"
+            }
+        }
+    }
+
     @State private var filter = ""
     @State private var watchlist = WatchlistOptions()
-    @State private var isSavingWatchlistView = false
+    @State private var watchlistViewEditor: WatchlistViewEditor?
+    @State private var pendingWatchlistViewChange: WatchlistViewChange?
     @State private var pickedTitleID: String?
     @State private var loadedRatings: (requests: [RatingRequest], scores: [String: FilmRatings.Scores])?
 
@@ -182,6 +207,58 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 30)
         .padding(.bottom, 12)
+        .sheet(item: $watchlistViewEditor) { editor in
+            switch editor {
+            case .create:
+                TextEntrySheet(
+                    title: "Save Watchlist View",
+                    field: "View Name",
+                    placeholder: "e.g. Unwatched Films",
+                    initialValue: "",
+                    actionTitle: "Save"
+                ) { name in
+                    try library.saveWatchlistView(named: name, search: filter, options: watchlist)
+                }
+            case .rename(let view):
+                TextEntrySheet(
+                    title: "Rename Saved View",
+                    field: "View Name",
+                    placeholder: "View Name",
+                    initialValue: view.name,
+                    actionTitle: "Rename"
+                ) { name in
+                    try library.rename(view, to: name)
+                }
+            }
+        }
+        .confirmationDialog(
+            pendingWatchlistViewChange?.title ?? "Saved Views",
+            isPresented: Binding(
+                get: { pendingWatchlistViewChange != nil },
+                set: { if !$0 { pendingWatchlistViewChange = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingWatchlistViewChange
+        ) { change in
+            switch change {
+            case .update(let view):
+                Button("Update View") {
+                    perform { try library.update(view, search: filter, options: watchlist) }
+                }
+            case .delete(let view):
+                Button("Delete View", role: .destructive) {
+                    perform { try library.delete(view) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { change in
+            switch change {
+            case .update(let view):
+                Text("Replace the search, filters and sort order for “\(view.name)” with the current Watchlist settings?")
+            case .delete(let view):
+                Text("“\(view.name)” will be removed from Saved Views.")
+            }
+        }
     }
 
     private var savedViewsMenu: some View {
@@ -194,20 +271,27 @@ struct LibraryView: View {
                 }
             }
             if !library.watchlistViews.isEmpty { Divider() }
-            Button("Save Current View…") { isSavingWatchlistView = true }
+            Button("Save Current View…") { watchlistViewEditor = .create }
+            if !library.watchlistViews.isEmpty {
+                Divider()
+                Menu("Rename View") {
+                    ForEach(library.watchlistViews) { view in
+                        Button(view.name) { watchlistViewEditor = .rename(view) }
+                    }
+                }
+                Menu("Update with Current Settings") {
+                    ForEach(library.watchlistViews) { view in
+                        Button(view.name) { pendingWatchlistViewChange = .update(view) }
+                    }
+                }
+                Menu("Delete View") {
+                    ForEach(library.watchlistViews) { view in
+                        Button(view.name) { pendingWatchlistViewChange = .delete(view) }
+                    }
+                }
+            }
         } label: {
             Label("Saved Views", systemImage: "line.3.horizontal.decrease")
-        }
-        .sheet(isPresented: $isSavingWatchlistView) {
-            TextEntrySheet(
-                title: "Save Watchlist View",
-                field: "View Name",
-                placeholder: "e.g. Unwatched Films",
-                initialValue: "",
-                actionTitle: "Save"
-            ) { name in
-                try library.saveWatchlistView(named: name, search: filter, options: watchlist)
-            }
         }
     }
 

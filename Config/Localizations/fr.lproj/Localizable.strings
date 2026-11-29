@@ -127,6 +127,16 @@
 "Save" = "Enregistrer";
 "Enter a name for the saved view." = "Saisissez un nom pour la vue enregistrée.";
 "A saved view with that name already exists." = "Une vue enregistrée porte déjà ce nom.";
+"This saved view is no longer in your watchlist." = "Cette vue enregistrée ne figure plus dans votre liste à regarder.";
+"Rename View" = "Renommer la vue";
+"Rename Saved View" = "Renommer la vue enregistrée";
+"Update with Current Settings" = "Mettre à jour avec les réglages actuels";
+"Update Saved View?" = "Mettre à jour la vue enregistrée ?";
+"Update View" = "Mettre à jour la vue";
+"Replace the search, filters and sort order for “%@” with the current Watchlist settings?" = "Remplacer la recherche, les filtres et l’ordre de tri de « %@ » par les réglages actuels de la liste à regarder ?";
+"Delete View" = "Supprimer la vue";
+"Delete Saved View?" = "Supprimer la vue enregistrée ?";
+"“%@” will be removed from Saved Views." = "« %@ » sera retirée des vues enregistrées.";
 "Pick for Me" = "Choisir pour moi";
 "Pick Again" = "Choisir un autre titre";
 "Dismiss Pick" = "Masquer la suggestion";

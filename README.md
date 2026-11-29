@@ -49,6 +49,7 @@ Version 1.1.0 adds Smart Watchlist for your saved titles.
 - Select a saved title’s **Watched** checkbox to mark it as watched. Clear the checkbox to mark it as unwatched. Tubi Desk saves watched status on this Mac.
 - Combine **Unwatched Only** with **Films**, **TV Series** or **Episodes** in the title type menu. Use **Filter Titles** to narrow the results by name.
 - Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
+- Select **Pick for Me** for a random title from the current results, with its release year and any available ratings. Choose **Open on Tubi** to open it, or **Pick Again** when another title matches.
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.
 

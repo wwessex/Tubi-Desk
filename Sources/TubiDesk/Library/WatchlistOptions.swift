@@ -15,6 +15,19 @@ struct WatchlistOptions {
         (!unwatchedOnly || !title.isWatched) && (kind == nil || title.kind == kind)
     }
 
+    func matching(_ titles: [SavedTitle], search: String) -> [SavedTitle] {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return titles.filter {
+            includes($0) && (term.isEmpty || $0.name.localizedStandardContains(term)
+                || $0.displayNameWithYear.localizedStandardContains(term))
+        }
+    }
+
+    static func pick(from titles: [SavedTitle], excluding currentID: String? = nil) -> SavedTitle? {
+        guard titles.count > 1, let currentID else { return titles.randomElement() }
+        return titles.filter { $0.id != currentID }.randomElement()
+    }
+
     func ordered(_ titles: [SavedTitle], scores: [String: FilmRatings.Scores] = [:]) -> [SavedTitle] {
         switch sort {
         case .dateAdded: titles.sorted(by: addedMostRecently)

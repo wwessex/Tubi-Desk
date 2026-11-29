@@ -119,6 +119,9 @@
 "Loading ratings…" = "Chargement des notes…";
 "No Matching Titles" = "Aucun titre correspondant";
 "Clear Filters" = "Effacer les filtres";
+"Pick for Me" = "Choisir pour moi";
+"Pick Again" = "Choisir un autre titre";
+"Dismiss Pick" = "Masquer la suggestion";
 "Watched" = "Vu";
 "Watched status for %@" = "Statut de visionnage de %@";
 "Mark as Watched" = "Marquer comme vu";

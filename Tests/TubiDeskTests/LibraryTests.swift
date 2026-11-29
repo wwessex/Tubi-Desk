@@ -224,6 +224,41 @@ struct LibraryTests {
     }
 
     @Test
+    func pickForMeReturnsNothingForEmptyResults() {
+        #expect(WatchlistOptions.pick(from: []) == nil)
+        #expect(WatchlistOptions.pick(from: [], excluding: "movies/675222") == nil)
+    }
+
+    @Test
+    func pickForMeCanChooseTheOnlyMatchingTitle() throws {
+        let store = try makeStore()
+        let title = try store.save(title: film(), details: .init(name: nil, releaseYear: 1968, imdbID: nil))
+        let matches = WatchlistOptions().matching(store.titles, search: "1968")
+
+        #expect(WatchlistOptions.pick(from: matches)?.id == title.id)
+        #expect(WatchlistOptions.pick(from: matches, excluding: title.id)?.id == title.id)
+    }
+
+    @Test
+    func pickForMeUsesAllWatchlistFiltersAndAvoidsAnImmediateRepeat() throws {
+        let store = try makeStore()
+        let first = try store.save(title: film(), name: "Night of the Living Dead")
+        let second = try store.save(title: film(path: "movies/1000/night-moves"), name: "Night Moves")
+        let watched = try store.save(title: film(path: "movies/1001/night-at-the-museum"), name: "Night at the Museum")
+        _ = try store.save(title: film(path: "movies/585218/mama"), name: "Mama")
+        _ = try store.save(title: film(path: "tv-shows/380852/s01-e01-yesterday-s-jam"), name: "Night Shift")
+        try store.setWatched(true, for: watched)
+        let options = WatchlistOptions(unwatchedOnly: true, kind: .film)
+        let matches = options.matching(store.titles, search: " night ")
+
+        #expect(Set(matches.map(\.id)) == [first.id, second.id])
+        let pick = try #require(WatchlistOptions.pick(from: matches))
+        let next = try #require(WatchlistOptions.pick(from: matches, excluding: pick.id))
+        #expect(Set([pick.id, next.id]) == [first.id, second.id])
+        #expect(WatchlistOptions.pick(from: options.matching(store.titles, search: "Mama (2013)")) == nil)
+    }
+
+    @Test
     func watchlistSortsByTheSelectedProviderWithUnratedTitlesLast() throws {
         let store = try makeStore()
         let first = try store.save(title: film(), details: .init(name: nil, releaseYear: 1968, imdbID: nil))

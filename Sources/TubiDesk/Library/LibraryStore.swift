@@ -25,6 +25,11 @@ final class SavedTitle {
         return name
     }
 
+    var displayNameWithYear: String {
+        guard let releaseYear else { return displayName }
+        return "\(displayName) (\(releaseYear))"
+    }
+
     fileprivate init(title: TubiSite.TitlePage, name: String, details: TubiTitleDetails?) {
         id = title.id
         self.name = name

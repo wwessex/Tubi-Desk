@@ -19,6 +19,7 @@ struct LibraryView: View {
 
     @State private var filter = ""
     @State private var watchlist = WatchlistOptions()
+    @State private var pickedTitleID: String?
     @State private var loadedRatings: (requests: [RatingRequest], scores: [String: FilmRatings.Scores])?
 
     private var isWatchlist: Bool { destination == .watchlist }
@@ -57,11 +58,8 @@ struct LibraryView: View {
 
     var body: some View {
         let titles = savedTitles
-        let term = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matching = titles.filter {
-            (!isWatchlist || watchlist.includes($0)) &&
-                (term.isEmpty || $0.name.localizedStandardContains(term) || rowTitle($0).localizedStandardContains(term))
-        }
+        let filters = isWatchlist ? watchlist : WatchlistOptions()
+        let matching = filters.matching(titles, search: filter)
         let loadsSortScores = isWatchlist && watchlist.sort.usesScores &&
             (watchlist.sort != .tmdbScore || ratings.isTMDBConnected)
         let requests: [RatingRequest] = loadsSortScores ? matching.compactMap { title in
@@ -69,6 +67,7 @@ struct LibraryView: View {
         } : []
         let sortScores = loadedRatings?.requests == requests ? loadedRatings?.scores : nil
         let results = isWatchlist ? watchlist.ordered(matching, scores: sortScores ?? [:]) : matching
+        let pickedTitle = matching.first { $0.id == pickedTitleID }
 
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 18) {
@@ -82,7 +81,16 @@ struct LibraryView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                if let collection {
+                if isWatchlist {
+                    Button {
+                        pick(from: results)
+                    } label: {
+                        Label("Pick for Me", systemImage: "shuffle")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(results.isEmpty)
+                    .fixedSize()
+                } else if let collection {
                     Menu {
                         Button("Rename…") { renameCollection(collection) }
                         Button("Delete Collection…", role: .destructive) { deleteCollection(collection) }
@@ -127,6 +135,9 @@ struct LibraryView: View {
 
                 if isWatchlist {
                     watchlistFilters
+                    if let pickedTitle {
+                        pickCard(pickedTitle, scores: sortScores?[pickedTitle.id], candidates: results)
+                    }
                     if !requests.isEmpty && sortScores == nil {
                         ProgressView("Loading ratings…")
                             .controlSize(.small)
@@ -136,7 +147,7 @@ struct LibraryView: View {
                 }
 
                 if results.isEmpty {
-                    emptyResults(term: term)
+                    emptyResults(term: filter.trimmingCharacters(in: .whitespacesAndNewlines))
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 8) {
@@ -154,6 +165,9 @@ struct LibraryView: View {
         .frame(maxWidth: 1150, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.background)
+        .onChange(of: pickedTitle?.id) { _, id in
+            if id == nil { pickedTitleID = nil }
+        }
         .task(id: requests) {
             if requests.isEmpty {
                 loadedRatings = nil
@@ -186,6 +200,52 @@ struct LibraryView: View {
                 .labelsHidden()
                 .help("Sort the Watchlist")
             }
+        }
+        .padding(.horizontal, 30)
+        .padding(.bottom, 12)
+    }
+
+    private func pick(from candidates: [SavedTitle]) {
+        pickedTitleID = WatchlistOptions.pick(from: candidates, excluding: pickedTitleID)?.id
+    }
+
+    private func pickCard(_ title: SavedTitle, scores: FilmRatings.Scores?, candidates: [SavedTitle]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Text(title.displayNameWithYear)
+                    .font(.headline)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if let scores {
+                    TitleRatingBadges(scores: scores)
+                } else if let lookup = ratings.lookup(for: title) {
+                    TitleRatingLinks(ratings: ratings, lookup: lookup)
+                }
+                Button {
+                    pickedTitleID = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Dismiss Pick")
+                .help("Dismiss Pick")
+            }
+            HStack(spacing: 8) {
+                Button("Open on Tubi") { open(title.url) }
+                    .buttonStyle(.borderedProminent)
+                Button("Pick Again") { pick(from: candidates) }
+                    .buttonStyle(.bordered)
+                    .disabled(candidates.count < 2)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DeskTheme.surface, in: .rect(cornerRadius: 11))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11).strokeBorder(DeskTheme.border)
+                .allowsHitTesting(false)
         }
         .padding(.horizontal, 30)
         .padding(.bottom, 12)
@@ -267,7 +327,7 @@ struct LibraryView: View {
     private func titleRow(_ title: SavedTitle, useSortScores: Bool, scores: FilmRatings.Scores?) -> some View {
         let isFavourite = title.isFavourite
         let kind = title.kind
-        let titleWithYear = rowTitle(title)
+        let titleWithYear = title.displayNameWithYear
         let details = [kind?.label, title.releaseYear.map(String.init)].compactMap { $0 }
 
         return HStack(spacing: 10) {
@@ -360,11 +420,6 @@ struct LibraryView: View {
             RoundedRectangle(cornerRadius: 11).strokeBorder(DeskTheme.border)
                 .allowsHitTesting(false)
         }
-    }
-
-    private func rowTitle(_ title: SavedTitle) -> String {
-        guard let year = title.releaseYear else { return title.name }
-        return "\(title.displayName) (\(year))"
     }
 
     private func perform(_ action: () throws -> Void) {

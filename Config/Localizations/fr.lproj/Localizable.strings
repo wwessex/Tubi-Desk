@@ -112,6 +112,13 @@
 "Filter by title type" = "Filtrer par type de titre";
 "Sort by" = "Trier par";
 "Sort the Watchlist" = "Trier la liste à regarder";
+"Release Decade" = "Décennie de sortie";
+"All Decades" = "Toutes les décennies";
+"%@s" = "Années %@";
+"Minimum IMDb Score" = "Note IMDb minimale";
+"No Minimum" = "Aucun minimum";
+"Checking IMDb scores…" = "Vérification des notes IMDb…";
+"Titles with unavailable IMDb scores are hidden." = "Les titres dont la note IMDb est indisponible sont masqués.";
 "Date Added" = "Date d’ajout";
 "Release Year" = "Année de sortie";
 "IMDb Score" = "Note IMDb";

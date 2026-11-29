@@ -231,6 +231,30 @@ struct LibraryTests {
     }
 
     @Test
+    func savedViewsFromBeforeDecadeAndScoreFiltersKeepTheirSettings() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration("Library", url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let id = UUID()
+
+        do {
+            let schema = Schema([SavedTitle.self, TitleCollection.self, PreFilterWatchlist.SavedWatchlistView.self])
+            let container = try ModelContainer(for: schema, configurations: [configuration])
+            let context = ModelContext(container)
+            context.insert(PreFilterWatchlist.SavedWatchlistView(id: id))
+            try context.save()
+        }
+
+        let upgraded = try LibraryStore(configuration: configuration)
+        let view = try #require(upgraded.pinnedWatchlistViews.first)
+        #expect(view.id == id)
+        #expect(view.name == "Unwatched Films")
+        #expect(view.search == "night")
+        #expect(view.options == WatchlistOptions(unwatchedOnly: true, kind: .film, sort: .imdbScore))
+    }
+
+    @Test
     func savedWatchlistViewsRestoreTheirNamesAndApplySearchFiltersAndSortOrder() throws {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
@@ -268,7 +292,7 @@ struct LibraryTests {
         #expect(view.options.unwatchedOnly)
         #expect(view.options.kind == .film)
         #expect(view.options.sort == .releaseYear)
-        let matches = view.options.matching(reopened.titles, search: view.search)
+        let matches = view.options.matchingMetadata(reopened.titles, search: view.search)
         #expect(view.options.ordered(matches).map(\.id) == [newer.id, older.id])
     }
 
@@ -303,8 +327,8 @@ struct LibraryTests {
         defer { try? files.removeItem(at: folder) }
         let configuration = ModelConfiguration("Library", url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
         let page = try film()
-        let originalOptions = WatchlistOptions(kind: .film)
-        let updatedOptions = WatchlistOptions(unwatchedOnly: true, kind: .episode, sort: .releaseYear)
+        let originalOptions = WatchlistOptions(kind: .film, releaseDecade: 1990, minimumIMDbScore: 7)
+        let updatedOptions = WatchlistOptions(unwatchedOnly: true, kind: .episode, sort: .releaseYear, releaseDecade: 2000)
         let editedID: UUID
         let otherID: UUID
 
@@ -402,7 +426,7 @@ struct LibraryTests {
     func pickForMeCanChooseTheOnlyMatchingTitle() throws {
         let store = try makeStore()
         let title = try store.save(title: film(), details: .init(name: nil, releaseYear: 1968, imdbID: nil))
-        let matches = WatchlistOptions().matching(store.titles, search: "1968")
+        let matches = WatchlistOptions().matchingMetadata(store.titles, search: "1968")
 
         #expect(WatchlistOptions.pick(from: matches)?.id == title.id)
         #expect(WatchlistOptions.pick(from: matches, excluding: title.id)?.id == title.id)
@@ -418,13 +442,73 @@ struct LibraryTests {
         _ = try store.save(title: film(path: "tv-shows/380852/s01-e01-yesterday-s-jam"), name: "Night Shift")
         try store.setWatched(true, for: watched)
         let options = WatchlistOptions(unwatchedOnly: true, kind: .film)
-        let matches = options.matching(store.titles, search: " night ")
+        let matches = options.matchingMetadata(store.titles, search: " night ")
 
         #expect(Set(matches.map(\.id)) == [first.id, second.id])
         let pick = try #require(WatchlistOptions.pick(from: matches))
         let next = try #require(WatchlistOptions.pick(from: matches, excluding: pick.id))
         #expect(Set([pick.id, next.id]) == [first.id, second.id])
-        #expect(WatchlistOptions.pick(from: options.matching(store.titles, search: "Mama (2013)")) == nil)
+        #expect(WatchlistOptions.pick(from: options.matchingMetadata(store.titles, search: "Mama (2013)")) == nil)
+    }
+
+    @Test
+    func releaseDecadesUseKnownYearsAndKeepASelectedDecadeInThePicker() throws {
+        let store = try makeStore()
+        let years: [Int?] = [1989, 1990, 1999, 2000, nil]
+        let titles = try years.enumerated().map { index, year in
+            try store.save(
+                title: film(path: "movies/\(1000 + index)/film"),
+                details: .init(name: nil, releaseYear: year, imdbID: nil)
+            )
+        }
+        var options = WatchlistOptions(releaseDecade: 1990)
+
+        #expect(options.availableDecades(in: titles) == [2000, 1990, 1980])
+        #expect(options.matchingMetadata(titles, search: "").map(\.releaseYear) == [1990, 1999])
+        options.releaseDecade = 1970
+        #expect(options.availableDecades(in: titles) == [2000, 1990, 1980, 1970])
+        #expect(options.matchingMetadata(titles, search: "").isEmpty)
+        options.releaseDecade = nil
+        #expect(options.matchingMetadata(titles, search: "").map(\.releaseYear) == years)
+    }
+
+    @Test
+    func pickForMeAndPickAgainUseTheDecadeAndIMDbThreshold() throws {
+        let store = try makeStore()
+        let years = [1990, 1999, 1995, 1996, 1997, 2000]
+        let titles = try years.enumerated().map { index, year in
+            try store.save(
+                title: film(path: "movies/\(1000 + index)/film"),
+                details: .init(name: nil, releaseYear: year, imdbID: nil)
+            )
+        }
+        let tmdbURL = try #require(URL(string: "https://www.themoviedb.org/movie/123"))
+        let scores: [String: FilmRatings.Scores] = [
+            titles[0].id: .init(imdb: 7, imdbID: nil, tmdb: nil),
+            titles[1].id: .init(imdb: 7.1, imdbID: nil, tmdb: nil),
+            titles[2].id: .init(imdb: 6.9, imdbID: nil, tmdb: nil),
+            titles[3].id: .init(imdb: nil, imdbID: nil, tmdb: .init(value: 9, url: tmdbURL)),
+            titles[5].id: .init(imdb: 9, imdbID: nil, tmdb: nil)
+        ]
+        var options = WatchlistOptions(sort: .imdbScore, releaseDecade: 1990, minimumIMDbScore: 7)
+        let candidates = options.matchingMetadata(titles, search: "")
+        let eligible = options.matchingIMDb(candidates, scores: scores)
+        let results = options.ordered(eligible.titles, scores: scores)
+        #expect(eligible.hasUnavailableScores)
+        #expect(results.map(\.id) == [titles[1].id, titles[0].id])
+        let pick = try #require(WatchlistOptions.pick(from: results))
+        let next = try #require(WatchlistOptions.pick(from: results, excluding: pick.id))
+        #expect(Set([pick.id, next.id]) == Set(results.map(\.id)))
+
+        let belowMinimum = options.matchingIMDb([titles[2]], scores: scores)
+        #expect(belowMinimum.titles.isEmpty)
+        #expect(!belowMinimum.hasUnavailableScores)
+        #expect(WatchlistOptions.pick(from: belowMinimum.titles) == nil)
+
+        options.minimumIMDbScore = nil
+        let unfiltered = options.matchingIMDb(candidates, scores: scores)
+        #expect(unfiltered.titles.map(\.id) == Array(titles.prefix(5)).map(\.id))
+        #expect(!unfiltered.hasUnavailableScores)
     }
 
     @Test
@@ -462,6 +546,30 @@ struct LibraryTests {
     private func film(path: String = "movies/675222/night-of-the-living-dead") throws -> TubiSite.TitlePage {
         let url = try #require(URL(string: "https://tubitv.com/\(path)"))
         return try #require(TubiSite.titlePage(for: url))
+    }
+}
+
+// The Saved View model shipped in Tubi Desk 1.5.0.
+private enum PreFilterWatchlist {
+    @Model
+    final class SavedWatchlistView {
+        @Attribute(.unique) private(set) var id: UUID
+        fileprivate(set) var name: String
+        fileprivate(set) var search: String
+        fileprivate var pinned: Bool?
+        private var unwatchedOnly: Bool
+        private var kindValue: String?
+        private var sortValue: String
+
+        init(id: UUID) {
+            self.id = id
+            name = "Unwatched Films"
+            search = "night"
+            pinned = true
+            unwatchedOnly = true
+            kindValue = "film"
+            sortValue = "imdbScore"
+        }
     }
 }
 

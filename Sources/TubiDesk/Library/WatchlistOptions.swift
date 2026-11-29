@@ -10,17 +10,42 @@ struct WatchlistOptions: Equatable {
     var unwatchedOnly = false
     var kind: TubiSite.TitlePage.Kind?
     var sort: Sort = .dateAdded
+    var releaseDecade: Int?
+    var minimumIMDbScore: Int?
 
-    func includes(_ title: SavedTitle) -> Bool {
-        (!unwatchedOnly || !title.isWatched) && (kind == nil || title.kind == kind)
+    func availableDecades(in titles: [SavedTitle]) -> [Int] {
+        var decades = Set(titles.compactMap(\.releaseDecade))
+        if let releaseDecade { decades.insert(releaseDecade) }
+        return decades.sorted(by: >)
     }
 
-    func matching(_ titles: [SavedTitle], search: String) -> [SavedTitle] {
+    func includes(_ title: SavedTitle) -> Bool {
+        (!unwatchedOnly || !title.isWatched) &&
+            (kind == nil || title.kind == kind) &&
+            (releaseDecade == nil || title.releaseDecade == releaseDecade)
+    }
+
+    func matchingMetadata(_ titles: [SavedTitle], search: String) -> [SavedTitle] {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return titles.filter {
             includes($0) && (term.isEmpty || $0.name.localizedStandardContains(term)
                 || $0.displayNameWithYear.localizedStandardContains(term))
         }
+    }
+
+    func matchingIMDb(
+        _ titles: [SavedTitle], scores: [String: FilmRatings.Scores]
+    ) -> (titles: [SavedTitle], hasUnavailableScores: Bool) {
+        guard let minimumIMDbScore else { return (titles, false) }
+        var hasUnavailableScores = false
+        let matches = titles.filter { title in
+            guard let score = scores[title.id]?.imdb else {
+                hasUnavailableScores = true
+                return false
+            }
+            return score >= Double(minimumIMDbScore)
+        }
+        return (matches, hasUnavailableScores)
     }
 
     static func pick(from titles: [SavedTitle], excluding currentID: String? = nil) -> SavedTitle? {

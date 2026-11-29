@@ -91,7 +91,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.guest = self.workspace / "guest-stub"
         self.library = self.guest.with_suffix(".library")
 
-    def run_cli(self, browser_url):
+    def run_cli(self, browser_url, *, advance_browser_clock=False):
         workspace = self.workspace
         archive = workspace / "older.zip"
         with ZipFile(archive, "w") as contents:
@@ -154,8 +154,32 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
             """), encoding="utf-8")
         guest.chmod(0o700)
 
+        entry_point = [str(CLI)]
+        if advance_browser_clock:
+            # Advance only the updater's browser clock in the child process.
+            entry_point = ["-c", dedent("""\
+                from pathlib import Path
+                import runpy
+                import sys
+                from types import SimpleNamespace
+
+                sys.argv = sys.argv[1:]
+                sys.path.insert(0, str(Path(sys.argv[0]).parent))
+                script = runpy.run_path(sys.argv[0])
+                clock = SimpleNamespace(elapsed=0.0)
+
+                def advance(seconds):
+                    clock.elapsed += seconds
+
+                main = script["main"]
+                main.__globals__["time"] = SimpleNamespace(monotonic=lambda: clock.elapsed, sleep=advance)
+                exit_status = main()
+                assert clock.elapsed == 25, f"Expected the browser deadline to expire, elapsed {clock.elapsed}s."
+                raise SystemExit(exit_status)
+                """), str(CLI)]
+
         result = subprocess.run(
-            [sys.executable, "-B", str(CLI), "--guest", str(guest), "--share", str(workspace),
+            [sys.executable, "-B", *entry_point, "--guest", str(guest), "--share", str(workspace),
              "--guest-share", str(workspace), str(archive), "v1.5.0"],
             capture_output=True, text=True, timeout=45,
         )
@@ -187,8 +211,9 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
 
     def test_wrong_release_url_reports_failure_and_restores_library(self):
         wrong_url = RELEASES + "/tag/v1.6.0"
-        result, report_path = self.run_cli(wrong_url)
+        result, report_path = self.run_cli(wrong_url, advance_browser_clock=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(report["expectedTag"], "v1.5.0")
         self.assertEqual(report["expectedURL"], EXPECTED_URL)

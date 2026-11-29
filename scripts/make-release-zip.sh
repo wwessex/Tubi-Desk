@@ -20,12 +20,7 @@ mkdir "$package_dir"
 install -m 644 "$project_dir/LICENSE" "$package_dir/LICENSE"
 
 # Keep the archive notices in sync with the README.
-if ! awk '
-    /^## Licence and third-party materials$/ { section = 1; print "# Tubi Desk licence and third-party notices"; next }
-    section && /^## / { exit }
-    section { print; if (NF) has_body = 1 }
-    END { exit !has_body }
-' "$project_dir/README.md" > "$package_dir/THIRD-PARTY-NOTICES.md"; then
+if ! awk -f "$project_dir/scripts/release-notices.awk" "$project_dir/README.md" > "$package_dir/THIRD-PARTY-NOTICES.md"; then
     printf 'The licence and third-party materials section in README.md is missing or empty.\n' >&2
     exit 1
 fi

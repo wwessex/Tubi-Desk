@@ -152,7 +152,7 @@ After signing and any notarisation, place the final ZIP in an appcast staging di
 
 ### Pre-release checklist
 
-- [ ] Confirm the [hosted macOS CI check](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) passed for the release commit.
+- [ ] Open the [Upgrade smoke test tools workflow](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) and confirm the run for the release commit passed. On that run’s **Summary** page, check the test count and runtime under **Offline smoke tests** and **Release ZIP verification**.
 - [ ] Build with `make release-zip` and check the candidate with `make verify-release-zip ZIP="/path/to/candidate.zip"`. Confirm the archive’s architecture and record the SHA-256 printed by the verifier.
 - [ ] Run the [upgrade smoke test](#pre-release-upgrade-smoke-test) in the isolated macOS guest with the previous published ZIP and this exact candidate ZIP. Confirm saved titles, Favourites, Collections and watched status survive a relaunch.
 

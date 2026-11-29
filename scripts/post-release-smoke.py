@@ -108,24 +108,34 @@ class PostReleaseSmokeTest(GuestSmokeTest):
 
 
 def run_preflight_only(args):
-    report = {}
+    report = {"expectedTag": args.expected_tag}
+    error = None
     try:
-        sha256 = preflight(args.older_zip, args.expected_tag, args.sha256_file, report)
+        preflight(args.older_zip, args.expected_tag, args.sha256_file, report)
     except (RuntimeError, OSError, ValueError, KeyboardInterrupt) as failure:
-        print(f"Preflight failed. {str(failure) or 'Interrupted'}", file=sys.stderr)
+        error = str(failure) or "Interrupted"
+
+    if args.json:
+        report["checks"] = {"Test build": "PASS" if error is None else "FAIL"}
+        report["error"] = error
+        print(json.dumps(report, indent=2))
+    if error is not None:
+        print(f"Preflight failed. {error}", file=sys.stderr)
         return 1
 
-    build = report["testBuild"]
-    print(f"Preflight passed for Tubi Desk {build['version']} (build {build['build']}).")
-    print(f"SHA-256 {sha256}")
-    if args.sha256_file is not None:
-        print("SHA-256 matched the supplied checksum file.")
+    if not args.json:
+        build = report["testBuild"]
+        print(f"Preflight passed for Tubi Desk {build['version']} (build {build['build']}).")
+        print(f"SHA-256 {build['sha256']}")
+        if args.sha256_file is not None:
+            print("SHA-256 matched the supplied checksum file.")
     return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preflight-only", action="store_true", help="Check the ZIP without using a guest")
+    parser.add_argument("--json", action="store_true", help="Print a JSON report in --preflight-only mode")
     parser.add_argument("--guest", type=Path, help="Executable transport required for the guest smoke test")
     parser.add_argument("--share", type=Path, help="Read-only guest mount source required for the guest smoke test")
     parser.add_argument("--guest-share", default="/Volumes/My Shared Files/QA", help="Mount path inside the guest")
@@ -137,6 +147,8 @@ def main():
         parser.error("Supply a stable GitHub tag in the form vX.Y.Z.")
     if args.preflight_only:
         return run_preflight_only(args)
+    if args.json:
+        parser.error("--json requires --preflight-only.")
     if args.guest is None or args.share is None:
         parser.error("--guest and --share are required for the guest smoke test.")
 

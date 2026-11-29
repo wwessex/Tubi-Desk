@@ -251,6 +251,8 @@ python3 -B scripts/post-release-smoke.py --preflight-only \
   /path/to/Tubi-Desk-1.6.0-macOS-arm64.zip v1.7.0
 ```
 
+Add `--json` to write a JSON report to standard output. Redirect it with `> preflight-report.json` to save it. The report includes `expectedTag`, the `checks["Test build"]` result and any validation `error`. It includes the version, build and computed SHA-256 under `testBuild` once those values are available, and `expectedSHA256` once the checksum file is parsed. A failed validation still prints a diagnostic to standard error and exits with status 1.
+
 Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test), rebuilding the helpers from this checkout for the browser URL check. Quit any running Tubi Desk instance in the guest. The guest’s default browser must be able to open GitHub and expose the active page URL to Accessibility. The check has been exercised with Safari.
 
 ```sh

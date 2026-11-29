@@ -241,7 +241,7 @@ The runner prints a report directory with `report.json` and accessibility snapsh
 
 ### Post-release smoke test
 
-After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. For v1.5.0, use the updater-enabled 1.4.0 build 19. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Updater-enabled 1.4.0 test build](https://github.com/wwessex/Tubi-Desk-macOS/actions/runs/46222775152)
+After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. To test v1.7.0, use `Tubi-Desk-1.6.0-macOS-arm64.zip` from the published v1.6.0 release. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Published v1.6.0 release and assets](https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.6.0)
 
 Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test), rebuilding the helpers from this checkout for the browser URL check. Quit any running Tubi Desk instance in the guest. The guest’s default browser must be able to open GitHub and expose the active page URL to Accessibility. The check has been exercised with Safari.
 
@@ -249,7 +249,7 @@ Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test),
 python3 -B scripts/post-release-smoke.py \
   --guest "$qa_share/guest" \
   --share "$qa_share" \
-  /path/to/older-updater-enabled.zip v1.5.0
+  /path/to/Tubi-Desk-1.6.0-macOS-arm64.zip v1.7.0
 ```
 
 The command checks that **Update Available** names the expected version and that **View on GitHub** opens the exact tagged release in the guest browser. It first opens the repository’s releases list so an already-open release page cannot satisfy the check. It uses a disposable library and restores the original on exit. If interrupted forcibly, use the same [guest restoration procedure](#pre-release-upgrade-smoke-test) with the report directory printed by this run.

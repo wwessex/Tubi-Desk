@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
@@ -151,7 +152,8 @@ class UpgradeSmokePreflightTests(unittest.TestCase):
 
 class UpgradeSmokeLibraryTests(unittest.TestCase):
     def test_collection_memberships_use_the_store_entity_numbers(self):
-        smoke_test = runpy.run_path(str(CLI))["SmokeTest"]
+        with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
+            smoke_test = runpy.run_path(str(CLI))["SmokeTest"]
         for collection in (2, 3):
             with self.subTest(collection_entity=collection), closing(sqlite3.connect(":memory:")) as database:
                 database.row_factory = sqlite3.Row

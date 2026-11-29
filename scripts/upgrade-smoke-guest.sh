@@ -37,10 +37,15 @@ installed_pid() {
 }
 
 stop_app() {
-    local pid
+    local pid window
     pid="$(installed_pid)"
     [[ -n "$pid" ]] || return 0
     [[ "$pid" =~ ^[0-9]+$ ]] || fail 'More than one copy of the test app is running.'
+    # A modal update alert can prevent the test app from quitting.
+    if window="$("$driver" dump "$bundle")" && [[ "$window" == *'AXButton | OK'* ]] &&
+        /usr/bin/grep -Eq '^[[:space:]]*AXStaticText \| (Update Available|Tubi Desk Is Up to Date|Could Not Check for Updates)$' <<< "$window"; then
+        "$driver" press "$bundle" AXButton OK >/dev/null || true
+    fi
     "$driver" quit "$bundle"
     for _ in {1..30}; do
         [[ -z "$(installed_pid)" ]] && return 0
@@ -52,8 +57,10 @@ stop_app() {
 start_app() {
     require_idle_app
     /usr/bin/open -na "$app"
+    local front pid window
     for _ in {1..40}; do
-        case "$("$driver" front)" in
+        front="$("$driver" front)"
+        case "$front" in
             SecurityAgent)
                 # Ratings credentials are unnecessary for this test. Decline only this known prompt.
                 local prompt
@@ -62,14 +69,16 @@ start_app() {
                     fail 'An unexpected security prompt is open in the guest.'
                 "$driver" press com.apple.SecurityAgent AXButton Deny >/dev/null
                 ;;
-            'Tubi Desk')
-                local pid window
+            *)
                 pid="$(installed_pid)"
-                window="$("$driver" dump "$bundle")"
-                if [[ "$pid" =~ ^[0-9]+$ && "$window" == *'AXWindow | Tubi Desk'* ]]; then
-                    print_version
-                    echo "App process $pid"
-                    return 0
+                if [[ "$pid" =~ ^[0-9]+$ ]] && window="$("$driver" dump "$bundle" 2>/dev/null)" &&
+                    [[ "$window" == *'AXWindow | Tubi Desk'* ]]; then
+                    if [[ "$front" == 'Tubi Desk' ]]; then
+                        print_version
+                        echo "App process $pid"
+                        return 0
+                    fi
+                    /usr/bin/open -a "$app"
                 fi
                 ;;
         esac
@@ -90,12 +99,16 @@ require_owner() {
 owns_lock() { [[ -L "$lock" && "$(/usr/bin/readlink "$lock")" == "$workspace" ]]; }
 
 case "$action" in
-    prepare)
+    prepare|prepare-update)
         "$input" check
         require_idle_app
         mkdir -p "$HOME/TubiDeskUpgradeSmoke"
         mkdir "$workspace"
-        for archive in baseline candidate; do
+        archives=(baseline)
+        if [[ "$action" == prepare ]]; then
+            archives+=(candidate)
+        fi
+        for archive in "${archives[@]}"; do
             mkdir "$workspace/$archive"
             /usr/bin/ditto -x -k "$share/$run/$archive.zip" "$workspace/$archive"
             bundle_path="$workspace/$archive/Tubi Desk.app"
@@ -116,6 +129,12 @@ case "$action" in
         mkdir "$workspace/installed"
         mv "$workspace/baseline/Tubi Desk.app" "$app"
         echo "Guest macOS $(/usr/bin/sw_vers -productVersion)"
+        if [[ "$action" == prepare ]]; then
+            start_app
+        fi
+        ;;
+    launch)
+        require_owner
         start_app
         ;;
     upgrade)

@@ -218,13 +218,20 @@ Each run prints its report directory and writes `report.json` with the result of
 
 ### Post-release smoke test
 
-After publishing, confirm the intended stable release is listed as **Latest** on GitHub. Use a disposable library in the isolated macOS guest and an older test ZIP with **Check for Updates…** enabled for the manual GitHub update flow. For v1.5.0, we used the updater-enabled 1.4.0 build 19 from Actions run 46222775152. Verify the older ZIP against its matching SHA-256 file before opening it. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Updater-enabled 1.4.0 test build](https://github.com/wwessex/Tubi-Desk-macOS/actions/runs/46222775152)
+After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. For v1.5.0, use the updater-enabled 1.4.0 build 19. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Updater-enabled 1.4.0 test build](https://github.com/wwessex/Tubi-Desk-macOS/actions/runs/46222775152)
 
-1. Close any open tabs for the release page in the guest browser, then open the older Tubi Desk build.
-2. Choose **Tubi Desk → Check for Updates…**. Confirm the **Update Available** alert names the version just published.
-3. Select **View on GitHub**. Confirm that the guest’s default browser opens the matching GitHub release and that its address ends in `/releases/tag/<published-tag>`. For v1.5.0, the expected path is `/wwessex/Tubi-Desk-macOS/releases/tag/v1.5.0`.
+Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test), rebuilding the helpers from this checkout for the browser URL check. Quit any running Tubi Desk instance in the guest. The guest’s default browser must be able to open GitHub and expose the active page URL to Accessibility. The check has been exercised with Safari.
 
-Record the older app version and build, the published tag and the URL observed in the browser. [Tubi Desk v1.5.0 release](https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.5.0)
+```sh
+python3 -B scripts/post-release-smoke.py \
+  --guest "$qa_share/guest" \
+  --share "$qa_share" \
+  /path/to/older-updater-enabled.zip v1.5.0
+```
+
+The command checks that **Update Available** names the expected version and that **View on GitHub** opens the exact tagged release in the guest browser. It first opens the repository’s releases list so an already-open release page cannot satisfy the check. It uses a disposable library and restores the original on exit. If interrupted forcibly, use the same [guest restoration procedure](#pre-release-upgrade-smoke-test) with the report directory printed by this run.
+
+The command prints separate results for both controls and writes `report.json` with the input build and SHA-256, expected tag and URL, and the URL observed in the browser. Any failed or incomplete check exits non-zero. Use `--guest-share` if the guest mount differs from `/Volumes/My Shared Files/QA`.
 
 ## Live service checks
 

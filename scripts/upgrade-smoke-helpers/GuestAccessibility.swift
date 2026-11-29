@@ -66,6 +66,27 @@ private func point(_ element: AXUIElement) {
     print(Int(position.x + size.width / 2), Int(position.y + size.height / 2))
 }
 
+private func browserPage() {
+    let workspace = NSWorkspace.shared
+    guard let https = URL(string: "https://github.com"),
+          let applicationURL = workspace.urlForApplication(toOpen: https),
+          let browserID = Bundle(url: applicationURL)?.bundleIdentifier,
+          let browser = workspace.frontmostApplication, browser.bundleIdentifier == browserID else {
+        fail("The guest’s default browser is not in the foreground.", code: 4)
+    }
+    let root = AXUIElementCreateApplication(browser.processIdentifier)
+    guard let raw = attribute(root, kAXFocusedWindowAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID(),
+          let page = find(raw as! AXUIElement, matching: {
+              name($0, kAXRoleAttribute) == "AXWebArea" && attribute($0, kAXURLAttribute) != nil
+          }),
+          let value = attribute(page, kAXURLAttribute),
+          let url = (value as? URL)?.absoluteString ?? (value as? String) else {
+        fail("The focused guest browser page has no accessible URL.", code: 6)
+    }
+    print(browser.localizedName ?? browserID)
+    print(url)
+}
+
 @main
 struct GuestAccessibility {
     static func main() {
@@ -81,6 +102,10 @@ struct GuestAccessibility {
         }
         if args == ["front"] {
             print(NSWorkspace.shared.frontmostApplication?.localizedName ?? "")
+            return
+        }
+        if args == ["browser-page"] {
+            browserPage()
             return
         }
         guard args.count >= 2, [tubiDeskBundle, securityAgent].contains(args[1]) else {

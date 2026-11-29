@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Check Tubi Desk’s manual GitHub updater in an isolated macOS guest."""
+
+import argparse
+import hashlib
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from smoke_guest import GuestSmokeTest, SmokeFailure, numeric_version, package_version, require
+
+
+RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
+NOTICES = ("Update Available", "Tubi Desk Is Up to Date", "Could Not Check for Updates")
+CHECKS = ("Test build", "Update Available", "View on GitHub", "Guest library restoration")
+
+
+class PostReleaseSmokeTest(GuestSmokeTest):
+    def __init__(self, args, report_dir):
+        super().__init__(args, report_dir)
+        self.version = args.expected_tag[1:]
+        self.report = {
+            "expectedTag": args.expected_tag,
+            "expectedURL": f"{RELEASES}/tag/{args.expected_tag}",
+            "checks": dict.fromkeys(CHECKS, "NOT RUN"),
+        }
+        self.checkpoint = CHECKS[0]
+
+    def wait_for_browser(self, expected_url, timeout=25):
+        deadline = time.monotonic() + timeout
+        browser = observed_url = None
+        while time.monotonic() < deadline:
+            page = self.guest(self.share / "guest-ax-autoplay", "browser-page", check=False).splitlines()
+            if len(page) == 2:
+                browser, observed_url = page
+                if observed_url == expected_url:
+                    break
+            time.sleep(0.25)
+        return browser, observed_url
+
+    def preflight(self, archive):
+        version, build = package_version(archive, manual_update=True)
+        require(re.fullmatch(VERSION, version) and numeric_version((version,)) < numeric_version((self.version,)),
+                f"The test build version {version} must be older than {self.report['expectedTag']}.")
+
+        digest = hashlib.sha256()
+        with archive.open("rb") as contents:
+            for block in iter(lambda: contents.read(1024 * 1024), b""):
+                digest.update(block)
+        sha256 = digest.hexdigest()
+        self.report["testBuild"] = {"version": version, "build": build, "sha256": sha256}
+        return sha256
+
+    def run(self, archive, sha256):
+        checks = self.report["checks"]
+        guest_archive = self.share / self.report_dir.name / archive.name
+        checksum = self.guest("/usr/bin/shasum", "-a", "256", guest_archive)
+        require(checksum.split()[:1] == [sha256], "The guest ZIP does not match the staged test ZIP.")
+
+        self.stage("prepare-update")
+        self.report["guestOS"] = self.guest("/usr/bin/sw_vers", "-productVersion")
+        self.guest("/usr/bin/open", RELEASES)
+        _, initial_url = self.wait_for_browser(RELEASES)
+        require(initial_url == RELEASES,
+                "Could not verify the releases page in the guest’s default browser before testing. "
+                f"Observed {initial_url or 'no accessible page'}.")
+        self.stage("launch")
+        checks[self.checkpoint] = "PASS"
+
+        self.checkpoint = "Update Available"
+        self.menu("Check for Updates…")
+        alert = self.wait(lambda tree: any(notice in tree for notice in NOTICES), "the GitHub update alert", timeout=26)
+        self.report["alert"] = next(notice for notice in NOTICES if notice in alert)
+        require(self.report["alert"] == self.checkpoint,
+                f"Expected Update Available. The app showed {self.report['alert']}.")
+        expected_message = f"Tubi Desk {self.version} is available on GitHub."
+        if expected_message not in alert:
+            (self.report_dir / "last-window.txt").write_text(alert + "\n", encoding="utf-8")
+            raise SmokeFailure(f"Update Available did not offer {self.version}. See last-window.txt.")
+        checks[self.checkpoint] = "PASS"
+
+        self.checkpoint = "View on GitHub"
+        self.press("AXButton", "View on GitHub")
+        browser, url = self.wait_for_browser(self.report["expectedURL"])
+        self.report["browser"] = browser
+        self.report["observedURL"] = url
+        require(url == self.report["expectedURL"],
+                f"Expected {self.report['expectedURL']} in the guest browser. Observed {url or 'no accessible page'}.")
+        checks[self.checkpoint] = "PASS"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--guest", required=True, type=Path, help="Executable transport into the guest session")
+    parser.add_argument("--share", required=True, type=Path, help="Host directory mounted read-only in the guest")
+    parser.add_argument("--guest-share", default="/Volumes/My Shared Files/QA", help="Mount path inside the guest")
+    parser.add_argument("older_zip", type=Path, help="Older test ZIP with manual Check for Updates enabled")
+    parser.add_argument("expected_tag", help="Expected stable GitHub tag (for example, v1.5.0)")
+    args = parser.parse_args()
+    if not re.fullmatch("v" + VERSION, args.expected_tag):
+        parser.error("Supply a stable GitHub tag in the form vX.Y.Z.")
+
+    args.guest = args.guest.resolve(strict=True)
+    report_dir = Path(tempfile.mkdtemp(prefix="upgrade-smoke-", dir=args.share))
+    test = PostReleaseSmokeTest(args, report_dir)
+    checks = test.report["checks"]
+    error = restore_error = None
+    restore_needed = False
+    print(f"Report directory {report_dir}", flush=True)
+    try:
+        archive = report_dir / "baseline.zip"
+        shutil.copyfile(args.older_zip, archive)
+        sha256 = test.preflight(archive)
+        shutil.copyfile(Path(__file__).with_name("upgrade-smoke-guest.sh"), report_dir / test.remote_script.name)
+        restore_needed = True
+        test.run(archive, sha256)
+    except (RuntimeError, OSError, subprocess.SubprocessError, ValueError, KeyboardInterrupt) as failure:
+        error = str(failure) or "Interrupted"
+        checks[test.checkpoint] = "FAIL"
+        print(f"{test.checkpoint}: {error}", flush=True)
+    finally:
+        if restore_needed:
+            try:
+                if test.stage("restore"):
+                    checks["Guest library restoration"] = "PASS"
+            except (RuntimeError, OSError, subprocess.SubprocessError, KeyboardInterrupt) as failure:
+                restore_error = str(failure) or "Interrupted"
+                checks["Guest library restoration"] = "FAIL"
+                print(f"Guest library restoration failed. {restore_error}", flush=True)
+                print(f"Retry restoration with {shlex.join(map(str, (test.transport, *test.stage_command('restore'))))}")
+
+    test.report.update(error=error, restore_error=restore_error)
+    (report_dir / "report.json").write_text(json.dumps(test.report, indent=2) + "\n", encoding="utf-8")
+    for check, result in checks.items():
+        print(f"{result:7} {check}")
+    if test.report.get("observedURL"):
+        print(f"{test.report['browser']} opened {test.report['observedURL']}")
+    return 0 if all(result == "PASS" for result in checks.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -214,6 +214,16 @@ Each run prints its report directory and writes `report.json` with the result of
   restore "/Volumes/My Shared Files/QA" upgrade-smoke-RUN
 ```
 
+### Post-release smoke test
+
+After publishing, confirm the intended stable release is listed as **Latest** on GitHub. Use a disposable library in the isolated macOS guest and an older test ZIP with **Check for Updates…** enabled for the manual GitHub update flow. For v1.5.0, we used the updater-enabled 1.4.0 build 19 from Actions run 46222775152. Verify the older ZIP against its matching SHA-256 file before opening it. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Updater-enabled 1.4.0 test build](https://github.com/wwessex/Tubi-Desk-macOS/actions/runs/46222775152)
+
+1. Close any open tabs for the release page in the guest browser, then open the older Tubi Desk build.
+2. Choose **Tubi Desk → Check for Updates…**. Confirm the **Update Available** alert names the version just published.
+3. Select **View on GitHub**. Confirm that the guest’s default browser opens the matching GitHub release and that its address ends in `/releases/tag/<published-tag>`. For v1.5.0, the expected path is `/wwessex/Tubi-Desk-macOS/releases/tag/v1.5.0`.
+
+Record the older app version and build, the published tag and the URL observed in the browser. [Tubi Desk v1.5.0 release](https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.5.0)
+
 ## Live service checks
 
 The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.

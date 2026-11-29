@@ -156,6 +156,7 @@ After signing and any notarisation, place the final ZIP in an appcast staging di
 - [ ] Open the [Upgrade smoke test tools workflow](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) and confirm the run for the release commit passed. On that run’s **Summary** page, check the test count and runtime under **Offline smoke tests** and **Release ZIP verification**.
 - [ ] Build with `make release-zip` and check the candidate with `make verify-release-zip ZIP="/path/to/candidate.zip"`. Confirm the archive’s architecture and record the SHA-256 printed by the verifier.
 - [ ] Run the [upgrade smoke test](#pre-release-upgrade-smoke-test) in the isolated macOS guest with the previous published ZIP and this exact candidate ZIP. Confirm saved titles, Favourites, Collections and watched status survive a relaunch.
+- [ ] Run the [Watchlist filter smoke test](#pre-release-watchlist-filter-smoke-test) against this exact candidate ZIP. Confirm Release Decade and Minimum IMDb Score work together and the pinned view restores both filters after an app restart.
 
 After publishing, run the [post-release smoke test](#post-release-smoke-test) to confirm that **View on GitHub** opens the new release.
 
@@ -216,6 +217,26 @@ Each run prints its report directory and writes `report.json` with the result of
   "/Volumes/My Shared Files/QA/upgrade-smoke-RUN/upgrade-smoke-guest.sh" \
   restore "/Volumes/My Shared Files/QA" upgrade-smoke-RUN
 ```
+
+### Pre-release Watchlist filter smoke test
+
+Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test). Build both helpers from this checkout before mounting the QA share. If a running Tart guest still sees older helpers, remount the updated share or use a fresh QA directory. Quit Tubi Desk in the guest before starting. Use the candidate ZIP and the SHA-256 recorded by `make verify-release-zip`.
+
+```sh
+candidate_zip=/path/to/Tubi-Desk-1.6.0-macOS-arm64.zip
+candidate_sha256='<SHA-256 printed by the ZIP verifier>'
+
+python3 -B scripts/watchlist-smoke.py \
+  --guest "$qa_share/guest" \
+  --share "$qa_share" \
+  --sha256 "$candidate_sha256" "$candidate_zip"
+```
+
+Use `--guest-share` if the mount differs from `/Volumes/My Shared Files/QA`. The runner creates a disposable library from a checked-in fixture with 1990s titles scored 7.8, 7.0 and 6.9, one 1990s title with no score, and a 2021 title scored 9.1. The app reads the scores from a local IMDb-format dataset. The run needs no live IMDb scores or TMDB credential.
+
+At **1990s** and **7/10**, two titles must appear, including the title scored exactly 7.0. The test checks the unavailable-score notice and confirms that **No Minimum** brings back the unscored title. It saves and pins the combined view, quits and relaunches the app, then checks the saved view’s identity, sidebar entry, picker values and visible results.
+
+The runner prints a report directory with `report.json` and accessibility snapshots including `pinned-view-relaunch.txt`. It checks that Watchlist film records are unchanged and compares fingerprints of the guest’s original library before and after restoration. An unsuccessful check exits non-zero. For a forcibly interrupted run, use the [guest restoration procedure](#pre-release-upgrade-smoke-test) with the run directory printed by this command.
 
 ### Post-release smoke test
 

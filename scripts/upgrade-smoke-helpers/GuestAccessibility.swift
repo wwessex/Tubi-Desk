@@ -177,6 +177,12 @@ struct GuestAccessibility {
             let result = AXUIElementSetAttributeValue(outline, kAXSelectedRowsAttribute as CFString, [row] as CFArray)
             let selected = result == .success ? result : AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
             checked(selected, action: "AXSelectRow")
+        case "press-submenu-item" where args.count == 4:
+            guard let parent = control(root, role: "AXMenuItem", label: args[2]),
+                  let item = control(parent, role: "AXMenuItem", label: args[3]) else {
+                fail("The requested Tubi Desk submenu item is unavailable.", code: 6)
+            }
+            checked(AXUIElementPerformAction(item, kAXPressAction as CFString), action: "Submenu press")
         case "press", "point", "set", "value":
             guard args.count == (args[0] == "set" ? 5 : 4),
                   let element = control(root, role: args[2], label: args[3]) else {

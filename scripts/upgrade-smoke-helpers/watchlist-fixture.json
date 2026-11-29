@@ -1,0 +1,7 @@
+[
+  {"name": "QA Above Threshold", "year": 1991, "imdbID": "tt9987001", "score": 7.8},
+  {"name": "QA Exact Threshold", "year": 1999, "imdbID": "tt9987002", "score": 7.0},
+  {"name": "QA Below Threshold", "year": 1995, "imdbID": "tt9987003", "score": 6.9},
+  {"name": "QA Unavailable Score", "year": 1997, "imdbID": "tt9987004", "score": null},
+  {"name": "QA Other Decade", "year": 2021, "imdbID": "tt9987005", "score": 9.1}
+]

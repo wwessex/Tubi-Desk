@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from smoke_guest import BUNDLE, GuestSmokeTest, SmokeFailure, numeric_version, package_version, require
+from smoke_guest import GuestSmokeTest, SmokeFailure, numeric_version, package_version, require
 
 
 COLLECTION = "Upgrade Film Night"
@@ -35,20 +35,6 @@ class SmokeTest(GuestSmokeTest):
         self.checkpoint = CHECKS[0]
         self.favourites_label = None
 
-    def click(self, role, label):
-        require(self.guest(self.share / "guest-ax-autoplay", "front") == "Tubi Desk",
-                f"Tubi Desk lost focus in the guest before clicking {label}.")
-        x, y = map(int, self.ax("point", role, label).split())
-        require(x > 0 and y > 0, f"{label} is outside the guest display.")
-        self.guest(self.share / "guest-input", "click", x, y)
-
-    def sidebar(self):
-        tree = self.ax("dump")
-        if "AXOutline | Sidebar" not in tree:
-            label = "Show Sidebar" if "AXButton | Show Sidebar" in tree else "Hide Sidebar"
-            self.press("AXButton", label)
-            self.has("AXOutline | Sidebar")
-
     def rows(self, titles):
         def match(tree):
             names = re.findall(r"^\s*AXButton \| (.+?), Film(?:, \d{4})?$", tree, re.M)
@@ -63,12 +49,6 @@ class SmokeTest(GuestSmokeTest):
         matches = [label for label in labels if re.fullmatch(pattern, label)]
         require(len(matches) == 1, f"Expected one {role} matching {pattern}. Found {matches}.")
         return matches[0]
-
-    def query(self, sql):
-        path = f'Library/Containers/{BUNDLE}/Data/Library/Application Support/TubiDesk/Library.store'
-        command = f'/usr/bin/sqlite3 -readonly -json "$HOME"/{shlex.quote(path)} {shlex.quote(sql)}'
-        output = self.guest("/bin/zsh", "-c", command)
-        return json.loads(output) if output else []
 
     def collection_memberships(self):
         # SwiftData can renumber entities when the schema gains a model.

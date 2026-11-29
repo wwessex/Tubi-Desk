@@ -19,11 +19,26 @@ jobs:
           persist-credentials: false
 
       - name: Validate the smoke-test scripts
+        shell: bash
         run: |
           bash -n scripts/build-upgrade-smoke-helpers.sh
           bash -n scripts/upgrade-smoke-guest.sh
           python3 scripts/upgrade-smoke.py --help
-          python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v
+
+          smoke_log="$(mktemp)"
+          trap 'rm -f "$smoke_log"' EXIT
+          smoke_exit=0
+          python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v 2>&1 | tee "$smoke_log" || smoke_exit=$?
+
+          smoke_summary="$(awk '
+            /^Ran [0-9]+ tests? in [0-9]+[.][0-9]+s$/ { result = $0 }
+            END { print result }
+          ' "$smoke_log")"
+          {
+            printf '### Offline smoke tests\n\n'
+            printf '%s\n' "${smoke_summary:-Test count and runtime unavailable. See the validation step log.}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$smoke_exit"
 
       - name: Test release ZIP verification
         run: python3 -B -m unittest discover -s Tests/ReleaseZipTools -v

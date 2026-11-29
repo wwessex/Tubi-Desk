@@ -64,7 +64,7 @@ struct TubiDeskApp: App {
                         if updates.supportsAutomaticInstallation {
                             Toggle("Install updates automatically", isOn: Binding(
                                 get: { updates.installsAutomatically },
-                                set: updates.setAutomaticInstallation
+                                set: { enabled in updates.setAutomaticInstallation(enabled) }
                             ))
                             .accessibilityLabel("Install updates automatically")
                         } else {

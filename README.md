@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.3.0 adds **Saved Views** to Smart Watchlist so you can reuse your favourite searches, filters and sort orders.
+Version 1.4.0 lets you rename, update and delete **Saved Views** in Smart Watchlist.
 
 ## Screenshots
 
@@ -108,7 +108,7 @@ Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-mac
 Verify a supplied ZIP from the checkout for that release. The command uses Python 3 to extract a temporary copy, checks the app signature, compares the bundle identifier, version, build, licence and notices with the checkout, and prints the ZIP’s SHA-256.
 
 ```sh
-make verify-release-zip ZIP="/path/to/Tubi-Desk-1.3.0-macOS-arm64.zip"
+make verify-release-zip ZIP="/path/to/Tubi-Desk-1.4.0-macOS-arm64.zip"
 ```
 
 The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) tests the verifier with a temporary ad-hoc-signed app. Run the same tests locally with `python3 -B -m unittest discover -s Tests/ReleaseZipTools -v`.

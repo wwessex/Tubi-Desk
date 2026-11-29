@@ -120,6 +120,9 @@
 "No Matching Titles" = "Aucun titre correspondant";
 "Clear Filters" = "Effacer les filtres";
 "Saved Views" = "Vues enregistrées";
+"Pinned Views" = "Vues épinglées";
+"Pin to Sidebar" = "Épingler dans la barre latérale";
+"Unpin from Sidebar" = "Désépingler de la barre latérale";
 "Save Current View…" = "Enregistrer la vue actuelle…";
 "Save Watchlist View" = "Enregistrer la vue de la liste à regarder";
 "View Name" = "Nom de la vue";
@@ -204,3 +207,15 @@
 "IMDb dataset and terms" = "Jeu de données et conditions d’IMDb";
 "IMDb’s ratings file is invalid." = "Le fichier de notes IMDb est invalide.";
 "IMDb ratings could not be downloaded. Try again later." = "Impossible de télécharger les notes IMDb. Réessayez plus tard.";
+
+/* Application updates */
+"Updates" = "Mises à jour";
+"Check for Updates…" = "Rechercher des mises à jour…";
+"Install updates automatically" = "Installer automatiquement les mises à jour";
+"Check GitHub for new releases and install updates from their release page." = "Recherchez les nouvelles versions sur GitHub et installez les mises à jour depuis leur page de publication.";
+"Update Available" = "Mise à jour disponible";
+"Tubi Desk %@ is available on GitHub." = "Tubi Desk %@ est disponible sur GitHub.";
+"Tubi Desk Is Up to Date" = "Tubi Desk est à jour";
+"Could Not Check for Updates" = "Impossible de rechercher des mises à jour";
+"Try again in a moment, or check the GitHub releases page." = "Réessayez dans un instant ou consultez la page des versions sur GitHub.";
+"View on GitHub" = "Voir sur GitHub";

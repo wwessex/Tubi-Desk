@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LibraryView: View {
     let destination: DeskWindow.Destination
+    @Binding var pinnedViewToOpen: SavedWatchlistView?
     let library: LibraryStore
     let ratings: FilmRatings
     let open: (URL) -> Void
@@ -167,6 +168,11 @@ struct LibraryView: View {
         .frame(maxWidth: 1150, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.background)
+        .onChange(of: pinnedViewToOpen?.id, initial: true) { _, _ in
+            guard isWatchlist, let view = pinnedViewToOpen else { return }
+            apply(view)
+            pinnedViewToOpen = nil
+        }
         .onChange(of: pickedTitle?.id) { _, id in
             if id == nil { pickedTitleID = nil }
         }
@@ -264,16 +270,20 @@ struct LibraryView: View {
     private var savedViewsMenu: some View {
         Menu {
             ForEach(library.watchlistViews) { view in
-                Button(view.name) {
-                    filter = view.search
-                    watchlist = view.options
-                    pickedTitleID = nil
-                }
+                Button(view.name) { apply(view) }
             }
             if !library.watchlistViews.isEmpty { Divider() }
             Button("Save Current View…") { watchlistViewEditor = .create }
             if !library.watchlistViews.isEmpty {
                 Divider()
+                Menu("Pin to Sidebar") {
+                    ForEach(library.watchlistViews) { view in
+                        Toggle(view.name, isOn: Binding(
+                            get: { view.isPinned },
+                            set: { pinned in perform { try library.setPinned(pinned, for: view) } }
+                        ))
+                    }
+                }
                 Menu("Rename View") {
                     ForEach(library.watchlistViews) { view in
                         Button(view.name) { watchlistViewEditor = .rename(view) }
@@ -293,6 +303,12 @@ struct LibraryView: View {
         } label: {
             Label("Saved Views", systemImage: "line.3.horizontal.decrease")
         }
+    }
+
+    private func apply(_ view: SavedWatchlistView) {
+        filter = view.search
+        watchlist = view.options
+        pickedTitleID = nil
     }
 
     private var watchlistFilters: some View {

@@ -51,6 +51,7 @@ Version 1.4.0 lets you rename, update and delete **Saved Views** in Smart Watchl
 - Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
 - Choose **Saved Views → Save Current View…** to name the current search, filters and sort order. Choose its name from **Saved Views** to apply those settings to your current Watchlist, including after relaunch.
 - In **Saved Views**, choose **Rename View**, **Update with Current Settings** or **Delete View**, then select the view you want to change. To update a view, set the search, filters and sort order in the Watchlist first.
+- Choose **Saved Views → Pin to Sidebar** and tick a view. Select its name under **Pinned Views** in the sidebar to apply its saved settings. To remove a shortcut, clear its tick or choose **Unpin from Sidebar** from its context menu.
 - Select **Pick for Me** for a random title from the current results, with its release year and any available ratings. Choose **Open on Tubi** to open it, or **Pick Again** when another title matches.
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.
@@ -78,6 +79,10 @@ Scores appear in the title-page toolbar and in local library rows for films, ser
 - **IMDb** downloads its official `title.ratings.tsv.gz` file directly to this Mac for personal, non-commercial use. Tubi Desk checks for updates daily when ratings are used. **Settings → Ratings** offers a manual refresh and a switch for automatic updates. [IMDb datasets](https://data.imdb.com/non-commercial-datasets/)
 - **TMDB** resolves films, series and episodes through its documented API. Enter your **API Read Access Token** under **Settings → Ratings** and select **Connect TMDB**. Tubi Desk validates the token and saves it in Keychain. [TMDB API access](https://developer.themoviedb.org/docs/authentication-application) · [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq)
 
+## App updates
+
+Choose **Tubi Desk → Check for Updates…** to check for a newer stable version. Standard ad-hoc builds check this repository’s GitHub Releases and open the release page for installation. Builds configured for signed updates also offer **Install updates automatically** in **Settings → Updates**. Automatic installation is opt-in.
+
 ## Licence and third-party materials
 
 The [MIT licence](LICENSE) applies only to Tubi Desk’s original source code and build scripts.
@@ -85,6 +90,7 @@ The [MIT licence](LICENSE) applies only to Tubi Desk’s original source code an
 - **Tubi** branding, and catalogue artwork or video imagery shown in the screenshots, belong to their respective rights holders. Tubi Desk is an unofficial companion app. [Tubi Terms of Use](https://tubitv.com/static/terms)
 - **IMDb** ratings come from IMDb’s official dataset, which Tubi Desk downloads to the user’s Mac for personal, non-commercial use. IMDb’s terms govern use and redistribution of the data. [IMDb data terms](https://help.imdb.com/article/imdb/general-information/can-i-use-imdb-data-in-my-software/G5JTRESSHJBBHTGX)
 - **TMDB** ratings come from the optional TMDB API integration. The app bundles the TMDB logo for attribution in **Settings → Ratings → Credits**. TMDB’s terms govern API use, data and logo attribution. [TMDB API terms and attribution](https://developer.themoviedb.org/docs/faq)
+- **Sparkle** provides the updater in builds configured for signed updates. Its licence and third-party notices are included in the app’s Resources directory when bundled. [Sparkle licence](https://github.com/sparkle-project/Sparkle/blob/2.10.1/LICENSE)
 
 ## Regional availability
 
@@ -118,6 +124,20 @@ The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) tests the verifi
 In GitHub Actions, open **Build release ZIP**, choose **Run workflow**, and select the release branch. Before upload, the workflow runs the extracted executable in headless mode and checks that it can load the Tubi Desk and TMDB images from the packaged resources. To run the same check on a ZIP you built, add `CHECK_RESOURCES=1` to `make verify-release-zip`.
 
 Download the **tubi-desk-release-zip** artifact from the successful run for the verified app ZIP and its SHA-256 file. Use that ZIP for the full upgrade smoke test in the isolated macOS guest and the separate release publication step.
+
+### Build a release with automatic updates
+
+Use Sparkle 2.10.1’s `generate_keys --account tubi-desk` to create the update signing key. Keep the private key in your Keychain or a protected signing environment. Set the build’s public key and macOS code signing identity before packaging.
+
+```sh
+export TUBI_DESK_UPDATE_PUBLIC_KEY="$(generate_keys --account tubi-desk -p)"
+export TUBI_DESK_CODE_SIGN_IDENTITY="Developer ID Application: Your Identity"
+make release-zip
+```
+
+The optional build embeds Sparkle’s sandbox installer service and verifies appcast and update signatures. Use an Apple Development identity for local testing and Developer ID signing and notarisation for distribution. The first update-enabled build is installed from its GitHub release.
+
+After signing and any notarisation, place the final ZIP in an appcast staging directory. Generate the signed feed with Sparkle’s `generate_appcast --account tubi-desk --download-url-prefix <URL> <directory>`, where the prefix is the release’s versioned GitHub download URL with a trailing slash. Publish the ZIP and the resulting `appcast.xml` together on the GitHub release. The app reads the `appcast.xml` asset from the latest release. Use a higher `CFBundleVersion` for each update. [Sparkle publishing guide](https://sparkle-project.org/documentation/publishing/)
 
 ### Pre-release checklist
 

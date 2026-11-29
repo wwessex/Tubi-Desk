@@ -59,9 +59,12 @@ final class SavedWatchlistView {
     @Attribute(.unique) private(set) var id: UUID
     fileprivate(set) var name: String
     fileprivate(set) var search: String
+    fileprivate var pinned: Bool?
     private var unwatchedOnly: Bool
     private var kindValue: String?
     private var sortValue: String
+
+    var isPinned: Bool { pinned == true }
 
     fileprivate(set) var options: WatchlistOptions {
         get {
@@ -116,6 +119,8 @@ final class LibraryStore {
     private(set) var titles: [SavedTitle]
     private(set) var collections: [TitleCollection]
     private(set) var watchlistViews: [SavedWatchlistView]
+
+    var pinnedWatchlistViews: [SavedWatchlistView] { watchlistViews.filter(\.isPinned) }
 
     private let context: ModelContext
 
@@ -236,6 +241,14 @@ final class LibraryStore {
 
         view.search = search
         view.options = options
+        try saveChanges()
+    }
+
+    func setPinned(_ pinned: Bool, for view: SavedWatchlistView) throws {
+        guard watchlistViews.contains(where: { $0 === view }) else { throw LibraryError.missingWatchlistView }
+        guard view.isPinned != pinned else { return }
+
+        view.pinned = pinned ? true : nil
         try saveChanges()
     }
 

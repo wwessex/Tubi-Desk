@@ -255,6 +255,42 @@ struct LibraryTests {
     }
 
     @Test
+    func releasedLibraryKeepsTitlesCollectionsAndPinnedViewsWhenRuntimeIsAdded() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration("Library", url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let page = try film()
+        let viewID = UUID()
+
+        do {
+            let schema = Schema([PreRuntimeLibrary.SavedTitle.self, PreRuntimeLibrary.TitleCollection.self,
+                                 PreRuntimeLibrary.SavedWatchlistView.self])
+            let container = try ModelContainer(for: schema, configurations: [configuration])
+            let context = ModelContext(container)
+            let title = PreRuntimeLibrary.SavedTitle(page)
+            let collection = PreRuntimeLibrary.TitleCollection(name: "Film night")
+            context.insert(title)
+            context.insert(collection)
+            collection.titles.append(title)
+            context.insert(PreRuntimeLibrary.SavedWatchlistView(id: viewID))
+            try context.save()
+        }
+
+        let upgraded = try LibraryStore(configuration: configuration)
+        let title = try #require(upgraded.savedTitle(id: page.id))
+        #expect(title.releaseYear == 1968)
+        #expect(title.isFavourite && title.isWatched)
+        #expect(title.runtimeSeconds == nil)
+        #expect(upgraded.collections.first?.titles.map(\.id) == [title.id])
+        let view = try #require(upgraded.pinnedWatchlistViews.first)
+        #expect(view.id == viewID)
+        #expect(view.name == "Classic horror")
+        #expect(view.search == "night")
+        #expect(view.options == WatchlistOptions(kind: .film, sort: .imdbScore, releaseDecade: 1960, minimumIMDbScore: 7))
+    }
+
+    @Test
     func savedWatchlistViewsRestoreTheirNamesAndApplySearchFiltersAndSortOrder() throws {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
@@ -327,7 +363,7 @@ struct LibraryTests {
         defer { try? files.removeItem(at: folder) }
         let configuration = ModelConfiguration("Library", url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
         let page = try film()
-        let originalOptions = WatchlistOptions(kind: .film, releaseDecade: 1990, minimumIMDbScore: 7)
+        let originalOptions = WatchlistOptions(kind: .film, releaseDecade: 1990, minimumIMDbScore: 7, maximumRuntimeMinutes: 90)
         let updatedOptions = WatchlistOptions(unwatchedOnly: true, kind: .episode, sort: .releaseYear, releaseDecade: 2000)
         let editedID: UUID
         let otherID: UUID
@@ -512,6 +548,30 @@ struct LibraryTests {
     }
 
     @Test
+    func maximumRuntimeIncludesTheExactBoundaryAndExcludesUnknownFilmsAndOtherTypes() throws {
+        let store = try makeStore()
+        let exact = try store.save(title: film(), details: .init(name: nil, releaseYear: 1968, imdbID: nil, runtimeSeconds: 5400))
+        let over = try store.save(title: film(path: "movies/1000/long-film"),
+                                  details: .init(name: nil, releaseYear: 1968, imdbID: nil, runtimeSeconds: 5401))
+        let unknown = try store.save(title: film(path: "movies/585218/mama"))
+        let episode = try store.save(title: film(path: "tv-shows/380852/s01-e01-yesterday-s-jam"),
+                                     details: .init(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: 1200))
+        var options = WatchlistOptions(maximumRuntimeMinutes: 90)
+        let eligible = options.matchingRuntime(options.matchingMetadata(store.titles, search: ""))
+        #expect(eligible.titles.map(\.id) == [exact.id])
+        #expect(eligible.hasUnknownRuntimes)
+        #expect(WatchlistOptions.pick(from: eligible.titles)?.id == exact.id)
+        #expect(over.runtimeMinutes == 91)
+        #expect(episode.runtimeSeconds == nil)
+        #expect(!options.matchingRuntime([episode, over]).hasUnknownRuntimes)
+
+        options.maximumRuntimeMinutes = nil
+        let unfiltered = options.matchingRuntime(store.titles)
+        #expect(unfiltered.titles.map(\.id) == [episode.id, unknown.id, over.id, exact.id])
+        #expect(!unfiltered.hasUnknownRuntimes)
+    }
+
+    @Test
     func watchlistSortsByTheSelectedProviderWithUnratedTitlesLast() throws {
         let store = try makeStore()
         let first = try store.save(title: film(), details: .init(name: nil, releaseYear: 1968, imdbID: nil))
@@ -546,6 +606,73 @@ struct LibraryTests {
     private func film(path: String = "movies/675222/night-of-the-living-dead") throws -> TubiSite.TitlePage {
         let url = try #require(URL(string: "https://tubitv.com/\(path)"))
         return try #require(TubiSite.titlePage(for: url))
+    }
+}
+
+// The on-disk models shipped in Tubi Desk 1.6.0.
+private enum PreRuntimeLibrary {
+    @Model
+    final class SavedTitle {
+        @Attribute(.unique) var id: String
+        var name: String
+        var url: URL
+        var isFavourite: Bool = false
+        private var watched: Bool?
+        var releaseYear: Int?
+        var imdbID: String?
+        var dateAdded: Date
+        var collections: [TitleCollection] = []
+        private var kindValue: String
+
+        init(_ page: TubiSite.TitlePage) {
+            id = page.id
+            name = page.defaultName
+            url = page.url
+            isFavourite = true
+            watched = true
+            releaseYear = 1968
+            imdbID = "tt0063350"
+            dateAdded = Date()
+            kindValue = page.kind.rawValue
+        }
+    }
+
+    @Model
+    final class TitleCollection {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        @Relationship(deleteRule: .nullify, inverse: \SavedTitle.collections)
+        var titles: [SavedTitle] = []
+
+        init(name: String) {
+            id = UUID()
+            self.name = name
+        }
+    }
+
+    @Model
+    final class SavedWatchlistView {
+        @Attribute(.unique) private(set) var id: UUID
+        var name: String
+        var search: String
+        private var pinned: Bool?
+        private var unwatchedOnly: Bool
+        private var kindValue: String?
+        private var sortValue: String
+        private var releaseDecade: Int?
+        private var minimumIMDbScore: Int?
+
+        init(id: UUID) {
+            self.id = id
+            name = "Classic horror"
+            search = "night"
+            pinned = true
+            unwatchedOnly = false
+            kindValue = "film"
+            sortValue = "imdbScore"
+            releaseDecade = 1960
+            minimumIMDbScore = 7
+        }
     }
 }
 

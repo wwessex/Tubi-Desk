@@ -116,6 +116,10 @@
 "All Decades" = "Toutes les décennies";
 "%@s" = "Années %@";
 "Minimum IMDb Score" = "Note IMDb minimale";
+"Maximum Runtime" = "Durée maximale";
+"No Limit" = "Sans limite";
+"Limit Watchlist results to films that fit this runtime" = "Limiter les résultats aux films dont la durée respecte cette limite";
+"Films with unknown runtimes are hidden." = "Les films dont la durée est inconnue sont masqués.";
 "No Minimum" = "Aucun minimum";
 "Checking IMDb scores…" = "Vérification des notes IMDb…";
 "Titles with unavailable IMDb scores are hidden." = "Les titres dont la note IMDb est indisponible sont masqués.";

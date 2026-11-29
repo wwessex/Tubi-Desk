@@ -295,34 +295,42 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func catalogueDetails(for title: TubiSite.TitlePage) async -> TubiTitleDetails? {
         guard ratingTitlePage?.id == title.id else { return nil }
         let result = try? await webView.callAsyncJavaScript(
-            """
-            return JSON.stringify({
-                url: location.href,
-                canonical: document.querySelector('link[rel="canonical"]')?.href,
-                videoReleaseDate: document.querySelector('meta[property="video:release_date"]')?.content,
-                structuredData: Array.from(document.querySelectorAll('script[type="application/ld+json"]'),
-                    script => script.textContent)
-            });
-            """,
+            TubiTitleDetails.documentLookup,
             arguments: [:], in: nil, contentWorld: .defaultClient
         )
         guard ratingTitlePage?.id == title.id, let document = result as? String,
               let details = TubiTitleDetails.read(document: document, for: title) else { return nil }
         guard details.imdbID == nil, let imdbID = await catalogueIMDbID(for: title) else { return details }
-        return TubiTitleDetails(name: details.name, releaseYear: details.releaseYear, imdbID: imdbID)
+        return TubiTitleDetails(
+            name: details.name, releaseYear: details.releaseYear, imdbID: imdbID, runtimeSeconds: details.runtimeSeconds
+        )
     }
 
-    func catalogueIMDbID(for title: TubiSite.TitlePage, fromPublicDocument: Bool = false) async -> String? {
+    private func catalogueIMDbID(for title: TubiSite.TitlePage) async -> String? {
         guard title.kind != .episode, ratingTitlePage?.url == title.url,
               let titleID = title.id.split(separator: "/").last else { return nil }
-        var arguments = ["titleID": String(titleID), "recordType": title.kind == .series ? "s" : "v"]
-        if fromPublicDocument { arguments["pageURL"] = title.url.absoluteString }
         let id = try? await webView.callAsyncJavaScript(
-            fromPublicDocument ? TubiTitleDetails.publicCatalogueIMDbLookup : TubiTitleDetails.catalogueIMDbLookup,
-            arguments: arguments, in: nil, contentWorld: fromPublicDocument ? .defaultClient : .page
+            TubiTitleDetails.catalogueIMDbLookup,
+            arguments: ["titleID": String(titleID), "recordType": title.kind == .series ? "s" : "v"],
+            in: nil, contentWorld: .page
         ) as? String
         guard !Task.isCancelled, ratingTitlePage?.url == title.url, let id, IMDbTitleID.number(in: id) != nil else { return nil }
         return id
+    }
+
+    func publicCatalogueDetails(for title: TubiSite.TitlePage) async -> TubiTitleDetails? {
+        guard title.kind != .episode, ratingTitlePage?.url == title.url,
+              let titleID = title.id.split(separator: "/").last else { return nil }
+        let result = try? await webView.callAsyncJavaScript(
+            TubiTitleDetails.publicDocumentLookup,
+            arguments: [
+                "pageURL": title.url.absoluteString,
+                "titleID": String(titleID),
+                "recordType": title.kind == .series ? "s" : "v"
+            ], in: nil, contentWorld: .defaultClient
+        ) as? String
+        guard !Task.isCancelled, ratingTitlePage?.url == title.url, let result else { return nil }
+        return TubiTitleDetails.read(document: result, for: title)
     }
 
     private func load(_ request: URLRequest) {

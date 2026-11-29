@@ -83,6 +83,63 @@ struct TitleDetailsTests {
     }
 
     @Test
+    func usesTheExactFilmsRuntimeAndIgnoresOtherTitlesAndTrailers() throws {
+        let page = try #require(TubiSite.titlePage(for: Self.newerURL))
+        let item = """
+            {"@graph":[{"@type":"Movie","url":"\(Self.olderURL.absoluteString)","duration":"PT1H30M"},
+            {"@type":"VideoObject","url":"\(page.url.absoluteString)","duration":"PT1M"},
+            {"@type":"Movie","url":"https://tubitv.com/\(page.id)/black-friday","duration":"PT1H29M58S"},
+            {"@type":"Movie","url":"\(page.url.absoluteString)","duration":"PT1H29M58S"}]}
+            """
+        let document = try Self.document(location: page.url, canonical: page.url, structuredData: item, videoDuration: "5398")
+        #expect(TubiTitleDetails.read(document: document, for: page)?.runtimeSeconds == 5398)
+
+        let conflicting = try Self.document(location: page.url, canonical: page.url, structuredData: item, videoDuration: "5300")
+        #expect(TubiTitleDetails.read(document: conflicting, for: page)?.runtimeSeconds == nil)
+    }
+
+    @Test
+    func openGraphRuntimeRequiresTheCanonicalFilmAndValidWholeSeconds() throws {
+        let page = try #require(TubiSite.titlePage(for: Self.newerURL))
+        let metadata = try Self.document(location: page.url, canonical: page.url, structuredData: "{}", videoDuration: "5400")
+        #expect(TubiTitleDetails.read(document: metadata, for: page)?.runtimeSeconds == 5400)
+        let stale = try Self.document(location: page.url, canonical: Self.olderURL, structuredData: "{}", videoDuration: "5400")
+        #expect(TubiTitleDetails.read(document: stale, for: page) == nil)
+        let previousFilm = """
+            {"@type":"Movie","url":"\(Self.olderURL.absoluteString)","duration":"PT90M"}
+            """
+        let partiallyUpdated = try Self.document(
+            location: page.url, canonical: page.url, structuredData: previousFilm, videoDuration: "5400"
+        )
+        #expect(TubiTitleDetails.read(document: partiallyUpdated, for: page)?.runtimeSeconds == nil)
+        let specialValues = ["0", "-120", "5400.5", "86401", "92 minutes"]
+        for value in specialValues {
+            let invalid = try Self.document(location: page.url, canonical: page.url, structuredData: "{}", videoDuration: value)
+            #expect(TubiTitleDetails.read(document: invalid, for: page)?.runtimeSeconds == nil)
+        }
+
+        let episodeURL = URL(string: "https://tubitv.com/tv-shows/380852/s01-e01-yesterday-s-jam")!
+        let episode = try #require(TubiSite.titlePage(for: episodeURL))
+        let data = """
+            {"@type":"TVEpisode","url":"\(episodeURL.absoluteString)","duration":"PT24M"}
+            """
+        let episodeDocument = try Self.document(
+            location: episodeURL, canonical: episodeURL, structuredData: data, videoDuration: "1440"
+        )
+        #expect(TubiTitleDetails.read(document: episodeDocument, for: episode)?.runtimeSeconds == nil)
+    }
+
+    @Test(arguments: [("PT90M", 5400), ("PT5400S", 5400), ("PT1H", 3600), ("PT", nil), ("P1D", nil), ("PT90M-1S", nil)])
+    func acceptsTubiWholeSecondDurations(value: String, expected: Int?) throws {
+        let page = try #require(TubiSite.titlePage(for: Self.newerURL))
+        let item = """
+            {"@type":"Movie","url":"\(page.url.absoluteString)","duration":"\(value)"}
+            """
+        let document = try Self.document(location: page.url, canonical: page.url, structuredData: item)
+        #expect(TubiTitleDetails.read(document: document, for: page)?.runtimeSeconds == expected)
+    }
+
+    @Test
     func usesVerifiedOpenGraphMetadataAndRejectsAmbiguousExternalIDs() throws {
         let page = try #require(TubiSite.titlePage(for: Self.olderURL))
         let item = """
@@ -115,9 +172,10 @@ struct TitleDetailsTests {
 
         do {
             let library = try LibraryStore(configuration: configuration)
-            try library.updateDetails(.init(name: nil, releaseYear: 2007, imdbID: "tt1048146"), for: older)
+            try library.updateDetails(.init(name: nil, releaseYear: 2007, imdbID: "tt1048146", runtimeSeconds: 5375), for: older)
             try library.updateDetails(.init(name: nil, releaseYear: nil, imdbID: nil), for: older)
-            try library.save(title: newer, name: "Black Friday", details: .init(name: nil, releaseYear: 2021, imdbID: "tt11649338"))
+            try library.save(title: newer, name: "Black Friday",
+                             details: .init(name: nil, releaseYear: 2021, imdbID: "tt11649338", runtimeSeconds: 5114))
         }
 
         let reopened = try LibraryStore(configuration: configuration)
@@ -125,18 +183,22 @@ struct TitleDetailsTests {
         #expect(reopened.titles.map(\.displayName) == ["Black Friday", "Black Friday"])
         #expect(reopened.titles.map(\.releaseYear) == [2021, 2007])
         #expect(reopened.titles.map(\.imdbID) == ["tt11649338", "tt1048146"])
+        #expect(reopened.titles.map(\.runtimeSeconds) == [5114, 5375])
         #expect(saved.name == "Black Friday (2007)")
         #expect(saved.isFavourite)
         #expect(reopened.collections.first?.titles.map(\.id) == [older.id])
     }
 
-    private static func document(location: URL, canonical: URL, structuredData: String) throws -> String {
-        let response: [String: Any] = [
+    private static func document(
+        location: URL, canonical: URL, structuredData: String, videoDuration: String? = nil
+    ) throws -> String {
+        var response: [String: Any] = [
             "url": location.absoluteString,
             "canonical": canonical.absoluteString,
             "videoReleaseDate": "2007-01-01T00:00:00Z",
             "structuredData": [structuredData]
         ]
+        if let videoDuration { response["videoDuration"] = videoDuration }
         return String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
     }
 }

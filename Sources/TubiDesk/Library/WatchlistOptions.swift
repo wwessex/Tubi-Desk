@@ -12,6 +12,7 @@ struct WatchlistOptions: Equatable {
     var sort: Sort = .dateAdded
     var releaseDecade: Int?
     var minimumIMDbScore: Int?
+    var maximumRuntimeMinutes: Int?
 
     func availableDecades(in titles: [SavedTitle]) -> [Int] {
         var decades = Set(titles.compactMap(\.releaseDecade))
@@ -31,6 +32,20 @@ struct WatchlistOptions: Equatable {
             includes($0) && (term.isEmpty || $0.name.localizedStandardContains(term)
                 || $0.displayNameWithYear.localizedStandardContains(term))
         }
+    }
+
+    func matchingRuntime(_ titles: [SavedTitle]) -> (titles: [SavedTitle], hasUnknownRuntimes: Bool) {
+        guard let maximumRuntimeMinutes else { return (titles, false) }
+        var hasUnknownRuntimes = false
+        let matches = titles.filter { title in
+            guard title.kind == .film else { return false }
+            guard let runtime = title.runtimeMinutes else {
+                hasUnknownRuntimes = true
+                return false
+            }
+            return runtime <= maximumRuntimeMinutes
+        }
+        return (matches, hasUnknownRuntimes)
     }
 
     func matchingIMDb(

@@ -16,6 +16,7 @@ final class SavedTitle {
 
     var kind: TubiSite.TitlePage.Kind? { TubiSite.TitlePage.Kind(rawValue: kindValue) }
     var isWatched: Bool { watched == true }
+    var releaseDecade: Int? { releaseYear.map { ($0 / 10) * 10 } }
 
     var displayName: String {
         if let releaseYear {
@@ -63,6 +64,8 @@ final class SavedWatchlistView {
     private var unwatchedOnly: Bool
     private var kindValue: String?
     private var sortValue: String
+    private var releaseDecade: Int?
+    private var minimumIMDbScore: Int?
 
     var isPinned: Bool { pinned == true }
 
@@ -71,13 +74,17 @@ final class SavedWatchlistView {
             WatchlistOptions(
                 unwatchedOnly: unwatchedOnly,
                 kind: kindValue.flatMap(TubiSite.TitlePage.Kind.init(rawValue:)),
-                sort: WatchlistOptions.Sort(rawValue: sortValue) ?? .dateAdded
+                sort: WatchlistOptions.Sort(rawValue: sortValue) ?? .dateAdded,
+                releaseDecade: releaseDecade,
+                minimumIMDbScore: minimumIMDbScore
             )
         }
         set {
             unwatchedOnly = newValue.unwatchedOnly
             kindValue = newValue.kind?.rawValue
             sortValue = newValue.sort.rawValue
+            releaseDecade = newValue.releaseDecade
+            minimumIMDbScore = newValue.minimumIMDbScore
         }
     }
 
@@ -88,6 +95,8 @@ final class SavedWatchlistView {
         unwatchedOnly = options.unwatchedOnly
         kindValue = options.kind?.rawValue
         sortValue = options.sort.rawValue
+        releaseDecade = options.releaseDecade
+        minimumIMDbScore = options.minimumIMDbScore
     }
 }
 

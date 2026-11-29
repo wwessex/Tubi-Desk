@@ -48,6 +48,7 @@ Version 1.5.0 lets you pin **Saved Views** from Smart Watchlist to the sidebar f
 
 - Select a saved title’s **Watched** checkbox to mark it as watched. Clear the checkbox to mark it as unwatched. Tubi Desk saves watched status on this Mac.
 - Combine **Unwatched Only** with **Films**, **TV Series** or **Episodes** in the title type menu. Use **Filter Titles** to narrow the results by name.
+- Choose a **Release Decade** from the years in your Watchlist. Use **Minimum IMDb Score** to show titles at or above a score, such as **7/10**. Titles with an unknown year appear under **All Decades**, and titles with an unavailable IMDb score appear when you choose **No Minimum**.
 - Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
 - Choose **Saved Views → Save Current View…** to name the current search, filters and sort order. Choose its name from **Saved Views** to apply those settings to your current Watchlist, including after relaunch.
 - In **Saved Views**, choose **Rename View**, **Update with Current Settings** or **Delete View**, then select the view you want to change. To update a view, set the search, filters and sort order in the Watchlist first.

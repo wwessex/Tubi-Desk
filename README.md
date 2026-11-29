@@ -51,6 +51,7 @@ Version 1.4.0 lets you rename, update and delete **Saved Views** in Smart Watchl
 - Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
 - Choose **Saved Views → Save Current View…** to name the current search, filters and sort order. Choose its name from **Saved Views** to apply those settings to your current Watchlist, including after relaunch.
 - In **Saved Views**, choose **Rename View**, **Update with Current Settings** or **Delete View**, then select the view you want to change. To update a view, set the search, filters and sort order in the Watchlist first.
+- Choose **Saved Views → Pin to Sidebar** and tick a view. Select its name under **Pinned Views** in the sidebar to apply its saved settings. To remove a shortcut, clear its tick or choose **Unpin from Sidebar** from its context menu.
 - Select **Pick for Me** for a random title from the current results, with its release year and any available ratings. Choose **Open on Tubi** to open it, or **Pick Again** when another title matches.
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.

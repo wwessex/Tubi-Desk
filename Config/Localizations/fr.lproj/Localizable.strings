@@ -120,6 +120,9 @@
 "No Matching Titles" = "Aucun titre correspondant";
 "Clear Filters" = "Effacer les filtres";
 "Saved Views" = "Vues enregistrées";
+"Pinned Views" = "Vues épinglées";
+"Pin to Sidebar" = "Épingler dans la barre latérale";
+"Unpin from Sidebar" = "Désépingler de la barre latérale";
 "Save Current View…" = "Enregistrer la vue actuelle…";
 "Save Watchlist View" = "Enregistrer la vue de la liste à regarder";
 "View Name" = "Nom de la vue";

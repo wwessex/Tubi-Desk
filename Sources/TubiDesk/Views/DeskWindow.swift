@@ -29,6 +29,7 @@ struct DeskWindow: View {
     }
 
     @State private var destination: Destination? = .discover
+    @State private var pinnedViewToOpen: SavedWatchlistView?
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
     @State private var browser = TubiBrowser()
     @State private var resumePage: URL?
@@ -234,6 +235,28 @@ struct DeskWindow: View {
                     Label("Favourites", systemImage: "heart").tag(Destination.favourites)
                 }
 
+                if let pinnedViews = library?.pinnedWatchlistViews, !pinnedViews.isEmpty {
+                    Section("Pinned Views") {
+                        ForEach(pinnedViews) { view in
+                            Button {
+                                pinnedViewToOpen = view
+                                destination = .watchlist
+                            } label: {
+                                Label(view.name, systemImage: "pin")
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Unpin from Sidebar") {
+                                    performLibraryAction { try $0.setPinned(false, for: view) }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Section("Collections") {
                     Button {
                         editor = .newCollection
@@ -291,6 +314,7 @@ struct DeskWindow: View {
             if let library {
                 LibraryView(
                     destination: destination ?? .watchlist,
+                    pinnedViewToOpen: $pinnedViewToOpen,
                     library: library,
                     ratings: ratings,
                     open: openSite,

@@ -162,6 +162,9 @@ struct LibraryTests {
         }
         #expect(view.search.isEmpty)
         #expect(view.options == WatchlistOptions())
+        #expect(throws: (any Error).self) { try readOnly.setPinned(true, for: view) }
+        #expect(!view.isPinned)
+        #expect(readOnly.pinnedWatchlistViews.isEmpty)
         #expect(throws: (any Error).self) { try readOnly.delete(view) }
         #expect(readOnly.watchlistViews.map(\.id) == [view.id])
         #expect(view.name == "Everything")
@@ -293,7 +296,7 @@ struct LibraryTests {
     }
 
     @Test
-    func savedWatchlistViewEditsAndDeletionPersistAcrossReopenings() throws {
+    func savedWatchlistViewPinsEditsAndDeletionPersistAcrossReopenings() throws {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
         try files.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -314,14 +317,28 @@ struct LibraryTests {
             try store.setMembership(true, for: saved, in: collection)
             let view = try store.saveWatchlistView(named: "Night films", search: "night", options: originalOptions)
             editedID = view.id
-            otherID = try store.saveWatchlistView(named: "Everything", search: "", options: WatchlistOptions()).id
+            let other = try store.saveWatchlistView(named: "Everything", search: "", options: WatchlistOptions())
+            otherID = other.id
+            #expect(store.pinnedWatchlistViews.isEmpty)
+            try store.setPinned(true, for: view)
+            try store.setPinned(true, for: other)
+        }
+
+        do {
+            let store = try LibraryStore(configuration: configuration)
+            #expect(store.pinnedWatchlistViews.map(\.id) == [otherID, editedID])
+            let view = try #require(store.pinnedWatchlistViews.first { $0.id == editedID })
+            let other = try #require(store.pinnedWatchlistViews.first { $0.id == otherID })
             try store.rename(view, to: " After dark ")
+            #expect(store.pinnedWatchlistViews.map(\.name) == ["After dark", "Everything"])
+            try store.setPinned(false, for: other)
         }
 
         do {
             let store = try LibraryStore(configuration: configuration)
             #expect(store.watchlistViews.map(\.name) == ["After dark", "Everything"])
-            let view = try #require(store.watchlistViews.first { $0.id == editedID })
+            #expect(store.pinnedWatchlistViews.map(\.id) == [editedID])
+            let view = try #require(store.pinnedWatchlistViews.first)
             #expect(view.search == "night")
             #expect(view.options == originalOptions)
             try store.update(view, search: "pilot", options: updatedOptions)
@@ -333,16 +350,20 @@ struct LibraryTests {
             #expect(view.name == "After dark")
             #expect(view.search == "pilot")
             #expect(view.options == updatedOptions)
+            #expect(view.isPinned)
             try store.delete(view)
+            #expect(store.pinnedWatchlistViews.isEmpty)
             #expect(throws: LibraryError.missingWatchlistView) { try store.rename(view, to: "Stale") }
             #expect(throws: LibraryError.missingWatchlistView) {
                 try store.update(view, search: "", options: originalOptions)
             }
             #expect(throws: LibraryError.missingWatchlistView) { try store.delete(view) }
+            #expect(throws: LibraryError.missingWatchlistView) { try store.setPinned(true, for: view) }
         }
 
         let reopened = try LibraryStore(configuration: configuration)
         #expect(reopened.watchlistViews.map(\.id) == [otherID])
+        #expect(reopened.pinnedWatchlistViews.isEmpty)
         let other = try #require(reopened.watchlistViews.first)
         #expect(other.name == "Everything")
         #expect(other.search.isEmpty)

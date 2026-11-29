@@ -1,7 +1,9 @@
 """Shared archive checks and transport for isolated macOS smoke tests."""
 
+import json
 import plistlib
 import re
+import shlex
 import subprocess
 import time
 import zlib
@@ -98,6 +100,26 @@ class GuestSmokeTest:
 
     def press(self, role, label):
         self.ax("press", role, label)
+
+    def click(self, role, label):
+        require(self.guest(self.share / "guest-ax-autoplay", "front") == "Tubi Desk",
+                f"Tubi Desk lost focus in the guest before clicking {label}.")
+        x, y = map(int, self.ax("point", role, label).split())
+        require(x > 0 and y > 0, f"{label} is outside the guest display.")
+        self.guest(self.share / "guest-input", "click", x, y)
+
+    def sidebar(self):
+        tree = self.ax("dump")
+        if "AXOutline | Sidebar" not in tree:
+            label = "Show Sidebar" if "AXButton | Show Sidebar" in tree else "Hide Sidebar"
+            self.press("AXButton", label)
+            self.has("AXOutline | Sidebar")
+
+    def query(self, sql):
+        path = f'Library/Containers/{BUNDLE}/Data/Library/Application Support/TubiDesk/Library.store'
+        command = f'/usr/bin/sqlite3 -readonly -json "$HOME"/{shlex.quote(path)} {shlex.quote(sql)}'
+        output = self.guest("/bin/zsh", "-c", command)
+        return json.loads(output) if output else []
 
     def menu(self, label):
         result = self.ax("menu", label)

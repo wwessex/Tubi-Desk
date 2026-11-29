@@ -99,6 +99,17 @@ require_owner() {
 owns_lock() { [[ -L "$lock" && "$(/usr/bin/readlink "$lock")" == "$workspace" ]]; }
 
 case "$action" in
+    fingerprint-library)
+        require_idle_app
+        [[ ! -e "$lock" && ! -L "$lock" ]] || fail 'Another run owns the guest library lock.'
+        if [[ -d "$library" ]]; then
+            cd "$library"
+            /usr/bin/find . -type f -exec /usr/bin/shasum -a 256 {} + |
+                LC_ALL=C /usr/bin/sort | /usr/bin/shasum -a 256
+        else
+            echo 'No original library directory.'
+        fi
+        ;;
     prepare|prepare-update)
         "$input" check
         require_idle_app
@@ -136,6 +147,16 @@ case "$action" in
     launch)
         require_owner
         start_app
+        ;;
+    seed-watchlist)
+        require_owner
+        require_idle_app
+        [[ -d "$workspace/original-library" || -f "$workspace/no-original-library" ]] ||
+            fail 'The existing library has not been set aside.'
+        [[ ! -e "$library" && ! -L "$library" ]] || fail 'The disposable library path is occupied.'
+        /usr/bin/install -m 755 "$share/$run/seed-watchlist" "$workspace/seed-watchlist"
+        "$workspace/seed-watchlist" "$library" "$share/$run/watchlist-fixture.json"
+        /usr/bin/install -m 644 "$share/$run/IMDb-title-ratings.dataset" "$library/IMDb-title-ratings.dataset"
         ;;
     upgrade)
         require_owner

@@ -233,6 +233,59 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("The test build version 1.4.0 must be older than v1.4.0.", result.stderr)
 
+    def test_preflight_only_json_reports_success_with_and_without_expected_checksum(self):
+        checksum_file = self.workspace / "older.zip.sha256"
+        checksum_file.write_text(f"{self.sha256}  {self.archive.name}\n", encoding="utf-8")
+        for options, checksum_fields in (
+            ([], {}),
+            (["--sha256-file", str(checksum_file)], {"expectedSHA256": self.sha256}),
+        ):
+            with self.subTest(options=options):
+                result = self.run_preflight_only("--json", *options)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(json.loads(result.stdout), {
+                    "expectedTag": "v1.5.0",
+                    "testBuild": {"version": "1.4.0", "build": "19", "sha256": self.sha256},
+                    **checksum_fields,
+                    "checks": {"Test build": "PASS"},
+                    "error": None,
+                })
+
+    def test_preflight_only_json_reports_checksum_mismatch_with_zip_metadata(self):
+        checksum_file = self.workspace / "older.zip.sha256"
+        expected = "0" * 64
+        checksum_file.write_text(expected + "\n", encoding="utf-8")
+        result = self.run_preflight_only("--json", "--sha256-file", str(checksum_file))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        error = f"Input ZIP SHA-256 mismatch. Expected {expected}, got {self.sha256}."
+        self.assertEqual(result.stderr, f"Preflight failed. {error}\n")
+        self.assertEqual(json.loads(result.stdout), {
+            "expectedTag": "v1.5.0",
+            "testBuild": {"version": "1.4.0", "build": "19", "sha256": self.sha256},
+            "expectedSHA256": expected,
+            "checks": {"Test build": "FAIL"},
+            "error": error,
+        })
+
+    def test_preflight_only_json_reports_invalid_zip_without_zip_metadata(self):
+        self.archive.write_bytes(b"Not a ZIP")
+        result = self.run_preflight_only("--json")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["expectedTag"], "v1.5.0")
+        self.assertEqual(report["checks"], {"Test build": "FAIL"})
+        self.assertIn("Invalid ZIP archive", report["error"])
+        self.assertNotIn("testBuild", report)
+
+    def test_json_requires_preflight_only(self):
+        result = subprocess.run(
+            [sys.executable, "-B", str(CLI), "--json", str(self.archive), "v1.5.0"],
+            cwd=self.workspace, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("--json requires --preflight-only.", result.stderr)
+
     def test_guest_run_requires_guest_and_share(self):
         result = subprocess.run(
             [sys.executable, "-B", str(CLI), str(self.archive), "v1.5.0"],

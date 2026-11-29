@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import plistlib
 import runpy
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -83,94 +84,141 @@ class PostReleaseSmokeTests(unittest.TestCase):
 
 
 class PostReleaseSmokeCLITests(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory(prefix="tubi updater ")
+        self.addCleanup(workspace.cleanup)
+        self.workspace = Path(workspace.name).resolve()
+        self.guest = self.workspace / "guest-stub"
+        self.library = self.guest.with_suffix(".library")
+
+    def run_cli(self, browser_url):
+        workspace = self.workspace
+        archive = workspace / "older.zip"
+        with ZipFile(archive, "w") as contents:
+            contents.writestr("Tubi Desk.app/Contents/Info.plist", plistlib.dumps({
+                "CFBundleIdentifier": "com.williamwessex.tubidesk",
+                "CFBundleShortVersionString": "1.4.0",
+                "CFBundleVersion": "19",
+            }))
+
+        sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+        guest = self.guest
+        self.library.write_text("original library\n", encoding="utf-8")
+        guest.write_text("#!/bin/sh\n" + dedent(f"""\
+            set -eu
+            case "${{1##*/}}" in
+                shasum)
+                    test -f "$4"
+                    printf '%s  %s\\n' '{sha256}' "$4" ;;
+                bash)
+                    test -f "$2"
+                    printf '%s\\n' "$3" >> "$0.calls"
+                    case "$3" in
+                        prepare-update)
+                            mv "$0.library" "$0.backup"
+                            printf '%s\\n' 'disposable library' > "$0.library" ;;
+                        launch) test "$(cat "$0.library")" = 'disposable library' ;;
+                        restore)
+                            if [ -f "$0.fail-restore" ]; then
+                                rm "$0.fail-restore"
+                                printf '%s\\n' 'Stub could not restore the guest library.' >&2
+                                exit 23
+                            fi
+                            mv "$0.backup" "$0.library"
+                            printf '%s\\n' 'Guest library restored.' ;;
+                        *) exit 2 ;;
+                    esac ;;
+                sw_vers) printf '%s\\n' '26.0' ;;
+                open) test "$2" = '{RELEASES}' ;;
+                guest-ax-autoplay)
+                    case "$2" in
+                        browser-page)
+                            url='{RELEASES}'
+                            if [ -f "$0.clicked" ]; then url='{browser_url}'; fi
+                            printf 'Safari\\n%s\\n' "$url" ;;
+                        menu)
+                            test "$4" = 'Check for Updates…'
+                            printf 'Menu item enabled 1\\nMenu press 0\\n' ;;
+                        dump)
+                            printf 'AXStaticText | Update Available\\n'
+                            printf 'AXStaticText | Tubi Desk 1.5.0 is available on GitHub.\\n' ;;
+                        press)
+                            test "$4" = 'AXButton'
+                            test "$5" = 'View on GitHub'
+                            printf '%s\\n' "$5" >> "$0.calls"
+                            touch "$0.clicked" ;;
+                        *) exit 2 ;;
+                    esac ;;
+                *) exit 2 ;;
+            esac
+            """), encoding="utf-8")
+        guest.chmod(0o700)
+
+        result = subprocess.run(
+            [sys.executable, "-B", str(CLI), "--guest", str(guest), "--share", str(workspace),
+             "--guest-share", str(workspace), str(archive), "v1.5.0"],
+            capture_output=True, text=True, timeout=45,
+        )
+        reports = list(workspace.glob("upgrade-smoke-*/report.json"))
+        self.assertEqual(len(reports), 1, result.stdout + result.stderr)
+        return result, reports[0]
+
     def test_wrong_release_url_reports_failure_and_restores_library(self):
         wrong_url = RELEASES + "/tag/v1.6.0"
-        with tempfile.TemporaryDirectory() as temp:
-            workspace = Path(temp)
-            archive = workspace / "older.zip"
-            with ZipFile(archive, "w") as contents:
-                contents.writestr("Tubi Desk.app/Contents/Info.plist", plistlib.dumps({
-                    "CFBundleIdentifier": "com.williamwessex.tubidesk",
-                    "CFBundleShortVersionString": "1.4.0",
-                    "CFBundleVersion": "19",
-                }))
+        result, report_path = self.run_cli(wrong_url)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["expectedTag"], "v1.5.0")
+        self.assertEqual(report["expectedURL"], EXPECTED_URL)
+        self.assertEqual(report["observedURL"], wrong_url)
+        self.assertEqual(report["browser"], "Safari")
+        self.assertEqual(report["checks"], {
+            "Test build": "PASS",
+            "Update Available": "PASS",
+            "View on GitHub": "FAIL",
+            "Guest library restoration": "PASS",
+        })
+        self.assertEqual(report["error"], f"Expected {EXPECTED_URL} in the guest browser. Observed {wrong_url}.")
+        self.assertIsNone(report["restore_error"])
+        self.assertEqual(
+            self.guest.with_suffix(".calls").read_text(encoding="utf-8").splitlines(),
+            ["prepare-update", "launch", "View on GitHub", "restore"],
+        )
+        self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
+        self.assertFalse(self.guest.with_suffix(".backup").exists())
 
-            sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
-            guest = workspace / "guest-stub"
-            library = guest.with_suffix(".library")
-            library.write_text("original library\n", encoding="utf-8")
-            guest.write_text("#!/bin/sh\n" + dedent(f"""\
-                set -eu
-                case "${{1##*/}}" in
-                    shasum)
-                        test -f "$4"
-                        printf '%s  %s\\n' '{sha256}' "$4" ;;
-                    bash)
-                        test -f "$2"
-                        printf '%s\\n' "$3" >> "$0.calls"
-                        case "$3" in
-                            prepare-update)
-                                mv "$0.library" "$0.backup"
-                                printf '%s\\n' 'disposable library' > "$0.library" ;;
-                            launch) test "$(cat "$0.library")" = 'disposable library' ;;
-                            restore)
-                                mv "$0.backup" "$0.library"
-                                printf '%s\\n' 'Guest library restored.' ;;
-                            *) exit 2 ;;
-                        esac ;;
-                    sw_vers) printf '%s\\n' '26.0' ;;
-                    open) test "$2" = '{RELEASES}' ;;
-                    guest-ax-autoplay)
-                        case "$2" in
-                            browser-page)
-                                url='{RELEASES}'
-                                if [ -f "$0.clicked" ]; then url='{wrong_url}'; fi
-                                printf 'Safari\\n%s\\n' "$url" ;;
-                            menu)
-                                test "$4" = 'Check for Updates…'
-                                printf 'Menu item enabled 1\\nMenu press 0\\n' ;;
-                            dump)
-                                printf 'AXStaticText | Update Available\\n'
-                                printf 'AXStaticText | Tubi Desk 1.5.0 is available on GitHub.\\n' ;;
-                            press)
-                                test "$4" = 'AXButton'
-                                test "$5" = 'View on GitHub'
-                                printf '%s\\n' "$5" >> "$0.calls"
-                                touch "$0.clicked" ;;
-                            *) exit 2 ;;
-                        esac ;;
-                    *) exit 2 ;;
-                esac
-                """), encoding="utf-8")
-            guest.chmod(0o700)
+    def test_failed_library_restoration_reports_error_and_recovery_command(self):
+        self.guest.with_suffix(".fail-restore").touch()
+        result, report_path = self.run_cli(EXPECTED_URL)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
-            result = subprocess.run(
-                [sys.executable, "-B", str(CLI), "--guest", str(guest), "--share", str(workspace),
-                 "--guest-share", str(workspace), str(archive), "v1.5.0"],
-                capture_output=True, text=True, timeout=45,
-            )
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            reports = list(workspace.glob("upgrade-smoke-*/report.json"))
-            self.assertEqual(len(reports), 1, result.stdout + result.stderr)
-            report = json.loads(reports[0].read_text(encoding="utf-8"))
-            self.assertEqual(report["expectedTag"], "v1.5.0")
-            self.assertEqual(report["expectedURL"], EXPECTED_URL)
-            self.assertEqual(report["observedURL"], wrong_url)
-            self.assertEqual(report["browser"], "Safari")
-            self.assertEqual(report["checks"], {
-                "Test build": "PASS",
-                "Update Available": "PASS",
-                "View on GitHub": "FAIL",
-                "Guest library restoration": "PASS",
-            })
-            self.assertEqual(report["error"], f"Expected {EXPECTED_URL} in the guest browser. Observed {wrong_url}.")
-            self.assertIsNone(report["restore_error"])
-            self.assertEqual(
-                guest.with_suffix(".calls").read_text(encoding="utf-8").splitlines(),
-                ["prepare-update", "launch", "View on GitHub", "restore"],
-            )
-            self.assertEqual(library.read_text(encoding="utf-8"), "original library\n")
-            self.assertFalse(guest.with_suffix(".backup").exists())
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertIsNone(report["error"])
+        self.assertEqual(report["observedURL"], EXPECTED_URL)
+        self.assertEqual(report["restore_error"], "Guest command failed (23). Stub could not restore the guest library.")
+        self.assertEqual(report["checks"], {
+            "Test build": "PASS",
+            "Update Available": "PASS",
+            "View on GitHub": "PASS",
+            "Guest library restoration": "FAIL",
+        })
+
+        prefix = "Retry restoration with "
+        recovery_lines = [line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)]
+        self.assertEqual(len(recovery_lines), 1, result.stdout)
+        recovery_command = shlex.split(recovery_lines[0])
+        self.assertEqual(recovery_command, [
+            str(self.guest), "/bin/bash", str(report_path.with_name("upgrade-smoke-guest.sh")),
+            "restore", str(self.workspace), report_path.parent.name,
+        ])
+
+        backup = self.guest.with_suffix(".backup")
+        self.assertEqual(self.library.read_text(encoding="utf-8"), "disposable library\n")
+        self.assertEqual(backup.read_text(encoding="utf-8"), "original library\n")
+        retry = subprocess.run(recovery_command, capture_output=True, text=True, timeout=10)
+        self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
+        self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
+        self.assertFalse(backup.exists())
 
 
 if __name__ == "__main__":

@@ -48,6 +48,7 @@ Version 1.7.0 adds **Maximum Runtime** to Smart Watchlist so you can find films 
 
 - Select a saved title’s **Watched** checkbox to mark it as watched. Clear the checkbox to mark it as unwatched. Tubi Desk saves watched status on this Mac.
 - Combine **Unwatched Only** with **Films**, **TV Series** or **Episodes** in the title type menu. Use **Filter Titles** to narrow the results by name.
+- Use **Collection** to limit results and **Pick for Me** to a local collection. Choose **All Titles** to include titles from the entire Watchlist. Saved Views keep their selected collection when it is renamed. Deleting a collection resets that filter to **All Titles** in affected views and keeps their other settings and sidebar pins.
 - Choose a **Release Decade** from the years in your Watchlist. Use **Minimum IMDb Score** to show titles at or above a score, such as **7/10**. Titles with an unknown year appear under **All Decades**, and titles with an unavailable IMDb score appear when you choose **No Minimum**.
 - Set **Maximum Runtime** to find films that fit the time you have. The Watchlist switches to **Films** and hides films with unknown runtimes until you choose **No Limit**. Open a saved film’s title page in Tubi Desk to capture its runtime when Tubi provides it. The runtime limit can also be stored in a Saved View.
 - Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.

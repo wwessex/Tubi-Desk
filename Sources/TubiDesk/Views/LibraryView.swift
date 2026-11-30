@@ -85,7 +85,7 @@ struct LibraryView: View {
 
     var body: some View {
         let titles = savedTitles
-        let filters = isWatchlist ? watchlist : WatchlistOptions()
+        let filters = isWatchlist ? library.availableWatchlistOptions(watchlist) : WatchlistOptions()
         let (matching, hasUnknownRuntimes) = filters.matchingRuntime(filters.matchingMetadata(titles, search: filter))
         let filtersIMDb = filters.minimumIMDbScore != nil
         let loadsSharedRatings = filtersIMDb || (isWatchlist && filters.sort.usesScores &&
@@ -326,7 +326,7 @@ struct LibraryView: View {
 
     private func apply(_ view: SavedWatchlistView) {
         filter = view.search
-        watchlist = view.options
+        watchlist = library.availableWatchlistOptions(view.options)
         pickedTitleID = nil
     }
 
@@ -365,11 +365,13 @@ struct LibraryView: View {
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
+                    collectionPicker
                     releaseDecadePicker(decades)
                     minimumIMDbScorePicker
                     maximumRuntimePicker
                 }
                 VStack(alignment: .leading, spacing: 8) {
+                    collectionPicker
                     releaseDecadePicker(decades)
                     minimumIMDbScorePicker
                     maximumRuntimePicker
@@ -378,6 +380,29 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 30)
         .padding(.bottom, 12)
+    }
+
+    @ViewBuilder private var collectionPicker: some View {
+        if !library.collections.isEmpty {
+            let selection = Binding(
+                get: { library.availableWatchlistOptions(watchlist).collectionID },
+                set: { watchlist.collectionID = $0 }
+            )
+            HStack(spacing: 8) {
+                Text("Collection")
+                    .accessibilityHidden(true)
+                Picker("Collection", selection: selection) {
+                    Text("All Titles").tag(UUID?.none)
+                    ForEach(library.collections) { collection in
+                        Text(collection.name).tag(Optional(collection.id))
+                    }
+                }
+                .labelsHidden()
+                .help("Filter by collection")
+                .frame(maxWidth: 180)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
     }
 
     private func releaseDecadePicker(_ decades: [Int]) -> some View {

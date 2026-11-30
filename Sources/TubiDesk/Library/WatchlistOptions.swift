@@ -13,6 +13,7 @@ struct WatchlistOptions: Equatable {
     var releaseDecade: Int?
     var minimumIMDbScore: Int?
     var maximumRuntimeMinutes: Int?
+    var collectionID: UUID?
 
     func availableDecades(in titles: [SavedTitle]) -> [Int] {
         var decades = Set(titles.compactMap(\.releaseDecade))
@@ -21,9 +22,12 @@ struct WatchlistOptions: Equatable {
     }
 
     func includes(_ title: SavedTitle) -> Bool {
-        (!unwatchedOnly || !title.isWatched) &&
+        let matchesMetadata = (!unwatchedOnly || !title.isWatched) &&
             (kind == nil || title.kind == kind) &&
             (releaseDecade == nil || title.releaseDecade == releaseDecade)
+        guard matchesMetadata else { return false }
+        guard let collectionID else { return true }
+        return title.collections.contains { $0.id == collectionID }
     }
 
     func matchingMetadata(_ titles: [SavedTitle], search: String) -> [SavedTitle] {

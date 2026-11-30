@@ -112,6 +112,9 @@
 "Filter by title type" = "Filtrer par type de titre";
 "Sort by" = "Trier par";
 "Sort the Watchlist" = "Trier la liste à regarder";
+"Collection" = "Collection";
+"All Titles" = "Tous les titres";
+"Filter by collection" = "Filtrer par collection";
 "Release Decade" = "Décennie de sortie";
 "All Decades" = "Toutes les décennies";
 "%@s" = "Années %@";

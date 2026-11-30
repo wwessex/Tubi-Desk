@@ -262,3 +262,12 @@
 "This file is not a valid Tubi Desk library backup." = "Este archivo no es una copia de seguridad válida de la biblioteca de Tubi Desk.";
 "This backup format is not supported by this version of Tubi Desk." = "Esta versión de Tubi Desk no admite este formato de copia de seguridad.";
 "Tubi Desk library backups must be 16 MB or smaller." = "Las copias de seguridad de la biblioteca de Tubi Desk deben tener un tamaño máximo de 16 MB.";
+
+/* Apertura rápida */
+"Quick Open" = "Apertura rápida";
+"Quick Open…" = "Apertura rápida…";
+"Search Library" = "Buscar en la biblioteca";
+"Search titles, collections and saved views" = "Buscar títulos, colecciones y vistas guardadas";
+"Saved Titles" = "Títulos guardados";
+"Your library is empty." = "Tu biblioteca está vacía.";
+"No library matches." = "No hay resultados en la biblioteca.";

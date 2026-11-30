@@ -11,6 +11,7 @@ struct DeskWindow: View {
 
     enum Editor: Identifiable {
         case link
+        case quickOpen
         case newCollection
         case renameCollection(TitleCollection)
         case restoreLibrary(LibraryBackup, LibraryBackup.MergePlan.Summary, filename: String)
@@ -18,6 +19,7 @@ struct DeskWindow: View {
         var id: String {
             switch self {
             case .link: "link"
+            case .quickOpen: "quickOpen"
             case .newCollection: "newCollection"
             case .renameCollection(let collection): collection.id.uuidString
             case .restoreLibrary: "restoreLibrary"
@@ -31,7 +33,7 @@ struct DeskWindow: View {
     }
 
     @State private var destination: Destination? = .discover
-    @State private var pinnedViewToOpen: SavedWatchlistView?
+    @State private var savedViewToOpen: SavedWatchlistView?
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
     @State private var browser = TubiBrowser()
     @State private var resumePage: URL?
@@ -158,6 +160,10 @@ struct DeskWindow: View {
     @ViewBuilder
     private func editorSheet(for item: Editor) -> some View {
         switch item {
+        case .quickOpen:
+            if let library {
+                QuickOpenPanel(library: library, open: openLibraryItem)
+            }
         case .restoreLibrary(let backup, let summary, let filename):
             LibraryBackupPreview(filename: filename, summary: summary) { expected in
                 guard let library else { throw DeskError.libraryUnavailable }
@@ -262,8 +268,7 @@ struct DeskWindow: View {
                     Section("Pinned Views") {
                         ForEach(pinnedViews) { view in
                             Button {
-                                pinnedViewToOpen = view
-                                destination = .watchlist
+                                showSavedView(view)
                             } label: {
                                 Label(view.name, systemImage: "pin")
                                     .lineLimit(1)
@@ -337,7 +342,7 @@ struct DeskWindow: View {
             if let library {
                 LibraryView(
                     destination: destination ?? .watchlist,
-                    pinnedViewToOpen: $pinnedViewToOpen,
+                    savedViewToOpen: $savedViewToOpen,
                     library: library,
                     ratings: ratings,
                     open: openSite,
@@ -438,16 +443,18 @@ struct DeskWindow: View {
         let theatre: (() -> Void)? = canPresent && (browser.playerLayout == .browsing || browser.playerLayout == .theatre) ? { toggleTheatre() } : nil
         let fullScreen: (() -> Void)? = canPresent ? { toggleFullScreen() } : nil
         let pictureInPicture: (() -> Void)? = canPresent ? { togglePictureInPicture() } : nil
-        let canBackUp = library != nil && !libraryBackupBusy && editor == nil
+        let canUseLibraryCommands = library != nil && !libraryBackupBusy && editor == nil
             && !presentsLibraryImporter && !presentsLibraryExporter
-        let export: (() -> Void)? = canBackUp ? { exportLibrary() } : nil
-        let restore: (() -> Void)? = canBackUp ? { presentsLibraryImporter = true } : nil
+        let quickOpen: (() -> Void)? = canUseLibraryCommands ? { editor = .quickOpen } : nil
+        let export: (() -> Void)? = canUseLibraryCommands ? { exportLibrary() } : nil
+        let restore: (() -> Void)? = canUseLibraryCommands ? { presentsLibraryImporter = true } : nil
         return DeskKeyboardActions(
             discover: { destination = .discover },
             watchlist: { destination = .watchlist },
             favourites: { destination = .favourites },
             search: { searchIsPresented = true },
             openLink: { editor = .link },
+            quickOpen: quickOpen,
             exportLibrary: export,
             restoreLibrary: restore,
             reload: reload,
@@ -594,6 +601,23 @@ struct DeskWindow: View {
                 operationError = error.localizedDescription
             }
         }
+    }
+
+    private func openLibraryItem(_ id: QuickOpenSearch.Entry.ID) {
+        guard let library else { return }
+        switch id {
+        case .title(let id):
+            if let title = library.savedTitle(id: id) { openSite(title.url) }
+        case .collection(let id):
+            if library.collections.contains(where: { $0.id == id }) { destination = .collection(id) }
+        case .savedView(let id):
+            if let view = library.watchlistViews.first(where: { $0.id == id }) { showSavedView(view) }
+        }
+    }
+
+    private func showSavedView(_ view: SavedWatchlistView) {
+        savedViewToOpen = view
+        destination = .watchlist
     }
 
     private func openSite(_ url: URL) {

@@ -88,6 +88,7 @@ struct DeskKeyboardActions {
     let favourites: () -> Void
     let search: () -> Void
     let openLink: () -> Void
+    let quickOpen: (() -> Void)?
     let exportLibrary: (() -> Void)?
     let restoreLibrary: (() -> Void)?
     let reload: (() -> Void)?
@@ -115,6 +116,9 @@ private struct DeskCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            Button("Quick Open…") { actions?.quickOpen?() }
+                .keyboardShortcut("k")
+                .disabled(actions?.quickOpen == nil)
             Button("Open Tubi Link…") { actions?.openLink() }
                 .keyboardShortcut("l")
                 .disabled(actions == nil)

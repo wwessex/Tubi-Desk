@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.10.0 adds **Library Backup and Restore**. Save your Watchlist, Favourites, Collections, watched status and pinned Saved Views to a portable JSON file. When you restore a backup, Tubi Desk previews the changes before merging them into your library.
+Version 1.11.0 adds **Quick Open**. Press **Command–K** to search saved titles, Collections and Saved Views together. Include a release year to distinguish same-name titles, or open a Saved View to apply its search, filters and sort order.
 
 ## Screenshots
 

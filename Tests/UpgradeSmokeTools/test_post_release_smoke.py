@@ -2,6 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 import plistlib
+import re
 import runpy
 import shlex
 import subprocess
@@ -17,6 +18,40 @@ from zipfile import ZipFile
 CLI = Path(__file__).resolve().parents[2] / "scripts" / "post-release-smoke.py"
 RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
 EXPECTED_URL = RELEASES + "/tag/v1.5.0"
+
+
+class PostReleaseSmokeReadmeTests(unittest.TestCase):
+    def test_examples_use_the_same_release_inputs(self):
+        readme = (CLI.parents[1] / "README.md").read_text(encoding="utf-8")
+        section = re.search(r"^### Post-release smoke test\n(.*?)(?=^#{1,3} |\Z)", readme, re.M | re.S)
+        self.assertIsNotNone(section, "README is missing its post-release smoke test section")
+
+        examples = {}
+        for block in re.findall(r"^```sh\n(.*?)^```$", section[1], re.M | re.S):
+            args = shlex.split(block.replace("\\\n", ""))
+            script = "scripts/post-release-smoke.py"
+            if script not in args:
+                continue
+
+            options = args[args.index(script) + 1:-2]
+            mode = "preflight" if "--preflight-only" in options else "guest"
+            with self.subTest(mode=mode):
+                self.assertNotIn(mode, examples, f"README has more than one {mode} example")
+                if mode == "guest":
+                    self.assertIn("--guest", options)
+                    self.assertIn("--share", options)
+                self.assertIn("--sha256-file", options, f"README {mode} example must supply a checksum")
+                checksum_index = options.index("--sha256-file") + 1
+                self.assertLess(checksum_index, len(options), "--sha256-file needs a path")
+                checksum = Path(options[checksum_index])
+                archive, tag = args[-2:]
+                self.assertEqual(Path(archive).suffix, ".zip")
+                self.assertEqual(checksum.name, f"{Path(archive).name}.sha256")
+                self.assertRegex(tag, r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+                examples[mode] = (archive, str(checksum), tag)
+
+        self.assertEqual(examples.keys(), {"preflight", "guest"})
+        self.assertEqual(examples["preflight"], examples["guest"], "README examples use different release inputs")
 
 
 class PostReleaseSmokeTests(unittest.TestCase):

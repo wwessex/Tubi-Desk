@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from smoke_guest import GuestSmokeTest, SmokeFailure, numeric_version, package_version, require
+from smoke_guest import GuestSmokeTest, SmokeFailure, film_row_titles, numeric_version, package_version, require
 
 
 COLLECTION = "Upgrade Film Night"
@@ -37,8 +37,7 @@ class SmokeTest(GuestSmokeTest):
 
     def rows(self, titles):
         def match(tree):
-            names = re.findall(r"^\s*AXButton \| (.+?), Film(?:, \d{4})?$", tree, re.M)
-            return sorted(names) == sorted(titles)
+            return sorted(film_row_titles(tree)) == sorted(titles)
 
         return self.wait(match, f"exactly these film rows: {', '.join(sorted(titles)) or 'none'}")
 

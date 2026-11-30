@@ -42,6 +42,7 @@ struct LibraryView: View {
         }
     }
 
+    @Environment(\.locale) private var locale
     @State private var filter = ""
     @State private var watchlist = WatchlistOptions()
     @State private var watchlistViewEditor: WatchlistViewEditor?
@@ -470,8 +471,8 @@ struct LibraryView: View {
                         .font(.headline)
                         .lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
-                    if let minutes = title.runtimeMinutes {
-                        Text(Duration.seconds(minutes * 60), format: .units(allowed: [.hours, .minutes], width: .abbreviated))
+                    if let duration = runtimeLabel(for: title) {
+                        Text(duration)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -583,11 +584,20 @@ struct LibraryView: View {
         return "Open a title on Tubi and select Add to Local Watchlist in the toolbar to save it on this Mac."
     }
 
+    private func runtimeLabel(for title: SavedTitle) -> String? {
+        title.runtimeMinutes.map { minutes in
+            Duration.seconds(minutes * 60).formatted(
+                .units(allowed: [.hours, .minutes], width: .abbreviated).locale(locale)
+            )
+        }
+    }
+
     private func titleRow(_ title: SavedTitle, usesSharedRatings: Bool, scores: FilmRatings.Scores?) -> some View {
         let isFavourite = title.isFavourite
         let kind = title.kind
         let titleWithYear = title.displayNameWithYear
-        let details = [kind?.label, title.releaseYear.map(String.init)].compactMap { $0 }
+        let duration = isWatchlist ? runtimeLabel(for: title) : nil
+        let details = [kind?.label, title.releaseYear.map(String.init), duration].compactMap { $0 }
 
         return HStack(spacing: 10) {
             Button { open(title.url) } label: {
@@ -691,6 +701,7 @@ private extension WatchlistOptions.Sort {
         switch self {
         case .dateAdded: "Date Added"
         case .releaseYear: "Release Year"
+        case .shortestFirst: "Shortest First"
         case .imdbScore: "IMDb Score"
         case .tmdbScore: "TMDB Score"
         }

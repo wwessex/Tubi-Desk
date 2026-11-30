@@ -57,6 +57,10 @@ def numeric_version(version):
     return tuple(tuple(map(int, component.split("."))) for component in version)
 
 
+def film_row_titles(tree):
+    return re.findall(r"^[ \t]*AXButton \| (.+), Film(?:, \d{4})?(?:, \d[^\r\n]*)?$", tree, re.M)
+
+
 class GuestSmokeTest:
     def __init__(self, args, report_dir):
         self.transport = str(args.guest)

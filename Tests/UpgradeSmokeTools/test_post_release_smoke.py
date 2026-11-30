@@ -26,6 +26,12 @@ class PostReleaseSmokeReadmeTests(unittest.TestCase):
         section = re.search(r"^### Post-release smoke test\n(.*?)(?=^#{1,3} |\Z)", readme, re.M | re.S)
         self.assertIsNotNone(section, "README is missing its post-release smoke test section")
 
+        stable_tag = r"v[0-9]+\.[0-9]+\.[0-9]+"
+        linked_tags = re.findall(rf"\]\({re.escape(RELEASES)}/tag/({stable_tag})\)", section[1])
+        self.assertEqual(len(linked_tags), 1, "README must link to the tagged release for the older ZIP")
+        linked_tag = linked_tags[0]
+        linked_version = re.escape(linked_tag.removeprefix("v"))
+
         examples = {}
         for block in re.findall(r"^```sh\n(.*?)^```$", section[1], re.M | re.S):
             args = shlex.split(block.replace("\\\n", ""))
@@ -45,9 +51,14 @@ class PostReleaseSmokeReadmeTests(unittest.TestCase):
                 self.assertLess(checksum_index, len(options), "--sha256-file needs a path")
                 checksum = Path(options[checksum_index])
                 archive, tag = args[-2:]
-                self.assertEqual(Path(archive).suffix, ".zip")
-                self.assertEqual(checksum.name, f"{Path(archive).name}.sha256")
-                self.assertRegex(tag, r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+                archive_name = Path(archive).name
+                self.assertRegex(
+                    archive_name,
+                    rf"^Tubi-Desk-{linked_version}-macOS-.+\.zip$",
+                    f"Older ZIP in the {mode} example does not match the linked GitHub release {linked_tag}",
+                )
+                self.assertEqual(checksum.name, f"{archive_name}.sha256")
+                self.assertRegex(tag, rf"^{stable_tag}$")
                 examples[mode] = (archive, str(checksum), tag)
 
         self.assertEqual(examples.keys(), {"preflight", "guest"})

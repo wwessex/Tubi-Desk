@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LibraryView: View {
     let destination: DeskWindow.Destination
-    @Binding var pinnedViewToOpen: SavedWatchlistView?
+    @Binding var savedViewToOpen: SavedWatchlistView?
     let library: LibraryStore
     let ratings: FilmRatings
     let open: (URL) -> Void
@@ -188,10 +188,10 @@ struct LibraryView: View {
         .frame(maxWidth: 1150, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.background)
-        .onChange(of: pinnedViewToOpen?.id, initial: true) { _, _ in
-            guard isWatchlist, let view = pinnedViewToOpen else { return }
+        .onChange(of: savedViewToOpen?.id, initial: true) { _, _ in
+            guard isWatchlist, let view = savedViewToOpen else { return }
             apply(view)
-            pinnedViewToOpen = nil
+            savedViewToOpen = nil
         }
         .onChange(of: pickedTitle?.id) { _, id in
             if id == nil { pickedTitleID = nil }
@@ -708,7 +708,7 @@ private extension WatchlistOptions.Sort {
     }
 }
 
-private extension TubiSite.TitlePage.Kind {
+extension TubiSite.TitlePage.Kind {
     var label: String {
         switch self {
         case .film: String(localized: "Film")

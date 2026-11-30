@@ -60,6 +60,10 @@ Version 1.10.0 adds **Library Backup and Restore**. Save your Watchlist, Favouri
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.
 
+### Quick Open
+
+Press **Command–K** or choose **File → Quick Open…** to search saved titles, Collections and Saved Views on this Mac. Search by name, or include a release year to distinguish titles with the same name. Use **Up** and **Down** to select a result, **Return** to open it and **Escape** to close the panel. Opening a Saved View applies its saved search, filters and sort order.
+
 ### Back up and restore your library
 
 Choose **File → Back Up Library…** to save a portable JSON file. It includes your local Watchlist and its saved title details, Favourites, Collections, watched status, and Saved Views with their filters and sidebar pins. Your Tubi account, viewing history, settings and credentials are separate from the backup.

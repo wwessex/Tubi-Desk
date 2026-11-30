@@ -53,7 +53,7 @@ enum TubiSite {
     }
 
     struct TitlePage: Equatable, Sendable {
-        enum Kind: String, Sendable {
+        enum Kind: String, Codable, Sendable {
             case film
             case series
             case episode

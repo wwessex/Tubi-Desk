@@ -88,6 +88,8 @@ struct DeskKeyboardActions {
     let favourites: () -> Void
     let search: () -> Void
     let openLink: () -> Void
+    let exportLibrary: (() -> Void)?
+    let restoreLibrary: (() -> Void)?
     let reload: (() -> Void)?
     let theatreTitle: LocalizedStringKey
     let theatre: (() -> Void)?
@@ -116,6 +118,11 @@ private struct DeskCommands: Commands {
             Button("Open Tubi Link…") { actions?.openLink() }
                 .keyboardShortcut("l")
                 .disabled(actions == nil)
+            Divider()
+            Button("Back Up Library…") { actions?.exportLibrary?() }
+                .disabled(actions?.exportLibrary == nil)
+            Button("Restore Library…") { actions?.restoreLibrary?() }
+                .disabled(actions?.restoreLibrary == nil)
         }
 
         CommandGroup(after: .toolbar) {

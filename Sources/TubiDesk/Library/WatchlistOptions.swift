@@ -1,7 +1,7 @@
 import Foundation
 
-struct WatchlistOptions: Equatable {
-    enum Sort: String, CaseIterable {
+struct WatchlistOptions: Equatable, Codable, Sendable {
+    enum Sort: String, CaseIterable, Codable, Sendable {
         case dateAdded, releaseYear, shortestFirst, imdbScore, tmdbScore
 
         var usesScores: Bool { self == .imdbScore || self == .tmdbScore }

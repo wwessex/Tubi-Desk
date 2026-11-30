@@ -60,6 +60,14 @@ Version 1.9.0 shows known film runtimes in Smart Watchlist and adds **Shortest F
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.
 
+### Back up and restore your library
+
+Choose **File → Back Up Library…** to save a portable JSON file. It includes your local Watchlist and its saved title details, Favourites, Collections, watched status, and Saved Views with their filters and sidebar pins. Your Tubi account, viewing history, settings and credentials are separate from the backup.
+
+On either Mac, choose **File → Restore Library…** and select the backup. Review the counts of items to add or update, then choose **Merge Library** to apply the changes or **Cancel** to leave the library as it is. An empty library receives everything in the backup. A populated library keeps its existing items.
+
+Titles are matched by their Tubi catalogue ID. A merge fills in missing title details and adds Favourites and watched marks from the backup. Collections with the same ID or name are combined. A Saved View with the same ID keeps its current settings and can regain a sidebar pin from the backup. A separate view with the same name gets a numbered suffix. Reopening the same backup after a merge shows no further changes.
+
 ### App language
 
 The native interface follows your macOS language preference, including any per-app language setting. Tubi Desk provides British, Canadian and US English, French and Spanish. The embedded website uses Tubi’s own language settings.

@@ -52,8 +52,8 @@ final class TitleCollection {
     @Relationship(deleteRule: .nullify, inverse: \SavedTitle.collections)
     fileprivate(set) var titles: [SavedTitle] = []
 
-    fileprivate init(name: String) {
-        id = UUID()
+    fileprivate init(name: String, id: UUID = UUID()) {
+        self.id = id
         self.name = name
     }
 }
@@ -97,8 +97,8 @@ final class SavedWatchlistView {
         }
     }
 
-    fileprivate init(name: String, search: String, options: WatchlistOptions) {
-        id = UUID()
+    fileprivate init(name: String, search: String, options: WatchlistOptions, id: UUID = UUID()) {
+        self.id = id
         self.name = name
         self.search = search
         unwatchedOnly = options.unwatchedOnly
@@ -378,5 +378,106 @@ final class LibraryStore {
 
     private func sortWatchlistViews() {
         watchlistViews.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+extension LibraryStore {
+    func makeBackup() -> LibraryBackup {
+        LibraryBackup(
+            titles: titles.map {
+                LibraryBackup.Title(
+                    id: $0.id, url: $0.url, name: $0.name, dateAdded: $0.dateAdded,
+                    isFavourite: $0.isFavourite, isWatched: $0.isWatched,
+                    releaseYear: $0.releaseYear, imdbID: $0.imdbID, runtimeSeconds: $0.runtimeSeconds
+                )
+            },
+            collections: collections.map {
+                LibraryBackup.Collection(id: $0.id, name: $0.name, titleIDs: $0.titles.map(\.id).sorted())
+            },
+            savedViews: watchlistViews.map {
+                LibraryBackup.SavedView(
+                    id: $0.id, name: $0.name, search: $0.search, options: availableWatchlistOptions($0.options),
+                    isPinned: $0.isPinned
+                )
+            }
+        )
+    }
+
+    func previewMerge(_ backup: LibraryBackup) throws -> LibraryBackup.MergePlan.Summary {
+        try backup.planMerge(into: makeBackup()).summary
+    }
+
+    // Replan against the current store so a stale preview can be shown again before any write.
+    func merge(
+        _ backup: LibraryBackup, expecting expected: LibraryBackup.MergePlan.Summary
+    ) throws -> LibraryBackup.MergePlan.Summary {
+        let plan = try backup.planMerge(into: makeBackup())
+        guard plan.summary == expected, plan.summary.hasChanges else { return plan.summary }
+
+        var titlesByID = Dictionary(uniqueKeysWithValues: titles.map { ($0.id, $0) })
+        var collectionsByID = Dictionary(uniqueKeysWithValues: collections.map { ($0.id, $0) })
+        var viewsByID = Dictionary(uniqueKeysWithValues: watchlistViews.map { ($0.id, $0) })
+
+        do {
+            for record in plan.titles {
+                let title: SavedTitle
+                if let existing = titlesByID[record.id] {
+                    title = existing
+                } else {
+                    title = SavedTitle(title: try record.titlePage(), name: record.name, details: nil)
+                    title.dateAdded = record.dateAdded
+                    context.insert(title)
+                    titlesByID[record.id] = title
+                }
+                title.isFavourite = record.isFavourite
+                title.watched = record.isWatched ? true : nil
+                title.releaseYear = record.releaseYear
+                title.imdbID = record.imdbID
+                title.runtimeSeconds = record.runtimeSeconds
+            }
+
+            for record in plan.collections {
+                let collection: TitleCollection
+                if let existing = collectionsByID[record.id] {
+                    collection = existing
+                } else {
+                    collection = TitleCollection(name: record.name, id: record.id)
+                    context.insert(collection)
+                    collectionsByID[record.id] = collection
+                }
+                collection.titles = try record.titleIDs.map { id in
+                    guard let title = titlesByID[id] else { throw LibraryBackupError.invalidBackup }
+                    return title
+                }
+            }
+
+            for record in plan.savedViews {
+                let view: SavedWatchlistView
+                if let existing = viewsByID[record.id] {
+                    view = existing
+                } else {
+                    view = SavedWatchlistView(
+                        name: record.name, search: record.search, options: record.options, id: record.id
+                    )
+                    context.insert(view)
+                    viewsByID[record.id] = view
+                }
+                view.pinned = record.isPinned ? true : nil
+            }
+
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+
+        titles = titlesByID.values.sorted {
+            $0.dateAdded == $1.dateAdded ? $0.id < $1.id : $0.dateAdded > $1.dateAdded
+        }
+        collections = Array(collectionsByID.values)
+        watchlistViews = Array(viewsByID.values)
+        sortCollections()
+        sortWatchlistViews()
+        return plan.summary
     }
 }

@@ -234,3 +234,23 @@
 "Could Not Check for Updates" = "Impossible de rechercher des mises à jour";
 "Try again in a moment, or check the GitHub releases page." = "Réessayez dans un instant ou consultez la page des versions sur GitHub.";
 "View on GitHub" = "Voir sur GitHub";
+
+/* Sauvegarde de la bibliothèque */
+"Back Up Library…" = "Sauvegarder la bibliothèque…";
+"Restore Library…" = "Restaurer la bibliothèque…";
+"Tubi Desk Library Backup" = "Sauvegarde de la bibliothèque Tubi Desk";
+"Review Library Backup" = "Vérifier la sauvegarde de la bibliothèque";
+"Library Backup Merged" = "Sauvegarde fusionnée";
+"The backup has been merged into your library." = "La sauvegarde a été fusionnée avec votre bibliothèque.";
+"A merge keeps your existing library and adds missing items, details and marks from the backup." = "La fusion conserve votre bibliothèque et y ajoute les éléments, informations et états manquants de la sauvegarde.";
+"This backup has no changes to add to your library." = "Cette sauvegarde n’apporte aucune modification à votre bibliothèque.";
+"To Add" = "À ajouter";
+"To Update" = "À mettre à jour";
+"%lld to add" = "%lld à ajouter";
+"%lld to update" = "%lld à mettre à jour";
+"Merge Library" = "Fusionner la bibliothèque";
+"Done" = "Terminé";
+"Your library changed. Review the updated preview." = "Votre bibliothèque a changé. Vérifiez le nouvel aperçu.";
+"This file is not a valid Tubi Desk library backup." = "Ce fichier n’est pas une sauvegarde valide de la bibliothèque Tubi Desk.";
+"This backup format is not supported by this version of Tubi Desk." = "Cette version de Tubi Desk ne prend pas en charge ce format de sauvegarde.";
+"Tubi Desk library backups must be 16 MB or smaller." = "Les sauvegardes de la bibliothèque Tubi Desk doivent faire 16 Mo ou moins.";

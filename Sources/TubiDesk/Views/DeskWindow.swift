@@ -13,12 +13,14 @@ struct DeskWindow: View {
         case link
         case newCollection
         case renameCollection(TitleCollection)
+        case restoreLibrary(LibraryBackup, LibraryBackup.MergePlan.Summary, filename: String)
 
         var id: String {
             switch self {
             case .link: "link"
             case .newCollection: "newCollection"
             case .renameCollection(let collection): collection.id.uuidString
+            case .restoreLibrary: "restoreLibrary"
             }
         }
     }
@@ -39,6 +41,10 @@ struct DeskWindow: View {
     @State private var query = ""
     @State private var searchIsPresented = false
     @State private var editor: Editor?
+    @State private var libraryExport: LibraryBackupDocument?
+    @State private var presentsLibraryExporter = false
+    @State private var presentsLibraryImporter = false
+    @State private var libraryBackupBusy = false
     @State private var pendingCollectionDeletion: TitleCollection?
     @State private var pendingTitleRemoval: SavedTitle?
     @State private var catalogueDetails: (id: String, details: TubiTitleDetails)?
@@ -50,6 +56,18 @@ struct DeskWindow: View {
         .sheet(item: $editor) { item in
             editorSheet(for: item)
         }
+        .fileExporter(
+            isPresented: $presentsLibraryExporter,
+            document: libraryExport,
+            contentTypes: [.json],
+            defaultFilename: String(localized: "Tubi Desk Library Backup")
+        ) { result in
+            libraryExport = nil
+            if case .failure(let error) = result { operationError = error.localizedDescription }
+        } onCancellation: {
+            libraryExport = nil
+        }
+        .fileImporter(isPresented: $presentsLibraryImporter, allowedContentTypes: [.json], onCompletion: reviewLibraryBackup)
         .alert("Tubi Desk", isPresented: Binding(
             get: { operationError != nil || browser.playerNotice != nil },
             set: { if !$0 { operationError = nil; browser.dismissPlayerNotice() } }
@@ -140,6 +158,11 @@ struct DeskWindow: View {
     @ViewBuilder
     private func editorSheet(for item: Editor) -> some View {
         switch item {
+        case .restoreLibrary(let backup, let summary, let filename):
+            LibraryBackupPreview(filename: filename, summary: summary) { expected in
+                guard let library else { throw DeskError.libraryUnavailable }
+                return try library.merge(backup, expecting: expected)
+            }
         case .link:
             TextEntrySheet(
                 title: "Open a Tubi Link",
@@ -415,12 +438,18 @@ struct DeskWindow: View {
         let theatre: (() -> Void)? = canPresent && (browser.playerLayout == .browsing || browser.playerLayout == .theatre) ? { toggleTheatre() } : nil
         let fullScreen: (() -> Void)? = canPresent ? { toggleFullScreen() } : nil
         let pictureInPicture: (() -> Void)? = canPresent ? { togglePictureInPicture() } : nil
+        let canBackUp = library != nil && !libraryBackupBusy && editor == nil
+            && !presentsLibraryImporter && !presentsLibraryExporter
+        let export: (() -> Void)? = canBackUp ? { exportLibrary() } : nil
+        let restore: (() -> Void)? = canBackUp ? { presentsLibraryImporter = true } : nil
         return DeskKeyboardActions(
             discover: { destination = .discover },
             watchlist: { destination = .watchlist },
             favourites: { destination = .favourites },
             search: { searchIsPresented = true },
             openLink: { editor = .link },
+            exportLibrary: export,
+            restoreLibrary: restore,
             reload: reload,
             theatreTitle: theatreTitle,
             theatre: theatre,
@@ -533,6 +562,38 @@ struct DeskWindow: View {
             return
         }
         do { try work(library) } catch { operationError = error.localizedDescription }
+    }
+
+    private func exportLibrary() {
+        guard let library else { return }
+        let backup = library.makeBackup()
+        libraryBackupBusy = true
+        Task {
+            defer { libraryBackupBusy = false }
+            do {
+                let data = try await Task.detached { try backup.encoded() }.value
+                libraryExport = LibraryBackupDocument(data: data)
+                presentsLibraryExporter = true
+            } catch {
+                operationError = error.localizedDescription
+            }
+        }
+    }
+
+    private func reviewLibraryBackup(_ result: Result<URL, any Error>) {
+        guard let library else { return }
+        libraryBackupBusy = true
+        Task {
+            defer { libraryBackupBusy = false }
+            do {
+                let url = try result.get()
+                let backup = try await Task.detached { try LibraryBackup.read(from: url) }.value
+                let summary = try library.previewMerge(backup)
+                editor = .restoreLibrary(backup, summary, filename: url.lastPathComponent)
+            } catch {
+                operationError = error.localizedDescription
+            }
+        }
     }
 
     private func openSite(_ url: URL) {

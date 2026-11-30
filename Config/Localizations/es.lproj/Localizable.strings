@@ -242,3 +242,23 @@
 "Could Not Check for Updates" = "No se pudieron buscar actualizaciones";
 "Try again in a moment, or check the GitHub releases page." = "Inténtalo de nuevo en un momento o consulta la página de versiones de GitHub.";
 "View on GitHub" = "Ver en GitHub";
+
+/* Copia de seguridad de la biblioteca */
+"Back Up Library…" = "Guardar copia de la biblioteca…";
+"Restore Library…" = "Restaurar biblioteca…";
+"Tubi Desk Library Backup" = "Copia de seguridad de la biblioteca de Tubi Desk";
+"Review Library Backup" = "Revisar copia de seguridad de la biblioteca";
+"Library Backup Merged" = "Copia de seguridad combinada";
+"The backup has been merged into your library." = "La copia de seguridad se ha combinado con tu biblioteca.";
+"A merge keeps your existing library and adds missing items, details and marks from the backup." = "Al combinar, se conserva tu biblioteca y se añaden los elementos, los datos y los estados que falten de la copia.";
+"This backup has no changes to add to your library." = "Esta copia de seguridad no contiene cambios para tu biblioteca.";
+"To Add" = "Por añadir";
+"To Update" = "Por actualizar";
+"%lld to add" = "%lld por añadir";
+"%lld to update" = "%lld por actualizar";
+"Merge Library" = "Combinar biblioteca";
+"Done" = "Listo";
+"Your library changed. Review the updated preview." = "Tu biblioteca ha cambiado. Revisa la vista previa actualizada.";
+"This file is not a valid Tubi Desk library backup." = "Este archivo no es una copia de seguridad válida de la biblioteca de Tubi Desk.";
+"This backup format is not supported by this version of Tubi Desk." = "Esta versión de Tubi Desk no admite este formato de copia de seguridad.";
+"Tubi Desk library backups must be 16 MB or smaller." = "Las copias de seguridad de la biblioteca de Tubi Desk deben tener un tamaño máximo de 16 MB.";

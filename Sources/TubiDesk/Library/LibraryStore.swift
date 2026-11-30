@@ -70,6 +70,7 @@ final class SavedWatchlistView {
     private var releaseDecade: Int?
     private var minimumIMDbScore: Int?
     private var maximumRuntimeMinutes: Int?
+    private var collectionID: UUID?
 
     var isPinned: Bool { pinned == true }
 
@@ -81,7 +82,8 @@ final class SavedWatchlistView {
                 sort: WatchlistOptions.Sort(rawValue: sortValue) ?? .dateAdded,
                 releaseDecade: releaseDecade,
                 minimumIMDbScore: minimumIMDbScore,
-                maximumRuntimeMinutes: maximumRuntimeMinutes
+                maximumRuntimeMinutes: maximumRuntimeMinutes,
+                collectionID: collectionID
             )
         }
         set {
@@ -91,6 +93,7 @@ final class SavedWatchlistView {
             releaseDecade = newValue.releaseDecade
             minimumIMDbScore = newValue.minimumIMDbScore
             maximumRuntimeMinutes = newValue.maximumRuntimeMinutes
+            collectionID = newValue.collectionID
         }
     }
 
@@ -104,6 +107,7 @@ final class SavedWatchlistView {
         releaseDecade = options.releaseDecade
         minimumIMDbScore = options.minimumIMDbScore
         maximumRuntimeMinutes = options.maximumRuntimeMinutes
+        collectionID = options.collectionID
     }
 }
 
@@ -233,9 +237,18 @@ final class LibraryStore {
         try saveChanges()
     }
 
+    func availableWatchlistOptions(_ options: WatchlistOptions) -> WatchlistOptions {
+        guard let id = options.collectionID, !collections.contains(where: { $0.id == id }) else { return options }
+        var available = options
+        available.collectionID = nil
+        return available
+    }
+
     @discardableResult
     func saveWatchlistView(named name: String, search: String, options: WatchlistOptions) throws -> SavedWatchlistView {
-        let view = SavedWatchlistView(name: try watchlistViewName(name), search: search, options: options)
+        let view = SavedWatchlistView(
+            name: try watchlistViewName(name), search: search, options: availableWatchlistOptions(options)
+        )
         context.insert(view)
         try saveChanges()
         watchlistViews.append(view)
@@ -255,6 +268,7 @@ final class LibraryStore {
 
     func update(_ view: SavedWatchlistView, search: String, options: WatchlistOptions) throws {
         guard watchlistViews.contains(where: { $0 === view }) else { throw LibraryError.missingWatchlistView }
+        let options = availableWatchlistOptions(options)
         guard view.search != search || view.options != options else { return }
 
         view.search = search
@@ -305,6 +319,9 @@ final class LibraryStore {
             throw LibraryError.missingCollection
         }
 
+        for view in watchlistViews where view.options.collectionID == collection.id {
+            view.options.collectionID = nil
+        }
         collection.titles.removeAll()
         context.delete(collection)
         try saveChanges()

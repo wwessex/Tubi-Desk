@@ -128,6 +128,7 @@
 "Titles with unavailable IMDb scores are hidden." = "Les titres dont la note IMDb est indisponible sont masqués.";
 "Date Added" = "Date d’ajout";
 "Release Year" = "Année de sortie";
+"Shortest First" = "Durée croissante";
 "IMDb Score" = "Note IMDb";
 "TMDB Score" = "Note TMDB";
 "Loading ratings…" = "Chargement des notes…";

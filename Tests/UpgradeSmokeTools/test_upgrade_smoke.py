@@ -151,6 +151,18 @@ class UpgradeSmokePreflightTests(unittest.TestCase):
 
 
 class UpgradeSmokeLibraryTests(unittest.TestCase):
+    def test_film_row_labels_accept_optional_year_and_runtime(self):
+        script = CLI.with_name("smoke_guest.py")
+        rows = runpy.run_path(str(script))["film_row_titles"]
+        self.assertEqual(rows(
+            " AXButton | Open on Tubi\n"
+            " AXButton | Mama, Film, 2013, 1 hr, 40 min\n"
+            " AXButton | Short Film, Film, 25 min\n"
+            " AXButton | Unknown Year, Film\n"
+            " AXButton | Long Way, Film, 1998\n"
+            " AXButton | Example, Film, TV series\n"
+        ), ["Mama", "Short Film", "Unknown Year", "Long Way"])
+
     def test_collection_memberships_use_the_store_entity_numbers(self):
         with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
             smoke_test = runpy.run_path(str(CLI))["SmokeTest"]

@@ -708,6 +708,51 @@ struct LibraryTests {
     }
 
     @Test
+    func shortestFirstPersistsAndKeepsUnknownRuntimesLastWithinACollection() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration("Library", url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let collectionID: UUID
+        let titleIDs: [String]
+
+        do {
+            let store = try LibraryStore(configuration: configuration)
+            let collection = try store.createCollection(named: "Film night")
+            collectionID = collection.id
+            let runtimes: [Int?] = [5_401, 5_399, 5_400, nil, 4_800]
+            titleIDs = try runtimes.enumerated().map { index, runtime in
+                let title = try store.save(
+                    title: film(path: "movies/\(1000 + index)/film"),
+                    details: .init(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: runtime)
+                )
+                if index != 4 { try store.setMembership(true, for: title, in: collection) }
+                return title.id
+            }
+            let view = try store.saveWatchlistView(
+                named: "Shortest films under 90 minutes", search: "",
+                options: WatchlistOptions(kind: .film, sort: .shortestFirst, maximumRuntimeMinutes: 90, collectionID: collectionID)
+            )
+            try store.setPinned(true, for: view)
+        }
+
+        let store = try LibraryStore(configuration: configuration)
+        let view = try #require(store.pinnedWatchlistViews.first)
+        var options = view.options
+        #expect(options.sort == .shortestFirst)
+        #expect(options.collectionID == collectionID)
+        #expect(options.maximumRuntimeMinutes == 90)
+        let members = options.matchingMetadata(store.titles, search: view.search)
+        let limited = options.matchingRuntime(members)
+        #expect(limited.hasUnknownRuntimes)
+        #expect(options.ordered(limited.titles).map(\.id) == [titleIDs[1], titleIDs[2]])
+
+        options.maximumRuntimeMinutes = nil
+        let unlimited = options.matchingRuntime(members)
+        #expect(options.ordered(unlimited.titles).map(\.id) == [titleIDs[1], titleIDs[2], titleIDs[0], titleIDs[3]])
+    }
+
+    @Test
     func watchlistSortsByTheSelectedProviderWithUnratedTitlesLast() throws {
         let store = try makeStore()
         let first = try store.save(title: film(), details: .init(name: nil, releaseYear: 1968, imdbID: nil))

@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from smoke_guest import GuestSmokeTest, package_version, require
+from smoke_guest import GuestSmokeTest, film_row_titles, package_version, require
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -96,7 +96,7 @@ class WatchlistSmokeTest(GuestSmokeTest):
 
     def expect_rows(self, evidence, titles, decade, minimum, *, warning=False):
         def matches(tree):
-            rows = re.findall(r"^\s*AXButton \| (.+?), Film(?:, \d{4})?$", tree, re.M)
+            rows = film_row_titles(tree)
             return (
                 sorted(rows) == sorted(titles)
                 and f"AXPopUpButton | Release Decade | {decade}" in tree

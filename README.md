@@ -51,7 +51,8 @@ Version 1.8.0 adds a **Collection** filter to Smart Watchlist. Combine it with y
 - Use **Collection** to limit results and **Pick for Me** to a local collection. Choose **All Titles** to include titles from the entire Watchlist. Saved Views keep their selected collection when it is renamed. Deleting a collection resets that filter to **All Titles** in affected views and keeps their other settings and sidebar pins.
 - Choose a **Release Decade** from the years in your Watchlist. Use **Minimum IMDb Score** to show titles at or above a score, such as **7/10**. Titles with an unknown year appear under **All Decades**, and titles with an unavailable IMDb score appear when you choose **No Minimum**.
 - Set **Maximum Runtime** to find films that fit the time you have. The Watchlist switches to **Films** and hides films with unknown runtimes until you choose **No Limit**. Open a saved film’s title page in Tubi Desk to capture its runtime when Tubi provides it. The runtime limit can also be stored in a Saved View.
-- Use **Sort by** to order titles by **Date Added**, **Release Year**, **IMDb Score** or **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
+- Watchlist rows show a film’s runtime when known. Use **Shortest First** under **Sort by** to order films by runtime, with titles without a runtime at the end. You can combine the sort with **Collection** and **Maximum Runtime** and save it in a **Saved View**.
+- Other sort options include **Date Added**, **Release Year**, **IMDb Score** and **TMDB Score**. Dates and years show newest first, and scores show highest first. Titles without the selected score or release year appear last.
 - Choose **Saved Views → Save Current View…** to name the current search, filters and sort order. Choose its name from **Saved Views** to apply those settings to your current Watchlist, including after relaunch.
 - In **Saved Views**, choose **Rename View**, **Update with Current Settings** or **Delete View**, then select the view you want to change. To update a view, set the search, filters and sort order in the Watchlist first.
 - Choose **Saved Views → Pin to Sidebar** and tick a view. Select its name under **Pinned Views** in the sidebar to apply its saved settings. To remove a shortcut, clear its tick or choose **Unpin from Sidebar** from its context menu.
@@ -61,7 +62,7 @@ When you upgrade from an earlier version, Tubi Desk carries over your saved titl
 
 ### App language
 
-The native interface follows your macOS language preference, including any per-app language setting. Tubi Desk provides British, Canadian and US English and French. The embedded website uses Tubi’s own language settings.
+The native interface follows your macOS language preference, including any per-app language setting. Tubi Desk provides British, Canadian and US English, French and Spanish. The embedded website uses Tubi’s own language settings.
 
 ### Playback modes
 

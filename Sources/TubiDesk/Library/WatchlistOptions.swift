@@ -2,7 +2,7 @@ import Foundation
 
 struct WatchlistOptions: Equatable {
     enum Sort: String, CaseIterable {
-        case dateAdded, releaseYear, imdbScore, tmdbScore
+        case dateAdded, releaseYear, shortestFirst, imdbScore, tmdbScore
 
         var usesScores: Bool { self == .imdbScore || self == .tmdbScore }
     }
@@ -76,13 +76,14 @@ struct WatchlistOptions: Equatable {
         switch sort {
         case .dateAdded: titles.sorted(by: addedMostRecently)
         case .releaseYear: ordered(titles, by: \.releaseYear)
+        case .shortestFirst: ordered(titles, ascending: true, by: \.runtimeSeconds)
         case .imdbScore: ordered(titles) { scores[$0.id]?.imdb }
         case .tmdbScore: ordered(titles) { scores[$0.id]?.tmdb?.value }
         }
     }
 
     private func ordered<Value: Comparable>(
-        _ titles: [SavedTitle], by value: (SavedTitle) -> Value?
+        _ titles: [SavedTitle], ascending: Bool = false, by value: (SavedTitle) -> Value?
     ) -> [SavedTitle] {
         titles.sorted { first, second in
             let left = value(first)
@@ -90,7 +91,7 @@ struct WatchlistOptions: Equatable {
             if left == right { return addedMostRecently(first, second) }
             guard let left else { return false }
             guard let right else { return true }
-            return left > right
+            return ascending ? left < right : left > right
         }
     }
 

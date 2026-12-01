@@ -132,7 +132,7 @@ make test
 make app
 ```
 
-`make app` produces `dist/Tubi Desk.app` with a local ad-hoc signature and verifies the bundle. If your checkout lives in a synced folder, point `TUBI_DESK_OUTPUT_DIR` at a local, unsynced directory so the sync provider does not alter the signed bundle’s metadata.
+`make app` produces `dist/Tubi Desk.app` with a local ad-hoc signature by default and verifies the bundle. If your checkout lives in a synced folder, point `TUBI_DESK_OUTPUT_DIR` at a local, unsynced directory so the sync provider does not alter the signed bundle’s metadata.
 
 Run `make release-zip` to build a release archive named `Tubi-Desk-<version>-macOS-<architecture>.zip` in `dist` or the directory set by `TUBI_DESK_OUTPUT_DIR`. The ZIP includes the signed app, `LICENSE` and `THIRD-PARTY-NOTICES.md` at the top level. The notices come from the licence section above.
 
@@ -143,6 +143,91 @@ make verify-release-zip ZIP="/path/to/Tubi-Desk-1.4.0-macOS-arm64.zip"
 ```
 
 The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) tests the verifier with a temporary ad-hoc-signed app. Run the same tests locally with `python3 -B -m unittest discover -s Tests/ReleaseZipTools -v`.
+
+### Sign and notarise the standard release ZIP
+
+Use this workflow for a Developer ID release with manual GitHub updates. Install the **Developer ID Application** certificate and its matching private key in your login Keychain. Run these commands in the same Terminal session from the release checkout. Use a local, unsynced `release_root`. [Apple’s Developer ID certificate guide](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+
+#### Build the signed ZIP
+
+Run `security find-identity -v -p codesigning` and copy the full Developer ID Application identity name into `signing_identity`. Record the SHA-256 printed by the verifier, then confirm the extracted app shows a `Developer ID Application` authority, the Hardened Runtime flag and a secure `Timestamp`. [Apple’s distribution signing guide](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/)
+
+```sh
+signing_identity="Developer ID Application: Your Identity (TEAM_ID)"
+release_root="$PWD/dist"
+mkdir -p "$release_root"
+release_dir="$(mktemp -d "$release_root/developer-id.XXXXXX")"
+
+TUBI_DESK_CODE_SIGN_IDENTITY="$signing_identity" \
+  TUBI_DESK_UPDATE_PUBLIC_KEY= \
+  TUBI_DESK_OUTPUT_DIR="$release_dir/signed" make release-zip
+
+signed_zip="$(find "$release_dir/signed" -maxdepth 1 -type f -name 'Tubi-Desk-*-macOS-*.zip' -print)"
+make verify-release-zip ZIP="$signed_zip" CHECK_RESOURCES=1
+
+package_dir="$release_dir/package"
+ditto -x -k "$signed_zip" "$package_dir"
+app="$package_dir/Tubi Desk.app"
+codesign --display --verbose=4 "$app"
+```
+
+#### Submit the signed ZIP to Apple
+
+Use a saved `notarytool` Keychain profile for the signing team. To create `tubi-desk-notary` once, supply your Apple Account email and Team ID, then enter an app-specific password at the secure prompt. [Apple’s app-specific password guide](https://support.apple.com/en-gb/102654) · [Apple’s notarisation workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/)
+
+```sh
+xcrun notarytool store-credentials tubi-desk-notary \
+  --apple-id "YOUR_APPLE_ACCOUNT_EMAIL" --team-id "YOUR_TEAM_ID"
+```
+
+Submit the exact signed ZIP you verified. Copy the returned submission ID into `submission_id` and wait for Apple’s result.
+
+```sh
+notary_profile="tubi-desk-notary"
+xcrun notarytool submit "$signed_zip" --keychain-profile "$notary_profile"
+
+submission_id="SUBMISSION_ID_FROM_APPLE"
+xcrun notarytool wait "$submission_id" --keychain-profile "$notary_profile"
+xcrun notarytool log "$submission_id" --keychain-profile "$notary_profile" \
+  "$release_dir/apple-notarisation-log.json"
+```
+
+Continue when the status is `Accepted`. Review the log for issues and confirm its `sha256` matches the original signed ZIP.
+
+#### Staple the ticket and rebuild the ZIP
+
+Staple the ticket to the extracted app. Repack the whole directory so the app, `LICENSE` and `THIRD-PARTY-NOTICES.md` stay at the top level of the rebuilt ZIP. The original submission stays in `signed`.
+
+```sh
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+
+archive_name="${signed_zip##*/}"
+final_dir="$release_dir/notarised"
+mkdir "$final_dir"
+final_zip="$final_dir/$archive_name"
+ditto -c -k --sequesterRsrc "$package_dir" "$final_zip"
+```
+
+#### Verify the rebuilt ZIP and its checksum
+
+Verify the rebuilt archive and extract it again to check that the stapled ticket survived packaging. Gatekeeper should report `source=Notarized Developer ID`. Generate the SHA-256 file from the rebuilt ZIP and confirm it reports `OK`.
+
+```sh
+make verify-release-zip ZIP="$final_zip" CHECK_RESOURCES=1
+verified_dir="$release_dir/verified"
+ditto -x -k "$final_zip" "$verified_dir"
+xcrun stapler validate "$verified_dir/Tubi Desk.app"
+spctl --assess --type execute --verbose=4 "$verified_dir/Tubi Desk.app"
+
+(
+  cd "$final_dir" &&
+    shasum -a 256 "$archive_name" > "$archive_name.sha256" &&
+    shasum -a 256 -c "$archive_name.sha256"
+)
+```
+
+Use the ZIP and its new checksum from `notarised` for the guest smoke test. Publication is a separate step.
 
 ### On-demand release build
 
@@ -169,7 +254,7 @@ After signing and any notarisation, place the final ZIP in an appcast staging di
 ### Pre-release checklist
 
 - [ ] Open the [Upgrade smoke test tools workflow](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) and confirm the run for the release commit passed. On that run’s **Summary** page, check the test count and runtime under **Offline smoke tests** and **Release ZIP verification**.
-- [ ] Build with `make release-zip` and check the candidate with `make verify-release-zip ZIP="/path/to/candidate.zip"`. Confirm the archive’s architecture and record the SHA-256 printed by the verifier.
+- [ ] Build the candidate with `make release-zip` or follow the [Developer ID signing and notarisation steps](#sign-and-notarise-the-standard-release-zip). Verify the final candidate with `make verify-release-zip ZIP="/path/to/candidate.zip"`, confirm its architecture and use that ZIP and its SHA-256 for the guest checks.
 - [ ] Run the [upgrade smoke test](#pre-release-upgrade-smoke-test) in the isolated macOS guest with the previous published ZIP and this exact candidate ZIP. Confirm saved titles, Favourites, Collections and watched status survive a relaunch.
 - [ ] Run the [Watchlist filter smoke test](#pre-release-watchlist-filter-smoke-test) against this exact candidate ZIP. Confirm Release Decade and Minimum IMDb Score work together and the pinned view restores both filters after an app restart.
 

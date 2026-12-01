@@ -5,9 +5,8 @@ project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_dir"
 
 update_public_key="${TUBI_DESK_UPDATE_PUBLIC_KEY:-}"
-sign_identity=-
+sign_identity="${TUBI_DESK_CODE_SIGN_IDENTITY:--}"
 if [[ -n "$update_public_key" ]]; then
-    sign_identity="${TUBI_DESK_CODE_SIGN_IDENTITY:-}"
     if [[ ! "$update_public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
         printf '%s\n' 'TUBI_DESK_UPDATE_PUBLIC_KEY must be a base64-encoded Ed25519 public key.' >&2
         exit 1

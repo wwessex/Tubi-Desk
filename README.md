@@ -2,7 +2,9 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.11.0 adds **Quick Open**. Press **Command–K** to search saved titles, Collections and Saved Views together. Include a release year to distinguish same-name titles, or open a Saved View to apply its search, filters and sort order.
+Version 1.11.1 brings **Developer ID signing and Apple notarisation** to the standard GitHub ZIP. On first launch after download, macOS may ask you to confirm opening Tubi Desk.
+
+Press **Command–K** to open **Quick Open** and search saved titles, Collections and Saved Views together. Include a release year to distinguish same-name titles, or open a Saved View to apply its search, filters and sort order.
 
 ## Screenshots
 
@@ -106,7 +108,7 @@ The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose
 3. Quit Tubi Desk if it’s running, then double-click the ZIP in Finder to extract **Tubi Desk.app**.
 4. Drag the app into **Applications**, or into the folder where you keep your existing copy. Choose **Replace** if prompted, then open Tubi Desk.
 
-macOS may block the first launch of the ad-hoc-signed app. If you see a Gatekeeper alert, verify the download’s source and checksum before following Apple’s instructions. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-gb/102445)
+macOS may block the first launch of an older ad-hoc-signed release. If you see a Gatekeeper alert, verify the download’s source and checksum before following Apple’s instructions. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-gb/102445)
 
 ## Licence and third-party materials
 

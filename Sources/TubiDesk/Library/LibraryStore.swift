@@ -11,12 +11,14 @@ final class SavedTitle {
     fileprivate(set) var releaseYear: Int?
     fileprivate(set) var imdbID: String?
     fileprivate(set) var runtimeSeconds: Int?
+    fileprivate var watchNextPosition: Int?
     fileprivate(set) var dateAdded: Date
     fileprivate(set) var collections: [TitleCollection] = []
     private var kindValue: String
 
     var kind: TubiSite.TitlePage.Kind? { TubiSite.TitlePage.Kind(rawValue: kindValue) }
     var isWatched: Bool { watched == true }
+    var isInWatchNext: Bool { watchNextPosition != nil }
     var releaseDecade: Int? { releaseYear.map { ($0 / 10) * 10 } }
     var runtimeMinutes: Int? { runtimeSeconds.map { ($0 + 59) / 60 } }
 
@@ -136,11 +138,31 @@ enum LibraryError: LocalizedError, Equatable {
 @MainActor
 @Observable
 final class LibraryStore {
+    enum WatchNextMove: Int {
+        case up = -1
+        case down = 1
+    }
+
     private(set) var titles: [SavedTitle]
     private(set) var collections: [TitleCollection]
     private(set) var watchlistViews: [SavedWatchlistView]
 
     var pinnedWatchlistViews: [SavedWatchlistView] { watchlistViews.filter(\.isPinned) }
+
+    var watchNextTitles: [SavedTitle] {
+        titles.compactMap { title in
+            title.watchNextPosition.map { (position: $0, title: title) }
+        }
+        .sorted { ($0.position, $0.title.id) < ($1.position, $1.title.id) }
+        .map(\.title)
+    }
+
+    var watchNextKnownFilmRuntimeSeconds: Int? {
+        let runtimes = titles.compactMap { title in
+            title.isInWatchNext && title.kind == .film ? title.runtimeSeconds : nil
+        }
+        return runtimes.isEmpty ? nil : runtimes.reduce(0, +)
+    }
 
     private let context: ModelContext
 
@@ -219,6 +241,36 @@ final class LibraryStore {
         context.delete(title)
         try saveChanges()
         titles.remove(at: index)
+    }
+
+    func addToWatchNext(_ title: SavedTitle) throws {
+        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
+        guard !title.isInWatchNext else { return }
+        try saveWatchNextOrder(watchNextTitles + [title])
+    }
+
+    func removeFromWatchNext(_ title: SavedTitle) throws {
+        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
+        guard title.isInWatchNext else { return }
+        title.watchNextPosition = nil
+        try saveChanges()
+    }
+
+    func moveInWatchNext(_ title: SavedTitle, _ move: WatchNextMove) throws {
+        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
+        var queue = watchNextTitles
+        guard let index = queue.firstIndex(where: { $0 === title }) else { return }
+        let neighbour = index + move.rawValue
+        guard queue.indices.contains(neighbour) else { return }
+        queue.swapAt(index, neighbour)
+        try saveWatchNextOrder(queue)
+    }
+
+    private func saveWatchNextOrder(_ queue: [SavedTitle]) throws {
+        for (index, title) in queue.enumerated() where title.watchNextPosition != index {
+            title.watchNextPosition = index
+        }
+        try saveChanges()
     }
 
     func setFavourite(_ favourite: Bool, for title: SavedTitle) throws {

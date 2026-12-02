@@ -6,7 +6,7 @@ struct DeskWindow: View {
     let autoplayEnabled: Bool
 
     enum Destination: Hashable {
-        case discover, website, watchlist, favourites, collection(UUID)
+        case discover, website, watchlist, watchNext, favourites, collection(UUID)
     }
 
     enum Editor: Identifiable {
@@ -109,7 +109,11 @@ struct DeskWindow: View {
                 performLibraryAction { try $0.remove(title) }
             }
         } message: { title in
-            Text("“\(title.name)” will also be removed from your favourites and collections.")
+            if title.isInWatchNext {
+                Text("“\(title.name)” will also be removed from Watch Next, your favourites and collections.")
+            } else {
+                Text("“\(title.name)” will also be removed from your favourites and collections.")
+            }
         }
         .tint(DeskTheme.accent)
     }
@@ -261,6 +265,7 @@ struct DeskWindow: View {
 
                 Section("On This Mac") {
                     Label("Watchlist", systemImage: "bookmark").tag(Destination.watchlist)
+                    Label("Watch Next", systemImage: "list.number").tag(Destination.watchNext)
                     Label("Favourites", systemImage: "heart").tag(Destination.favourites)
                 }
 
@@ -338,22 +343,31 @@ struct DeskWindow: View {
         case .website:
             BrowserPane(browser: browser, openInBrowser: openInBrowser)
                 .id(ObjectIdentifier(browser))
-        case .watchlist, .favourites, .collection:
+        case .watchlist, .watchNext, .favourites, .collection:
             if let library {
-                LibraryView(
-                    destination: destination ?? .watchlist,
-                    savedViewToOpen: $savedViewToOpen,
-                    library: library,
-                    ratings: ratings,
-                    open: openSite,
-                    browse: { destination = .discover },
-                    showWatchlist: { destination = .watchlist },
-                    renameCollection: { editor = .renameCollection($0) },
-                    deleteCollection: { pendingCollectionDeletion = $0 },
-                    removeTitle: { pendingTitleRemoval = $0 },
-                    reportError: { operationError = $0.localizedDescription }
-                )
-                .id(destination)
+                if destination == .watchNext {
+                    WatchNextView(
+                        library: library,
+                        open: openSite,
+                        showWatchlist: { destination = .watchlist },
+                        reportError: { operationError = $0.localizedDescription }
+                    )
+                } else {
+                    LibraryView(
+                        destination: destination ?? .watchlist,
+                        savedViewToOpen: $savedViewToOpen,
+                        library: library,
+                        ratings: ratings,
+                        open: openSite,
+                        browse: { destination = .discover },
+                        showWatchlist: { destination = .watchlist },
+                        renameCollection: { editor = .renameCollection($0) },
+                        deleteCollection: { pendingCollectionDeletion = $0 },
+                        removeTitle: { pendingTitleRemoval = $0 },
+                        reportError: { operationError = $0.localizedDescription }
+                    )
+                    .id(destination)
+                }
             } else if let libraryLoadError {
                 ContentUnavailableView {
                     Label("Library Unavailable", systemImage: "externaldrive.badge.exclamationmark")

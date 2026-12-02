@@ -660,6 +660,11 @@ struct LibraryView: View {
             .help(isFavourite ? Text("Remove from Favourites") : Text("Add to Favourites"))
 
             Menu {
+                if title.isInWatchNext {
+                    Button("Remove from Watch Next") { perform { try library.removeFromWatchNext(title) } }
+                } else {
+                    Button("Add to Watch Next") { perform { try library.addToWatchNext(title) } }
+                }
                 if !library.collections.isEmpty {
                     Section("Collections") {
                         ForEach(library.collections) { collection in

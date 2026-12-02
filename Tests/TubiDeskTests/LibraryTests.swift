@@ -6,6 +6,123 @@ import Testing
 @Suite @MainActor
 struct LibraryTests {
     @Test
+    func watchNextKeepsUniqueTitlesInQueueOrder() throws {
+        let store = try makeStore()
+        let first = try store.save(title: film())
+        let second = try store.save(title: film(path: "movies/763654/the-general"))
+        let third = try store.save(title: film(path: "movies/585218/mama"))
+
+        try store.addToWatchNext(first)
+        try store.addToWatchNext(second)
+        try store.addToWatchNext(third)
+        try store.addToWatchNext(first)
+        try store.moveInWatchNext(first, .up)
+        try store.moveInWatchNext(third, .down)
+        #expect(store.watchNextTitles.map(\.id) == [first.id, second.id, third.id])
+
+        try store.moveInWatchNext(second, .up)
+        #expect(store.watchNextTitles.first?.url == second.url)
+        try store.moveInWatchNext(first, .down)
+        #expect(store.watchNextTitles.map(\.id) == [second.id, third.id, first.id])
+
+        try store.removeFromWatchNext(third)
+        #expect(store.savedTitle(id: third.id) === third)
+        try store.addToWatchNext(third)
+        #expect(store.watchNextTitles.map(\.id) == [second.id, first.id, third.id])
+    }
+
+    @Test
+    func watchNextTotalsOnlyKnownQueuedFilmRuntimes() throws {
+        let store = try makeStore()
+        let unknownPage = try film(path: "movies/585218/mama")
+        let unknown = try store.save(title: unknownPage)
+        let episode = try store.save(
+            title: film(path: "tv-shows/380852/s01-e01-yesterday-s-jam"),
+            details: TubiTitleDetails(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: 1_800)
+        )
+        let unqueued = try store.save(
+            title: film(path: "movies/100048003/black-friday"),
+            details: TubiTitleDetails(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: 5_040)
+        )
+        let known = try store.save(
+            title: film(),
+            details: TubiTitleDetails(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: 3_601)
+        )
+
+        try store.addToWatchNext(unknown)
+        try store.addToWatchNext(episode)
+        #expect(store.watchNextKnownFilmRuntimeSeconds == nil)
+
+        try store.addToWatchNext(known)
+        #expect(store.watchNextKnownFilmRuntimeSeconds == 3_601)
+        try store.updateDetails(
+            TubiTitleDetails(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: 61), for: unknownPage
+        )
+        #expect(store.watchNextKnownFilmRuntimeSeconds == 3_662)
+        #expect(!unqueued.isInWatchNext)
+    }
+
+    @Test
+    func watchNextOrderAndWatchlistRemovalPersistWhenTheStoreReopens() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration(url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let first = try film()
+        let second = try film(path: "movies/763654/the-general")
+
+        do {
+            let store = try LibraryStore(configuration: configuration)
+            let savedFirst = try store.save(title: first)
+            let savedSecond = try store.save(title: second)
+            try store.addToWatchNext(savedFirst)
+            try store.addToWatchNext(savedSecond)
+            try store.moveInWatchNext(savedSecond, .up)
+        }
+
+        do {
+            let store = try LibraryStore(configuration: configuration)
+            #expect(store.watchNextTitles.map(\.id) == [second.id, first.id])
+            try store.remove(try #require(store.savedTitle(id: second.id)))
+            #expect(store.watchNextTitles.map(\.id) == [first.id])
+        }
+
+        let reopened = try LibraryStore(configuration: configuration)
+        #expect(reopened.watchNextTitles.map(\.id) == [first.id])
+        #expect(reopened.savedTitle(id: second.id) == nil)
+        let savedAgain = try reopened.save(title: second)
+        #expect(!savedAgain.isInWatchNext)
+    }
+
+    @Test
+    func failedWatchNextWritesRollBackTheQueue() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let storeURL = folder.appending(component: "Library.store")
+        let first = try film()
+        let second = try film(path: "movies/763654/the-general")
+        let third = try film(path: "movies/585218/mama")
+
+        do {
+            let store = try LibraryStore(configuration: ModelConfiguration(url: storeURL, cloudKitDatabase: .none))
+            try store.addToWatchNext(store.save(title: first))
+            try store.addToWatchNext(store.save(title: second))
+            try store.save(title: third)
+        }
+
+        let readOnly = try LibraryStore(configuration: ModelConfiguration(url: storeURL, allowsSave: false, cloudKitDatabase: .none))
+        let queued = try #require(readOnly.savedTitle(id: first.id))
+        let unqueued = try #require(readOnly.savedTitle(id: third.id))
+        #expect(throws: (any Error).self) { try readOnly.moveInWatchNext(queued, .down) }
+        #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
+        #expect(throws: (any Error).self) { try readOnly.removeFromWatchNext(queued) }
+        #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
+        #expect(throws: (any Error).self) { try readOnly.addToWatchNext(unqueued) }
+        #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
+    }
+
+    @Test
     func savingTheSameTitleKeepsOneWatchlistEntry() throws {
         let store = try makeStore()
         let title = try film()

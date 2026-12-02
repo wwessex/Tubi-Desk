@@ -344,14 +344,14 @@ The runner prints a report directory with `report.json` and accessibility snapsh
 
 ### Post-release smoke test
 
-After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. To test v1.11.0, download `Tubi-Desk-1.10.0-macOS-arm64.zip` and its matching `.zip.sha256` file from the published v1.10.0 release. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Published v1.10.0 release and assets](https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.10.0)
+After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. To test v1.11.2, download `Tubi-Desk-1.11.1-macOS-arm64.zip` and its matching `.zip.sha256` file from the published v1.11.1 release. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Published v1.11.1 release and assets](https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.11.1)
 
 Use `--preflight-only` to check the ZIP on the host without starting the guest or mounting a shared directory. This validates the archive and its app metadata, including the Tubi Desk bundle identifier, manual update configuration and version relative to the expected release. It prints the version, build number and SHA-256, and exits non-zero if validation fails.
 
 ```sh
 python3 -B scripts/post-release-smoke.py --preflight-only \
-  --sha256-file /path/to/Tubi-Desk-1.10.0-macOS-arm64.zip.sha256 \
-  /path/to/Tubi-Desk-1.10.0-macOS-arm64.zip v1.11.0
+  --sha256-file /path/to/Tubi-Desk-1.11.1-macOS-arm64.zip.sha256 \
+  /path/to/Tubi-Desk-1.11.1-macOS-arm64.zip v1.11.2
 ```
 
 Add `--json` to write a JSON report to standard output. Redirect it with `> preflight-report.json` to save it. The report includes `expectedTag`, the `checks["Test build"]` result and any validation `error`. It includes the version, build and computed SHA-256 under `testBuild` once those values are available, and `expectedSHA256` once the checksum file is parsed. A failed validation still prints a diagnostic to standard error and exits with status 1.
@@ -362,8 +362,8 @@ Use the [same isolated guest and helper setup](#pre-release-upgrade-smoke-test),
 python3 -B scripts/post-release-smoke.py \
   --guest "$qa_share/guest" \
   --share "$qa_share" \
-  --sha256-file /path/to/Tubi-Desk-1.10.0-macOS-arm64.zip.sha256 \
-  /path/to/Tubi-Desk-1.10.0-macOS-arm64.zip v1.11.0
+  --sha256-file /path/to/Tubi-Desk-1.11.1-macOS-arm64.zip.sha256 \
+  /path/to/Tubi-Desk-1.11.1-macOS-arm64.zip v1.11.2
 ```
 
 Both modes accept the optional `--sha256-file` with a single SHA-256 entry and exit with an error if the file is invalid or the checksum differs. The guest run verifies the staged ZIP before contacting the guest.

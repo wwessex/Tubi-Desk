@@ -11,3 +11,12 @@
 "Save a title to Watchlist and select its heart to favourite it on this Mac." = "Save a title to Watchlist and select its heart to favorite it on this Mac.";
 "“%@” will also be removed from your favourites and collections." = "“%@” will also be removed from your favorites and collections.";
 "“%@” will also be removed from Watch Next, your favourites and collections." = "“%@” will also be removed from Watch Next, your favorites and collections.";
+
+/* Watch Next in the library backup preview */
+"Current queue" = "Current queue";
+"After merging" = "After merging";
+"Already queued" = "Already queued";
+"Titles to append" = "Titles to append";
+"Your Watch Next queue stays in its current order." = "Your Watch Next queue stays in its current order.";
+"Your existing Watch Next order stays in place. Missing titles are appended in backup order." = "Your existing Watch Next order stays in place. Missing titles are appended in backup order.";
+"This backup uses an older format. Your current Watch Next queue stays in place." = "This backup uses an older format. Your current Watch Next queue stays in place.";

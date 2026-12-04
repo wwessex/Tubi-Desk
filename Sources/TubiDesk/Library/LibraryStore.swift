@@ -23,16 +23,24 @@ final class SavedTitle {
     var runtimeMinutes: Int? { runtimeSeconds.map { ($0 + 59) / 60 } }
 
     var displayName: String {
+        Self.displayName(name: name, releaseYear: releaseYear)
+    }
+
+    var displayNameWithYear: String {
+        Self.displayNameWithYear(name: name, releaseYear: releaseYear)
+    }
+
+    static func displayNameWithYear(name: String, releaseYear: Int?) -> String {
+        guard let releaseYear else { return name }
+        return "\(displayName(name: name, releaseYear: releaseYear)) (\(releaseYear))"
+    }
+
+    private static func displayName(name: String, releaseYear: Int?) -> String {
         if let releaseYear {
             let suffix = " (\(releaseYear))"
             if name.hasSuffix(suffix), name.count > suffix.count { return String(name.dropLast(suffix.count)) }
         }
         return name
-    }
-
-    var displayNameWithYear: String {
-        guard let releaseYear else { return displayName }
-        return "\(displayName) (\(releaseYear))"
     }
 
     fileprivate init(title: TubiSite.TitlePage, name: String, details: TubiTitleDetails?) {
@@ -267,10 +275,14 @@ final class LibraryStore {
     }
 
     private func saveWatchNextOrder(_ queue: [SavedTitle]) throws {
+        assignWatchNextPositions(queue)
+        try saveChanges()
+    }
+
+    private func assignWatchNextPositions(_ queue: [SavedTitle]) {
         for (index, title) in queue.enumerated() where title.watchNextPosition != index {
             title.watchNextPosition = index
         }
-        try saveChanges()
     }
 
     func setFavourite(_ favourite: Bool, for title: SavedTitle) throws {
@@ -451,20 +463,22 @@ extension LibraryStore {
                     id: $0.id, name: $0.name, search: $0.search, options: availableWatchlistOptions($0.options),
                     isPinned: $0.isPinned
                 )
-            }
+            },
+            watchNextTitleIDs: watchNextTitles.map(\.id)
         )
     }
 
-    func previewMerge(_ backup: LibraryBackup) throws -> LibraryBackup.MergePlan.Summary {
-        try backup.planMerge(into: makeBackup()).summary
+    func previewMerge(_ backup: LibraryBackup) throws -> LibraryBackup.MergePlan {
+        try backup.planMerge(into: makeBackup())
     }
 
     // Replan against the current store so a stale preview can be shown again before any write.
     func merge(
-        _ backup: LibraryBackup, expecting expected: LibraryBackup.MergePlan.Summary
-    ) throws -> LibraryBackup.MergePlan.Summary {
-        let plan = try backup.planMerge(into: makeBackup())
-        guard plan.summary == expected, plan.summary.hasChanges else { return plan.summary }
+        _ backup: LibraryBackup, expecting expected: LibraryBackup.MergePlan
+    ) throws -> LibraryBackup.MergeResult {
+        let plan = try previewMerge(backup)
+        guard plan == expected else { return .previewChanged(plan) }
+        guard plan.summary.hasChanges else { return .noChanges }
 
         var titlesByID = Dictionary(uniqueKeysWithValues: titles.map { ($0.id, $0) })
         var collectionsByID = Dictionary(uniqueKeysWithValues: collections.map { ($0.id, $0) })
@@ -517,6 +531,14 @@ extension LibraryStore {
                 view.pinned = record.isPinned ? true : nil
             }
 
+            if let queue = plan.watchNext, !queue.appended.isEmpty {
+                let orderedTitles = try queue.projectedTitleIDs.map { id in
+                    guard let title = titlesByID[id] else { throw LibraryBackupError.invalidBackup }
+                    return title
+                }
+                assignWatchNextPositions(orderedTitles)
+            }
+
             try context.save()
         } catch {
             context.rollback()
@@ -530,6 +552,6 @@ extension LibraryStore {
         watchlistViews = Array(viewsByID.values)
         sortCollections()
         sortWatchlistViews()
-        return plan.summary
+        return .applied
     }
 }

@@ -14,7 +14,7 @@ struct DeskWindow: View {
         case quickOpen
         case newCollection
         case renameCollection(TitleCollection)
-        case restoreLibrary(LibraryBackup, LibraryBackup.MergePlan.Summary, filename: String)
+        case restoreLibrary(LibraryBackup, LibraryBackup.MergePlan, filename: String)
 
         var id: String {
             switch self {
@@ -168,8 +168,8 @@ struct DeskWindow: View {
             if let library {
                 QuickOpenPanel(library: library, open: openLibraryItem)
             }
-        case .restoreLibrary(let backup, let summary, let filename):
-            LibraryBackupPreview(filename: filename, summary: summary) { expected in
+        case .restoreLibrary(let backup, let plan, let filename):
+            LibraryBackupPreview(filename: filename, plan: plan) { expected in
                 guard let library else { throw DeskError.libraryUnavailable }
                 return try library.merge(backup, expecting: expected)
             }
@@ -609,8 +609,8 @@ struct DeskWindow: View {
             do {
                 let url = try result.get()
                 let backup = try await Task.detached { try LibraryBackup.read(from: url) }.value
-                let summary = try library.previewMerge(backup)
-                editor = .restoreLibrary(backup, summary, filename: url.lastPathComponent)
+                let plan = try library.previewMerge(backup)
+                editor = .restoreLibrary(backup, plan, filename: url.lastPathComponent)
             } catch {
                 operationError = error.localizedDescription
             }

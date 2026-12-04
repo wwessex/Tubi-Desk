@@ -76,11 +76,15 @@ Press **Command–K** or choose **File → Quick Open…** to search saved title
 
 ### Back up and restore your library
 
-Choose **File → Back Up Library…** to save a portable JSON file. It includes your local Watchlist and its saved title details, Favourites, Collections, watched status, and Saved Views with their filters and sidebar pins. Your Tubi account, viewing history, settings and credentials are separate from the backup.
+Choose **File → Back Up Library…** to save a portable JSON file. It includes your local Watchlist and its saved title details, Favourites, Collections, watched status, Saved Views with their filters and sidebar pins, and the titles and order of your Watch Next queue. Your Tubi account, viewing history, browser data, settings and credentials are separate from the backup.
 
 On either Mac, choose **File → Restore Library…** and select the backup. Review the counts of items to add or update, then choose **Merge Library** to apply the changes or **Cancel** to leave the library as it is. An empty library receives everything in the backup. A populated library keeps its existing items.
 
 Titles are matched by their Tubi catalogue ID. A merge fills in missing title details and adds Favourites and watched marks from the backup. Collections with the same ID or name are combined. A Saved View with the same ID keeps its current settings and can regain a sidebar pin from the backup. A separate view with the same name gets a numbered suffix. Reopening the same backup after a merge shows no further changes.
+
+Watch Next keeps the order of the queue on this Mac. The preview lists which missing titles will be appended, in backup order. Restoring into an empty library recreates the backed-up queue in full. An empty backup queue leaves your current queue in place. Importing an older backup can re-add a title you removed from Watch Next if the title is still queued in that backup.
+
+New exports use backup format version 2, which stores the ordered Watch Next title IDs. Version 1 backups still restore their original library data and leave Watch Next as it is. Older Tubi Desk builds that only support version 1 reject version 2 backups.
 
 ### App language
 

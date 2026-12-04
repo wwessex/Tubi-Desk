@@ -117,6 +117,21 @@ private func safariTabs(in element: AXUIElement, depth: Int = 0) -> [AXUIElement
     return children(element).flatMap { safariTabs(in: $0, depth: depth + 1) }
 }
 
+private func selectSafariReleasesTab() {
+    let safariID = "com.apple.Safari"
+    guard defaultBrowserID() == safariID,
+          let safari = NSWorkspace.shared.frontmostApplication, safari.bundleIdentifier == safariID,
+          let window = focusedWindow(of: AXUIElementCreateApplication(safari.processIdentifier)) else {
+        fail("Safari must be the active default browser in the guest.", code: 4)
+    }
+    guard let tab = safariTabs(in: window).first(where: {
+        name($0, kAXTitleAttribute) == "Releases · wwessex/Tubi-Desk-macOS · GitHub"
+    }) else {
+        fail("Could not find the existing Tubi Desk releases tab in Safari’s active window.", code: 6)
+    }
+    checked(AXUIElementPerformAction(tab, kAXPressAction as CFString), action: "Safari tab press")
+}
+
 private func safariDiagnostics(expectedURL: String) throws {
     guard let release = URL(string: expectedURL), release.scheme == "https", release.host == "github.com",
           release.pathComponents.dropLast() == ["/", "wwessex", "Tubi-Desk-macOS", "releases", "tag"] else {
@@ -184,6 +199,10 @@ struct GuestAccessibility {
         }
         if args.count == 2, args[0] == "safari-diagnostics" {
             try safariDiagnostics(expectedURL: args[1])
+            return
+        }
+        if args == ["safari-select-releases-tab"] {
+            selectSafariReleasesTab()
             return
         }
         guard args.count >= 2, [tubiDeskBundle, securityAgent].contains(args[1]) else {

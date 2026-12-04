@@ -384,6 +384,20 @@ The command prints separate results for both controls and writes `report.json` w
 
 If **View on GitHub** times out after 25 seconds, the report includes `safariDiagnostics` with Safari’s selected address and whether another accessible Safari tab matches the expected release. A `matchSource` of `tabTitle` indicates a match based on the title exposed by Safari. The check still requires the exact release URL in the active browser page within the timeout.
 
+#### Controlled Safari background-tab check
+
+Use the same isolated guest, read-only share and rebuilt guest helpers as the standard smoke test. Set Safari as the guest’s default browser, use an English desktop session and quit Tubi Desk in the guest before starting. The command sends the real **View on GitHub** click and keeps the existing releases-list tab selected while the tagged release is in another tab. Run it when you need to exercise the timeout diagnostics.
+
+```sh
+python3 -B scripts/post-release-safari-timeout-qa.py \
+  --guest "$qa_share/guest" \
+  --share "$qa_share" \
+  --sha256-file /path/to/Tubi-Desk-1.12.0-macOS-arm64.zip.sha256 \
+  /path/to/Tubi-Desk-1.12.0-macOS-arm64.zip v1.12.1
+```
+
+The QA command exits successfully when the standard smoke test fails at **View on GitHub** after the real 25-second deadline, records the releases list as Safari’s selected address and finds the expected release in another tab. It also compares the guest library fingerprint before and after restoration. The printed evidence directory contains the smoke log, Safari control trace and fingerprints. The log identifies the standard smoke test’s JSON report and, if needed, its [guest restoration command](#pre-release-upgrade-smoke-test).
+
 ## Live service checks
 
 The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.

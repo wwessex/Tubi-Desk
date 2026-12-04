@@ -382,6 +382,8 @@ The command checks that **Update Available** names the expected version and that
 
 The command prints separate results for both controls and writes `report.json` with the input build and SHA-256, expected tag and URL, and the URL observed in the browser. Any failed or incomplete check exits non-zero. Use `--guest-share` if the guest mount differs from `/Volumes/My Shared Files/QA`.
 
+If **View on GitHub** times out after 25 seconds, the report includes `safariDiagnostics` with Safari’s selected address and whether another accessible Safari tab matches the expected release. A `matchSource` of `tabTitle` indicates a match based on the title exposed by Safari. The check still requires the exact release URL in the active browser page within the timeout.
+
 ## Live service checks
 
 The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.

@@ -69,6 +69,40 @@ class PostReleaseSmokeTest(GuestSmokeTest):
             time.sleep(0.25)
         return browser, observed_url
 
+    def record_safari_diagnostics(self):
+        diagnostics = {"selectedURL": None, "expectedReleaseInAnotherTab": None}
+        self.report["safariDiagnostics"] = diagnostics
+        try:
+            payload = self.guest(
+                self.share / "guest-ax-autoplay", "safari-diagnostics", self.report["expectedURL"], timeout=5
+            )
+            snapshot = json.loads(payload)
+            if not isinstance(snapshot, dict):
+                raise ValueError("The helper returned invalid Safari diagnostics.")
+            selected_url = snapshot.get("selectedURL")
+            other_tab = snapshot.get("expectedReleaseInAnotherTab")
+            match_source = snapshot.get("matchSource")
+            if ((selected_url is not None and not isinstance(selected_url, str))
+                    or (other_tab is not None and not isinstance(other_tab, bool))
+                    or match_source not in (None, "tabURL", "tabTitle")):
+                raise ValueError("The helper returned invalid Safari diagnostics.")
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+            diagnostics["error"] = str(error)
+            print(f"Safari diagnostics unavailable. {error}", flush=True)
+            return
+
+        diagnostics.update(selectedURL=selected_url, expectedReleaseInAnotherTab=other_tab)
+        if match_source is not None:
+            diagnostics["matchSource"] = match_source
+        print(f"Safari selected URL after timeout {selected_url or 'unavailable'}", flush=True)
+        if other_tab is True:
+            evidence = {"tabTitle": " by tab title", "tabURL": " by tab URL"}.get(match_source, "")
+            print(f"Expected release found in another Safari tab{evidence}.", flush=True)
+        elif other_tab is False:
+            print("No other accessible Safari tab matched the expected release.", flush=True)
+        else:
+            print("Could not inspect Safari’s other tabs for the expected release.", flush=True)
+
     def run(self, archive, sha256):
         checks = self.report["checks"]
         guest_archive = self.share / self.report_dir.name / archive.name
@@ -102,6 +136,8 @@ class PostReleaseSmokeTest(GuestSmokeTest):
         browser, url = self.wait_for_browser(self.report["expectedURL"])
         self.report["browser"] = browser
         self.report["observedURL"] = url
+        if url != self.report["expectedURL"]:
+            self.record_safari_diagnostics()
         require(url == self.report["expectedURL"],
                 f"Expected {self.report['expectedURL']} in the guest browser. Observed {url or 'no accessible page'}.")
         checks[self.checkpoint] = "PASS"

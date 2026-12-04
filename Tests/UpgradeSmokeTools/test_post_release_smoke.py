@@ -146,7 +146,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
 
         self.sha256 = hashlib.sha256(self.archive.read_bytes()).hexdigest()
 
-    def run_cli(self, browser_url, *, advance_browser_clock=False, checksum_contents=None):
+    def run_cli(self, browser_url, *, advance_browser_clock=False, checksum_contents=None, safari_diagnostics=None):
         workspace = self.workspace
         checksum_args = []
         if checksum_contents is not None:
@@ -155,6 +155,11 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
             checksum_args = ["--sha256-file", str(checksum_file)]
 
         guest = self.guest
+        diagnostics_response = (
+            "printf '%s\\n' 'This helper has no Safari diagnostic command.' >&2; exit 2"
+            if safari_diagnostics is None
+            else f"printf '%s\\n' {shlex.quote(json.dumps(safari_diagnostics))}"
+        )
         self.library.write_text("original library\n", encoding="utf-8")
         guest.write_text("#!/bin/sh\n" + dedent(f"""\
             set -eu
@@ -189,6 +194,11 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
                             url='{RELEASES}'
                             if [ -f "$0.clicked" ]; then url='{browser_url}'; fi
                             printf 'Safari\\n%s\\n' "$url" ;;
+                        safari-diagnostics)
+                            test -f "$0.clicked"
+                            test "$3" = '{EXPECTED_URL}'
+                            printf '%s\\n' 'safari-diagnostics' >> "$0.calls"
+                            {diagnostics_response} ;;
                         menu)
                             test "$4" = 'Check for Updates…'
                             printf 'Menu item enabled 1\\nMenu press 0\\n' ;;
@@ -226,6 +236,15 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
 
                 main = script["main"]
                 main.__globals__["time"] = SimpleNamespace(monotonic=lambda: clock.elapsed, sleep=advance)
+                test_class = script["PostReleaseSmokeTest"]
+                run_guest = test_class.guest
+
+                def check_diagnostics_timing(self, *args, **kwargs):
+                    if len(args) > 1 and args[1] == "safari-diagnostics":
+                        assert clock.elapsed == 25, f"Diagnostics ran at {clock.elapsed}s."
+                    return run_guest(self, *args, **kwargs)
+
+                test_class.guest = check_diagnostics_timing
                 exit_status = main()
                 assert clock.elapsed == 25, f"Expected the browser deadline to expire, elapsed {clock.elapsed}s."
                 raise SystemExit(exit_status)
@@ -347,6 +366,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(report["expectedURL"], EXPECTED_URL)
         self.assertEqual(report["observedURL"], EXPECTED_URL)
+        self.assertNotIn("safariDiagnostics", report)
         self.assertEqual(report["checks"], {
             "Test build": "PASS",
             "Update Available": "PASS",
@@ -408,7 +428,8 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
 
     def test_wrong_release_url_reports_failure_and_restores_library(self):
         wrong_url = RELEASES + "/tag/v1.6.0"
-        result, report_path = self.run_cli(wrong_url, advance_browser_clock=True)
+        diagnostics = {"selectedURL": wrong_url, "expectedReleaseInAnotherTab": False}
+        result, report_path = self.run_cli(wrong_url, advance_browser_clock=True, safari_diagnostics=diagnostics)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(result.stderr, "")
         report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -416,6 +437,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.assertEqual(report["expectedURL"], EXPECTED_URL)
         self.assertEqual(report["observedURL"], wrong_url)
         self.assertEqual(report["browser"], "Safari")
+        self.assertEqual(report["safariDiagnostics"], diagnostics)
         self.assertEqual(report["checks"], {
             "Test build": "PASS",
             "Update Available": "PASS",
@@ -426,10 +448,49 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.assertIsNone(report["restore_error"])
         self.assertEqual(
             self.guest.with_suffix(".calls").read_text(encoding="utf-8").splitlines(),
-            ["prepare-update", "launch", "View on GitHub", "restore"],
+            ["prepare-update", "launch", "View on GitHub", "safari-diagnostics", "restore"],
         )
         self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
         self.assertFalse(self.guest.with_suffix(".backup").exists())
+
+    def test_background_release_tab_is_reported_and_keeps_the_check_failed(self):
+        diagnostics = {
+            "selectedURL": RELEASES,
+            "expectedReleaseInAnotherTab": True,
+            "matchSource": "tabTitle",
+        }
+        result, report_path = self.run_cli(RELEASES, advance_browser_clock=True, safari_diagnostics=diagnostics)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"Safari selected URL after timeout {RELEASES}", result.stdout)
+        self.assertIn("Expected release found in another Safari tab by tab title.", result.stdout)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["safariDiagnostics"], diagnostics)
+        self.assertEqual(report["observedURL"], RELEASES)
+        self.assertEqual(report["checks"]["View on GitHub"], "FAIL")
+        self.assertEqual(report["checks"]["Guest library restoration"], "PASS")
+
+    def test_release_selected_after_timeout_does_not_change_the_result(self):
+        diagnostics = {"selectedURL": EXPECTED_URL, "expectedReleaseInAnotherTab": False}
+        result, report_path = self.run_cli(RELEASES, advance_browser_clock=True, safari_diagnostics=diagnostics)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["observedURL"], RELEASES)
+        self.assertEqual(report["safariDiagnostics"], diagnostics)
+        self.assertEqual(report["checks"]["View on GitHub"], "FAIL")
+
+    def test_unavailable_safari_diagnostics_preserve_the_original_error_and_restoration(self):
+        result, report_path = self.run_cli(RELEASES, advance_browser_clock=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Safari diagnostics unavailable.", result.stdout)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["error"], f"Expected {EXPECTED_URL} in the guest browser. Observed {RELEASES}.")
+        self.assertEqual(report["safariDiagnostics"], {
+            "selectedURL": None,
+            "expectedReleaseInAnotherTab": None,
+            "error": "Guest command failed (2). This helper has no Safari diagnostic command.",
+        })
+        self.assertEqual(report["checks"]["Guest library restoration"], "PASS")
+        self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
 
     def test_failed_library_restoration_reports_error_and_recovery_command(self):
         self.guest.with_suffix(".fail-restore").touch()

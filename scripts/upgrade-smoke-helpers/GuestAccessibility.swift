@@ -66,30 +66,104 @@ private func point(_ element: AXUIElement) {
     print(Int(position.x + size.width / 2), Int(position.y + size.height / 2))
 }
 
-private func browserPage() {
-    let workspace = NSWorkspace.shared
+private func defaultBrowserID() -> String? {
     guard let https = URL(string: "https://github.com"),
-          let applicationURL = workspace.urlForApplication(toOpen: https),
-          let browserID = Bundle(url: applicationURL)?.bundleIdentifier,
-          let browser = workspace.frontmostApplication, browser.bundleIdentifier == browserID else {
+          let applicationURL = NSWorkspace.shared.urlForApplication(toOpen: https) else { return nil }
+    return Bundle(url: applicationURL)?.bundleIdentifier
+}
+
+private func focusedWindow(of app: AXUIElement) -> AXUIElement? {
+    guard let raw = attribute(app, kAXFocusedWindowAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+        return nil
+    }
+    return (raw as! AXUIElement)
+}
+
+private func accessibleURL(_ element: AXUIElement) -> String? {
+    let value = attribute(element, kAXURLAttribute)
+    return (value as? URL)?.absoluteString ?? (value as? String)
+}
+
+private func browserPage() {
+    guard let browserID = defaultBrowserID(),
+          let browser = NSWorkspace.shared.frontmostApplication, browser.bundleIdentifier == browserID else {
         fail("The guest’s default browser is not in the foreground.", code: 4)
     }
     let root = AXUIElementCreateApplication(browser.processIdentifier)
-    guard let raw = attribute(root, kAXFocusedWindowAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID(),
-          let page = find(raw as! AXUIElement, matching: {
+    guard let window = focusedWindow(of: root),
+          let page = find(window, matching: {
               name($0, kAXRoleAttribute) == "AXWebArea" && attribute($0, kAXURLAttribute) != nil
           }),
-          let value = attribute(page, kAXURLAttribute),
-          let url = (value as? URL)?.absoluteString ?? (value as? String) else {
+          let url = accessibleURL(page) else {
         fail("The focused guest browser page has no accessible URL.", code: 6)
     }
     print(browser.localizedName ?? browserID)
     print(url)
 }
 
+private struct SafariDiagnostics: Encodable {
+    let selectedURL: String?
+    let expectedReleaseInAnotherTab: Bool?
+    let matchSource: String?
+}
+
+private func safariTabs(in element: AXUIElement, depth: Int = 0) -> [AXUIElement] {
+    guard depth <= 15 else { return [] }
+    let role = name(element, kAXRoleAttribute)
+    if role == "AXWebArea" { return [] }
+    if role == "AXRadioButton", name(element, kAXIdentifierAttribute).hasPrefix("TabBarTab?") {
+        return [element]
+    }
+    return children(element).flatMap { safariTabs(in: $0, depth: depth + 1) }
+}
+
+private func safariDiagnostics(expectedURL: String) throws {
+    guard let release = URL(string: expectedURL), release.scheme == "https", release.host == "github.com",
+          release.pathComponents.dropLast() == ["/", "wwessex", "Tubi-Desk-macOS", "releases", "tag"] else {
+        fail("Supply the expected Tubi Desk release URL.", code: 2)
+    }
+
+    let safariID = "com.apple.Safari"
+    guard defaultBrowserID() == safariID,
+          let safari = NSRunningApplication.runningApplications(withBundleIdentifier: safariID).first else {
+        fail("The guest’s default browser is not a running Safari instance.", code: 4)
+    }
+    let root = AXUIElementCreateApplication(safari.processIdentifier)
+    AXUIElementSetMessagingTimeout(root, 0.5)
+    guard let window = focusedWindow(of: root) else {
+        fail("Safari has no accessible selected window.", code: 6)
+    }
+
+    let address = find(window) { name($0, kAXIdentifierAttribute) == "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }
+    let selectedURL = address.flatMap { attribute($0, kAXValueAttribute) as? String }
+    let expectedTitle = "\(release.lastPathComponent) · wwessex/Tubi-Desk-macOS · GitHub"
+    let windows = attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? [window]
+    var inspectedTabs = false
+    var matchSource: String?
+    for candidate in windows {
+        for tab in safariTabs(in: candidate) {
+            guard let selected = attribute(tab, kAXValueAttribute) as? NSNumber else { continue }
+            inspectedTabs = true
+            guard !selected.boolValue || !CFEqual(candidate, window) else { continue }
+            if let url = accessibleURL(tab) {
+                if url == expectedURL { matchSource = "tabURL" }
+            } else if matchSource == nil, name(tab, kAXTitleAttribute) == expectedTitle {
+                // Safari can expose an unselected tab's title without its URL.
+                matchSource = "tabTitle"
+            }
+        }
+    }
+    let diagnostics = SafariDiagnostics(
+        selectedURL: selectedURL,
+        expectedReleaseInAnotherTab: inspectedTabs ? matchSource != nil : nil,
+        matchSource: matchSource
+    )
+    print(String(decoding: try JSONEncoder().encode(diagnostics), as: UTF8.self))
+}
+
 @main
 struct GuestAccessibility {
-    static func main() {
+    static func main() throws {
         requireGuestSession()
         guard AXIsProcessTrusted() else {
             fail("Guest accessibility access is unavailable. Review Accessibility permissions inside the guest.", code: 3)
@@ -106,6 +180,10 @@ struct GuestAccessibility {
         }
         if args == ["browser-page"] {
             browserPage()
+            return
+        }
+        if args.count == 2, args[0] == "safari-diagnostics" {
+            try safariDiagnostics(expectedURL: args[1])
             return
         }
         guard args.count >= 2, [tubiDeskBundle, securityAgent].contains(args[1]) else {

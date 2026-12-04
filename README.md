@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.11.2 keeps **Check for Updates…** working when GitHub’s API rate limit is reached. Tubi Desk checks the public release page and offers **View on GitHub** for the exact release when a newer version is available.
+Version 1.12.0 adds **Watch Next**, a local queue for your saved titles. Reorder the queue, see the combined runtime of films with known durations, and open the first title on Tubi. The queue is saved across launches.
 
 The standard GitHub ZIP is signed with **Developer ID** and notarised by Apple. On first launch after download, macOS may ask you to confirm opening Tubi Desk.
 
@@ -107,7 +107,7 @@ Scores appear in the title-page toolbar and in local library rows for films, ser
 
 ## App updates
 
-The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose **Tubi Desk → Check for Updates…**. When a newer stable release is available, choose **View on GitHub**. For a first install or an upgrade from 1.4.0, start on GitHub. [Tubi Desk releases](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest)
+The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose **Tubi Desk → Check for Updates…**. When a newer stable release is available, choose **View on GitHub** to open its release page. From 1.11.2 onwards, the app falls back to GitHub’s public release page when its API rate limit is reached. For a first install or an upgrade from 1.4.0, start on GitHub. [Tubi Desk releases](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest)
 
 ### Install or update from the ZIP
 

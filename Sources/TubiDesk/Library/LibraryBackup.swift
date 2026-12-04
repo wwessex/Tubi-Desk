@@ -16,7 +16,7 @@ enum LibraryBackupError: LocalizedError, Equatable {
 
 struct LibraryBackup: Codable, Sendable {
     private static let formatName = "tubi-desk-library"
-    private static let currentVersion = 1
+    private static let currentVersion = 2
     private static let maximumFileSize = 16_000_000
 
     struct Title: Codable, Equatable, Sendable {
@@ -52,9 +52,8 @@ struct LibraryBackup: Codable, Sendable {
         var isPinned: Bool
     }
 
-    private struct Header: Decodable {
-        let format: String
-        let version: Int
+    private enum CodingKeys: String, CodingKey {
+        case format, version, titles, collections, savedViews, watchNextTitleIDs
     }
 
     private let format: String
@@ -62,13 +61,30 @@ struct LibraryBackup: Codable, Sendable {
     let titles: [Title]
     let collections: [Collection]
     let savedViews: [SavedView]
+    let watchNextTitleIDs: [String]?
 
-    init(titles: [Title], collections: [Collection], savedViews: [SavedView]) {
+    init(titles: [Title], collections: [Collection], savedViews: [SavedView], watchNextTitleIDs: [String]) {
         format = Self.formatName
         version = Self.currentVersion
         self.titles = titles
         self.collections = collections
         self.savedViews = savedViews
+        self.watchNextTitleIDs = watchNextTitleIDs
+    }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        format = try values.decode(String.self, forKey: .format)
+        guard format == Self.formatName else { throw LibraryBackupError.invalidBackup }
+        version = try values.decode(Int.self, forKey: .version)
+        switch version {
+        case 1: watchNextTitleIDs = nil
+        case Self.currentVersion: watchNextTitleIDs = try values.decode([String].self, forKey: .watchNextTitleIDs)
+        default: throw LibraryBackupError.unsupportedVersion
+        }
+        titles = try values.decode([Title].self, forKey: .titles)
+        collections = try values.decode([Collection].self, forKey: .collections)
+        savedViews = try values.decode([SavedView].self, forKey: .savedViews)
     }
 
     func encoded() throws -> Data {
@@ -95,12 +111,12 @@ struct LibraryBackup: Codable, Sendable {
 
     static func decode(_ data: Data) throws -> LibraryBackup {
         guard data.count <= maximumFileSize else { throw LibraryBackupError.fileTooLarge }
-        let decoder = JSONDecoder()
-        guard let header = try? decoder.decode(Header.self, from: data), header.format == formatName else {
-            throw LibraryBackupError.invalidBackup
-        }
-        guard header.version == currentVersion else { throw LibraryBackupError.unsupportedVersion }
-        guard let backup = try? decoder.decode(Self.self, from: data) else {
+        let backup: LibraryBackup
+        do {
+            backup = try JSONDecoder().decode(Self.self, from: data)
+        } catch let error as LibraryBackupError {
+            throw error
+        } catch {
             throw LibraryBackupError.invalidBackup
         }
         try backup.validate()
@@ -113,6 +129,13 @@ struct LibraryBackup: Codable, Sendable {
         guard titleIDs.count == titles.count, collectionIDs.count == collections.count,
               Set(savedViews.map(\.id)).count == savedViews.count else {
             throw LibraryBackupError.invalidBackup
+        }
+
+        if let watchNextTitleIDs {
+            let queued = Set(watchNextTitleIDs)
+            guard queued.count == watchNextTitleIDs.count, queued.isSubset(of: titleIDs) else {
+                throw LibraryBackupError.invalidBackup
+            }
         }
 
         for title in titles {
@@ -151,7 +174,13 @@ struct LibraryBackup: Codable, Sendable {
 }
 
 extension LibraryBackup {
-    struct MergePlan {
+    enum MergeResult: Equatable {
+        case applied
+        case previewChanged(MergePlan)
+        case noChanges
+    }
+
+    struct MergePlan: Equatable {
         struct Counts: Equatable {
             var added = 0
             var updated = 0
@@ -161,16 +190,31 @@ extension LibraryBackup {
             var titles = Counts()
             var collections = Counts()
             var savedViews = Counts()
+            var watchNext = Counts()
 
             var hasChanges: Bool {
-                [titles, collections, savedViews].contains { $0.added > 0 || $0.updated > 0 }
+                [titles, collections, savedViews, watchNext].contains { $0.added > 0 || $0.updated > 0 }
             }
+        }
+
+        struct WatchNext: Equatable {
+            struct Entry: Equatable, Identifiable {
+                let id: String
+                let displayName: String
+            }
+
+            let projectedTitleIDs: [String]
+            let appended: [Entry]
+            let alreadyQueued: Int
+
+            var currentCount: Int { projectedTitleIDs.count - appended.count }
         }
 
         var summary = Summary()
         var titles: [Title] = []
         var collections: [Collection] = []
         var savedViews: [SavedView] = []
+        var watchNext: WatchNext?
     }
 
     func planMerge(into local: LibraryBackup) throws -> MergePlan {
@@ -217,9 +261,11 @@ extension LibraryBackup {
             }
         }
 
-        for (id, collection) in mergedCollections where collection != localCollections[id] {
+        // Canonicalise dictionary output so equivalent plans compare equal at confirmation.
+        for collection in mergedCollections.values.sorted(by: { $0.id.uuidString < $1.id.uuidString })
+            where collection != localCollections[collection.id] {
             plan.collections.append(collection)
-            if localCollections[id] == nil {
+            if localCollections[collection.id] == nil {
                 plan.summary.collections.added += 1
             } else {
                 plan.summary.collections.updated += 1
@@ -252,6 +298,24 @@ extension LibraryBackup {
             incoming.options.collectionID = incoming.options.collectionID.flatMap { collectionIDMap[$0] }
             plan.savedViews.append(incoming)
             plan.summary.savedViews.added += 1
+        }
+
+        if let watchNextTitleIDs {
+            let currentQueue = local.watchNextTitleIDs ?? []
+            var seen = Set(currentQueue)
+            let mergedTitles = localTitles.merging(plan.titles.map { ($0.id, $0) }) { _, updated in updated }
+            let appended = try watchNextTitleIDs.filter { seen.insert($0).inserted }.map { id in
+                guard let title = mergedTitles[id] else { throw LibraryBackupError.invalidBackup }
+                return MergePlan.WatchNext.Entry(
+                    id: id, displayName: SavedTitle.displayNameWithYear(name: title.name, releaseYear: title.releaseYear)
+                )
+            }
+            plan.watchNext = MergePlan.WatchNext(
+                projectedTitleIDs: currentQueue + appended.map(\.id),
+                appended: appended,
+                alreadyQueued: watchNextTitleIDs.count - appended.count
+            )
+            plan.summary.watchNext.added = appended.count
         }
         return plan
     }

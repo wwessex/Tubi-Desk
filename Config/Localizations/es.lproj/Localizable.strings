@@ -286,3 +286,12 @@
 "Saved Titles" = "Títulos guardados";
 "Your library is empty." = "Tu biblioteca está vacía.";
 "No library matches." = "No hay resultados en la biblioteca.";
+
+/* Watch Next in the library backup preview */
+"Current queue" = "Cola actual";
+"After merging" = "Después de combinar";
+"Already queued" = "Ya en la cola";
+"Titles to append" = "Títulos que se añadirán";
+"Your Watch Next queue stays in its current order." = "La cola A continuación conserva su orden actual.";
+"Your existing Watch Next order stays in place. Missing titles are appended in backup order." = "La cola A continuación conserva su orden actual. Los títulos que falten se añaden al final en el orden de la copia de seguridad.";
+"This backup uses an older format. Your current Watch Next queue stays in place." = "Esta copia de seguridad usa un formato anterior. Tu cola A continuación se conserva.";

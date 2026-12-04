@@ -22,22 +22,24 @@ struct LibraryBackupDocument: FileDocument {
 
 struct LibraryBackupPreview: View {
     let filename: String
-    let merge: (LibraryBackup.MergePlan.Summary) throws -> LibraryBackup.MergePlan.Summary
+    let merge: (LibraryBackup.MergePlan) throws -> LibraryBackup.MergeResult
 
     @Environment(\.dismiss) private var dismiss
-    @State private var summary: LibraryBackup.MergePlan.Summary
+    @State private var plan: LibraryBackup.MergePlan
     @State private var errorMessage: String?
     @State private var didMerge = false
 
     init(
         filename: String,
-        summary: LibraryBackup.MergePlan.Summary,
-        merge: @escaping (LibraryBackup.MergePlan.Summary) throws -> LibraryBackup.MergePlan.Summary
+        plan: LibraryBackup.MergePlan,
+        merge: @escaping (LibraryBackup.MergePlan) throws -> LibraryBackup.MergeResult
     ) {
         self.filename = filename
         self.merge = merge
-        _summary = State(initialValue: summary)
+        _plan = State(initialValue: plan)
     }
+
+    private var summary: LibraryBackup.MergePlan.Summary { plan.summary }
 
     var body: some View {
         let title: LocalizedStringKey = didMerge ? "Library Backup Merged" : "Review Library Backup"
@@ -52,13 +54,16 @@ struct LibraryBackupPreview: View {
 
             if didMerge {
                 Text("The backup has been merged into your library.")
-            } else if summary.hasChanges {
-                changeCounts
-                Text("A merge keeps your existing library and adds missing items, details and marks from the backup.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("This backup has no changes to add to your library.")
+                changeCounts
+                watchNextPreview
+                if summary.hasChanges {
+                    Text("A merge keeps your existing library and adds missing items, details and marks from the backup.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("This backup has no changes to add to your library.")
+                }
             }
 
             if let errorMessage {
@@ -98,6 +103,7 @@ struct LibraryBackupPreview: View {
             countsRow("Watchlist", counts: summary.titles)
             countsRow("Collections", counts: summary.collections)
             countsRow("Saved Views", counts: summary.savedViews)
+            countsRow("Watch Next", counts: summary.watchNext)
         }
     }
 
@@ -109,17 +115,71 @@ struct LibraryBackupPreview: View {
             Text(counts.updated, format: .number).monospacedDigit()
                 .accessibilityLabel(Text("\(counts.updated) to update"))
         }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var watchNextPreview: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Watch Next")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            if let queue = plan.watchNext {
+                HStack(alignment: .top, spacing: 16) {
+                    queueCount("Current queue", count: queue.currentCount)
+                    queueCount("After merging", count: queue.projectedTitleIDs.count)
+                    queueCount("Already queued", count: queue.alreadyQueued)
+                }
+                if queue.appended.isEmpty {
+                    Text("Your Watch Next queue stays in its current order.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Titles to append")
+                        .font(.subheadline.weight(.medium))
+                        .accessibilityAddTraits(.isHeader)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 4) {
+                            ForEach(queue.appended) { entry in
+                                Text(entry.displayName)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(minHeight: 64, maxHeight: 112)
+                    Text("Your existing Watch Next order stays in place. Missing titles are appended in backup order.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text("This backup uses an older format. Your current Watch Next queue stays in place.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func queueCount(_ title: LocalizedStringKey, count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(count, format: .number)
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func confirm() {
         errorMessage = nil
         do {
-            let latest = try merge(summary)
-            if latest == summary {
+            switch try merge(plan) {
+            case .applied:
                 didMerge = true
-            } else {
-                summary = latest
+            case .previewChanged(let latest):
+                plan = latest
                 errorMessage = String(localized: "Your library changed. Review the updated preview.")
+            case .noChanges:
+                dismiss()
             }
         } catch {
             errorMessage = error.localizedDescription

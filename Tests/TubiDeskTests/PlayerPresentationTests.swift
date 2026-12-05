@@ -23,11 +23,7 @@ struct PlayerPresentationTests {
 
     @Test
     func fullScreenHidesPagePanelsAndPreservesThePlayerAndItsControls() async throws {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.userContentController.addUserScript(TubiPlayerPresentation.script)
-        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 960, height: 580), configuration: configuration)
-        view.loadHTMLString("""
+        let view = try await loadPlayer("""
             <!doctype html><title>Player presentation fixture</title>
             <nav id="site-nav"><svg data-test-id="icons-menu"></svg>Site navigation</nav>
             <main>
@@ -42,21 +38,7 @@ struct PlayerPresentationTests {
                 <button>Details</button>
               </aside>
             </main>
-            """, baseURL: URL(string: "https://tubitv.com/movies/1/fixture"))
-
-        var ready = false
-        for _ in 0..<60 {
-            let loaded = try? await view.evaluateJavaScript(
-                "Boolean(globalThis.tubiDeskPresentation && document.querySelector('video')?.clientWidth)",
-                in: nil, contentWorld: .defaultClient
-            ) as? Bool
-            if loaded == true {
-                ready = true
-                break
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        try #require(ready)
+            """)
 
         for (mode, siteNavVisible, detailsVisible) in [
             ("browsing", true, true), ("fullScreen", false, false),
@@ -253,6 +235,80 @@ struct PlayerPresentationTests {
         #expect(context.evaluateScript("tooltipText.nodeValue")?.toString() == "Picture in picture")
         #expect(context.evaluateScript("button.getAttribute('title')")?.toString() == "Picture in picture")
         #expect(context.exception == nil)
+    }
+
+    @Test
+    func fullScreenIconLeavesHoverToTheLabelledButton() async throws {
+        let view = try await loadPlayer("""
+            <!doctype html><title>Full Screen tooltip fixture</title>
+            <section style="position: relative">
+              <video style="display: block; width: 640px; height: 360px"></video>
+              <div style="position: absolute; top: 10px; left: 10px">
+                <button id="fullscreen" aria-label="Full screen keyboard shortcut f" aria-describedby="popover">
+                  <svg data-test-id="icons-fullscreen-enter" width="24" height="24" role="img">
+                    <title>Fullscreen Enter Icon</title><path fill="black" d="M0 0H24V24H0Z"/>
+                  </svg>
+                </button>
+                <button id="settings" aria-label="Settings">
+                  <svg data-test-id="icons-settings" width="24" height="24" role="img">
+                    <title>Settings Icon</title><path fill="black" d="M0 0H24V24H0Z"/>
+                  </svg>
+                </button>
+                <div id="popover" role="tooltip">Stale hover label</div>
+              </div>
+            </section>
+            """)
+
+        for (mode, iconID, expectedLabel) in [
+            ("browsing", "icons-fullscreen-enter", String(localized: "Enter Full Screen Video")),
+            ("fullScreen", "icons-fullscreen-exit", String(localized: "Exit Full Screen Video")),
+            ("browsing", "icons-fullscreen-enter", String(localized: "Enter Full Screen Video")),
+        ] {
+            let result = try await view.callAsyncJavaScript("""
+                const button = document.getElementById("fullscreen");
+                const icon = button.querySelector("svg");
+                icon.setAttribute("data-test-id", iconID);
+                if (!tubiDeskPresentation.expand(mode, "Exit full screen keyboard shortcut f")) return null;
+
+                const hitIconCentre = icon => {
+                    const {x, y, width, height} = icon.getBoundingClientRect();
+                    return document.elementFromPoint(x + width / 2, y + height / 2);
+                };
+                const target = hitIconCentre(icon);
+                target?.dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
+                const settingsIcon = document.querySelector("#settings svg");
+                const assertions = [
+                    target?.closest("button") === button,
+                    !icon.contains(target),
+                    icon.querySelector("title").textContent === "Fullscreen Enter Icon",
+                    settingsIcon.contains(hitIconCentre(settingsIcon)),
+                    document.getElementById("popover").textContent === expectedLabel,
+                ];
+                target?.dispatchEvent(new PointerEvent("pointerout", {bubbles: true}));
+                return assertions;
+                """, arguments: ["mode": mode, "iconID": iconID, "expectedLabel": expectedLabel],
+                in: nil, contentWorld: .defaultClient)
+            #expect(result as? [Bool] == [true, true, true, true, true], "Layout: \(mode)")
+        }
+    }
+
+    private func loadPlayer(_ html: String) async throws -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addUserScript(TubiPlayerPresentation.script)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 960, height: 580), configuration: configuration)
+        view.loadHTMLString(html, baseURL: URL(string: "https://tubitv.com/movies/1/fixture"))
+
+        for _ in 0..<60 {
+            let loaded = try? await view.evaluateJavaScript(
+                "document.readyState === 'complete' && Boolean(globalThis.tubiDeskPresentation && document.querySelector('video')?.clientWidth)",
+                in: nil, contentWorld: .defaultClient
+            ) as? Bool
+            if loaded == true { return view }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        Issue.record("The player fixture did not finish loading.")
+        return view
     }
 
     private func makeContext() throws -> JSContext {

@@ -88,6 +88,20 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
             return button && player()?.contains(button) ? button : null;
         };
 
+        const installFullScreenIconStyle = () => {
+            const iconStyle = document.createElement("style");
+            // WebKit shows the SVG title on hover. Let the labelled button receive the pointer over its icon.
+            iconStyle.textContent = `
+                :is(button, [role="button"])[aria-label]
+                    :is(svg[data-test-id="icons-fullscreen-enter"], svg[data-test-id="icons-fullscreen-exit"]) {
+                    pointer-events: none !important;
+                }
+            `;
+            document.head.append(iconStyle);
+        };
+        if (document.head) installFullScreenIconStyle();
+        else addEventListener("DOMContentLoaded", installFullScreenIconStyle, { once: true });
+
         let hoveredButton = null;
         let hoverLabel = null;
         let tooltipLabel = null;

@@ -84,17 +84,18 @@ private func accessibleURL(_ element: AXUIElement) -> String? {
     return (value as? URL)?.absoluteString ?? (value as? String)
 }
 
+private func webPageURL(in window: AXUIElement) -> String? {
+    find(window) { name($0, kAXRoleAttribute) == "AXWebArea" && accessibleURL($0) != nil }
+        .flatMap(accessibleURL)
+}
+
 private func browserPage() {
     guard let browserID = defaultBrowserID(),
           let browser = NSWorkspace.shared.frontmostApplication, browser.bundleIdentifier == browserID else {
         fail("The guest’s default browser is not in the foreground.", code: 4)
     }
     let root = AXUIElementCreateApplication(browser.processIdentifier)
-    guard let window = focusedWindow(of: root),
-          let page = find(window, matching: {
-              name($0, kAXRoleAttribute) == "AXWebArea" && attribute($0, kAXURLAttribute) != nil
-          }),
-          let url = accessibleURL(page) else {
+    guard let window = focusedWindow(of: root), let url = webPageURL(in: window) else {
         fail("The focused guest browser page has no accessible URL.", code: 6)
     }
     print(browser.localizedName ?? browserID)
@@ -117,26 +118,81 @@ private func safariTabs(in element: AXUIElement, depth: Int = 0) -> [AXUIElement
     return children(element).flatMap { safariTabs(in: $0, depth: depth + 1) }
 }
 
-private func selectSafariReleasesTab() {
+private func activeSafariWindow() -> (NSRunningApplication, AXUIElement) {
     let safariID = "com.apple.Safari"
     guard defaultBrowserID() == safariID,
           let safari = NSWorkspace.shared.frontmostApplication, safari.bundleIdentifier == safariID,
           let window = focusedWindow(of: AXUIElementCreateApplication(safari.processIdentifier)) else {
         fail("Safari must be the active default browser in the guest.", code: 4)
     }
-    guard let tab = safariTabs(in: window).first(where: {
+    return (safari, window)
+}
+
+private func safariReleasesTab(in window: AXUIElement) -> AXUIElement? {
+    safariTabs(in: window).first {
         name($0, kAXTitleAttribute) == "Releases · wwessex/Tubi-Desk-macOS · GitHub"
-    }) else {
+    }
+}
+
+private func selectSafariReleasesTab() {
+    let (_, window) = activeSafariWindow()
+    guard let tab = safariReleasesTab(in: window) else {
         fail("Could not find the existing Tubi Desk releases tab in Safari’s active window.", code: 6)
     }
     checked(AXUIElementPerformAction(tab, kAXPressAction as CFString), action: "Safari tab press")
 }
 
-private func safariDiagnostics(expectedURL: String) throws {
+private func checkedReleaseURL(_ expectedURL: String) -> URL {
     guard let release = URL(string: expectedURL), release.scheme == "https", release.host == "github.com",
           release.pathComponents.dropLast() == ["/", "wwessex", "Tubi-Desk-macOS", "releases", "tag"] else {
         fail("Supply the expected Tubi Desk release URL.", code: 2)
     }
+    return release
+}
+
+private func releaseTabMatch(_ tab: AXUIElement, release: URL) -> String? {
+    if let url = accessibleURL(tab) {
+        return url == release.absoluteString ? "tabURL" : nil
+    }
+    // Safari can expose an unselected tab's title without its URL.
+    let title = "\(release.lastPathComponent) · wwessex/Tubi-Desk-macOS · GitHub"
+    return name(tab, kAXTitleAttribute) == title ? "tabTitle" : nil
+}
+
+private func safariAddress(in window: AXUIElement) -> String? {
+    find(window) { name($0, kAXIdentifierAttribute) == "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }
+        .flatMap { attribute($0, kAXValueAttribute) as? String }
+}
+
+private func selectSafariReleaseTab(expectedURL: String) {
+    let release = checkedReleaseURL(expectedURL)
+    let (_, window) = activeSafariWindow()
+    let matches = safariTabs(in: window).filter { releaseTabMatch($0, release: release) != nil }
+    guard matches.count == 1, let tab = matches.first else {
+        fail("Expected exactly one matching release tab in Safari’s active window.", code: 6)
+    }
+    checked(AXUIElementPerformAction(tab, kAXPressAction as CFString), action: "Safari release tab press")
+}
+
+private func closeSafariReleaseTab(expectedURL: String) {
+    let release = checkedReleaseURL(expectedURL)
+    let (safari, window) = activeSafariWindow()
+    guard safariAddress(in: window) == release.absoluteString,
+          webPageURL(in: window) == release.absoluteString,
+          safariTabs(in: window).count > 1 else {
+        fail("Select the exact test release in a Safari window with multiple tabs before closing it.", code: 6)
+    }
+    let app = AXUIElementCreateApplication(safari.processIdentifier)
+    guard let raw = attribute(app, kAXMenuBarAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID(),
+          let item = control(raw as! AXUIElement, role: "AXMenuItem", label: "Close Tab"),
+          attribute(item, kAXEnabledAttribute) as? Bool == true else {
+        fail("Safari’s Close Tab menu item is unavailable.", code: 6)
+    }
+    checked(AXUIElementPerformAction(item, kAXPressAction as CFString), action: "Safari close tab")
+}
+
+private func safariDiagnostics(expectedURL: String) throws {
+    let release = checkedReleaseURL(expectedURL)
 
     let safariID = "com.apple.Safari"
     guard defaultBrowserID() == safariID,
@@ -149,9 +205,7 @@ private func safariDiagnostics(expectedURL: String) throws {
         fail("Safari has no accessible selected window.", code: 6)
     }
 
-    let address = find(window) { name($0, kAXIdentifierAttribute) == "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }
-    let selectedURL = address.flatMap { attribute($0, kAXValueAttribute) as? String }
-    let expectedTitle = "\(release.lastPathComponent) · wwessex/Tubi-Desk-macOS · GitHub"
+    let selectedURL = safariAddress(in: window)
     let windows = attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? [window]
     var inspectedTabs = false
     var matchSource: String?
@@ -160,11 +214,8 @@ private func safariDiagnostics(expectedURL: String) throws {
             guard let selected = attribute(tab, kAXValueAttribute) as? NSNumber else { continue }
             inspectedTabs = true
             guard !selected.boolValue || !CFEqual(candidate, window) else { continue }
-            if let url = accessibleURL(tab) {
-                if url == expectedURL { matchSource = "tabURL" }
-            } else if matchSource == nil, name(tab, kAXTitleAttribute) == expectedTitle {
-                // Safari can expose an unselected tab's title without its URL.
-                matchSource = "tabTitle"
+            if let match = releaseTabMatch(tab, release: release), matchSource != "tabURL" {
+                matchSource = match
             }
         }
     }
@@ -203,6 +254,14 @@ struct GuestAccessibility {
         }
         if args == ["safari-select-releases-tab"] {
             selectSafariReleasesTab()
+            return
+        }
+        if args.count == 2, args[0] == "safari-select-release-tab" {
+            selectSafariReleaseTab(expectedURL: args[1])
+            return
+        }
+        if args.count == 2, args[0] == "safari-close-release-tab" {
+            closeSafariReleaseTab(expectedURL: args[1])
             return
         }
         guard args.count >= 2, [tubiDeskBundle, securityAgent].contains(args[1]) else {

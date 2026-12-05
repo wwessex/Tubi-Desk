@@ -398,6 +398,10 @@ python3 -B scripts/post-release-safari-timeout-qa.py \
 
 The QA command exits successfully when the standard smoke test fails at **View on GitHub** after the real 25-second deadline, records the releases list as Safari’s selected address and finds the expected release in another tab. It also compares the guest library fingerprint before and after restoration. The printed evidence directory contains the smoke log, Safari control trace and fingerprints. The log identifies the standard smoke test’s JSON report and, if needed, its [guest restoration command](#pre-release-upgrade-smoke-test).
 
+Add `--check-guard` to the same command to exercise both cases in one run. Start with the expected release closed in the guest and Safari set to open pages in tabs. The runner opens the release in a test tab, selects the releases list and verifies that the guard blocks the click. It closes the test tab, repeats the smoke test, and verifies the 25-second timeout. The runner also closes the tagged tab created by the second run so the check can be repeated.
+
+The printed **Safari guard check report** links to each case’s evidence and records the number of **View on GitHub** presses, the smoke-test exit status and the library fingerprints before and after each run. Both cases must restore the library. If either case fails, inspect its smoke log and the guard report before retrying.
+
 ## Live service checks
 
 The automated tests cover Tubi routes, local-library persistence, release metadata, ratings matching, autoplay and video presentation controls.

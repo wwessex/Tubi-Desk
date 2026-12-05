@@ -25,13 +25,13 @@ jobs:
           bash -n scripts/upgrade-smoke-guest.sh
           python3 scripts/upgrade-smoke.py --help
 
-          bash scripts/run-unittest-with-summary.sh "Offline smoke tests" Tests/UpgradeSmokeTools
+          bash scripts/run-tests-with-summary.sh "Offline smoke tests" python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v
 
       - name: Test release ZIP verification
-        run: bash scripts/run-unittest-with-summary.sh "Release ZIP verification" Tests/ReleaseZipTools
+        run: bash scripts/run-tests-with-summary.sh "Release ZIP verification" python3 -B -m unittest discover -s Tests/ReleaseZipTools -v
 
       - name: Compile and verify the guest helpers
         run: bash scripts/build-upgrade-smoke-helpers.sh "$RUNNER_TEMP/tubi-upgrade-smoke-helpers"
 
       - name: Test player presentation
-        run: swift test --filter PlayerPresentationTests
+        run: bash scripts/run-tests-with-summary.sh "Player presentation tests" swift test --filter PlayerPresentationTests

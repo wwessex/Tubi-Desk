@@ -177,18 +177,31 @@ struct PlayerPresentationTests {
     }
 
     @Test
-    func pictureInPictureControlsUseThePlaybackCommandOnlyInTheActivePlayer() throws {
+    func presentationControlsUseTheirIconsAndOnlyHandleTheActivePlayer() throws {
         let context = try makeContext()
         context.evaluateScript("""
             const pip = new Element();
             const icon = new Element();
             const settings = new Element();
+            const theatre = new Element();
             const labelledPip = new Element();
-            const playerButtons = [button, pip, settings, labelledPip];
+            const playerButtons = [button, pip, settings, theatre, labelledPip];
             for (const control of playerButtons) control.matches = () => true;
             stage.contains = element => playerButtons.includes(element);
             pip.querySelector = selector => selector ===
                 "svg[viewBox='0 0 24 24'] path[d='M4 9V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3']" ? icon : null;
+            function setIcon(control, name) {
+                const testIcon = new Element();
+                testIcon.setAttribute('data-test-id', name);
+                control.querySelector = selector => selector === 'svg[data-test-id]' ? testIcon : null;
+            }
+            setIcon(button, 'icons-fullscreen-enter');
+            setIcon(theatre, 'icons-scale-up');
+            setIcon(settings, 'icons-settings');
+            button.setAttribute('aria-label', 'Enter picture in picture');
+            theatre.setAttribute('title', 'Full screen');
+            settings.setAttribute('aria-label', 'Picture in picture');
+            pip.setAttribute('title', 'Full screen');
             labelledPip.setAttribute('aria-label', 'Enter picture in picture');
             function click(control, isTrusted = true, mouseButton = 0) {
                 const intercepted = [];
@@ -202,11 +215,43 @@ struct PlayerPresentationTests {
             """)
         #expect(context.evaluateScript("click(pip)")?.toString() == "default,propagation")
         #expect(context.evaluateScript("click(labelledPip)")?.toString() == "default,propagation")
+        #expect(context.evaluateScript("click(theatre)")?.toString() == "default,propagation")
         #expect(context.evaluateScript("click(settings)")?.toString() == "")
         #expect(context.evaluateScript("click(pip, false)")?.toString() == "")
         #expect(context.evaluateScript("click(pip, true, 2)")?.toString() == "")
         #expect(context.evaluateScript("playerButtons.splice(1, 1); click(pip)")?.toString() == "")
-        #expect(context.evaluateScript("click(button); messages.join(',')")?.toString() == "pip,pip,fullScreen")
+        #expect(context.evaluateScript("click(button); messages.join(',')")?.toString() == "pip,pip,theatre,fullScreen")
+        #expect(context.evaluateScript("playerButtons.shift(); click(button)")?.toString() == "")
+        #expect(context.exception == nil)
+    }
+
+    @Test
+    func fullScreenHoverUsesTheCommandForTheCurrentMode() throws {
+        let context = try makeContext()
+        context.evaluateScript("""
+            button.matches = () => true;
+            button.setAttribute('title', 'Picture in picture');
+            button.setAttribute('aria-describedby', 'popover');
+            const tooltip = new Element();
+            tooltip.setAttribute('role', 'tooltip');
+            const tooltipText = {nodeValue: 'Picture in picture'};
+            const NodeFilter = {SHOW_TEXT: 4};
+            document.getElementById = id => id === 'popover' ? tooltip : null;
+            document.createTreeWalker = () => {
+                const nodes = [tooltipText];
+                return {nextNode: () => nodes.shift() || null};
+            };
+            listeners.pointerover({composedPath: () => [button]});
+            """)
+        let enter = String(localized: "Enter Full Screen Video")
+        let exit = String(localized: "Exit Full Screen Video")
+        #expect(context.evaluateScript("tooltipText.nodeValue")?.toString() == enter)
+        #expect(context.evaluateScript("button.getAttribute('title')")?.toString() == enter)
+        context.evaluateScript("tubiDeskPresentation.expand('fullScreen', 'Exit full screen keyboard shortcut f')")
+        #expect(context.evaluateScript("tooltipText.nodeValue")?.toString() == exit)
+        context.evaluateScript("listeners.pointerout({relatedTarget: null})")
+        #expect(context.evaluateScript("tooltipText.nodeValue")?.toString() == "Picture in picture")
+        #expect(context.evaluateScript("button.getAttribute('title')")?.toString() == "Picture in picture")
         #expect(context.exception == nil)
     }
 
@@ -236,16 +281,22 @@ struct PlayerPresentationTests {
             class Element {
                 constructor() { this.attributes = {}; this.isConnected = true; }
                 setAttribute(name, value) { this.attributes[name] = value; }
-                getAttribute(name) { return this.attributes[name]; }
+                getAttribute(name) { return this.attributes[name] ?? null; }
                 hasAttribute(name) { return name in this.attributes; }
                 removeAttribute(name) { delete this.attributes[name]; }
                 matches() { return false; }
                 querySelector() { return null; }
+                contains(element) {
+                    for (let node = element; node; node = node.parentElement) if (node === this) return true;
+                    return false;
+                }
                 remove() {}
             }
+            const Node = Element;
             const button = new Element();
             button.setAttribute('aria-label', 'Full screen keyboard shortcut f');
             const stage = new Element();
+            button.parentElement = stage;
             stage.querySelectorAll = () => [button];
             const wrapper = new Element();
             wrapper.parentElement = stage;

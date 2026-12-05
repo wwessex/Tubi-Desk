@@ -2,6 +2,7 @@
 """Run the real updater smoke test with Safari’s releases list selected."""
 
 import argparse
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,40 @@ CLI = Path(__file__).resolve().with_name("post-release-smoke.py")
 TIMEOUT = 25
 
 
-def verify_timeout(report, events, exit_status, tag, preflight, before, after):
+@dataclass
+class CaseEvidence:
+    directory: Path
+    report_path: Path
+    report: dict
+    events: list
+    exit_status: int
+    before: str
+    after: str
+
+    def summary(self):
+        smoke_restoration = self.report["checks"]["Guest library restoration"]
+        restored = smoke_restoration == "PASS" and self.report["restore_error"] is None and self.before == self.after
+        return {
+            "result": "FAIL",
+            "evidenceDirectory": str(self.directory),
+            "smokeReport": str(self.report_path),
+            "smokeExitStatus": self.exit_status,
+            "viewOnGitHubPresses": count_presses(self.events),
+            "libraryRestoration": {
+                "result": "PASS" if restored else "FAIL",
+                "smokeCheck": smoke_restoration,
+                "error": self.report["restore_error"],
+                "fingerprintBefore": self.before,
+                "fingerprintAfter": self.after,
+            },
+        }
+
+
+def count_presses(events):
+    return sum(event["event"] == "viewOnGitHubPress" for event in events)
+
+
+def verify_smoke_result(report, exit_status, tag, preflight, before, after):
     expected_url = f"{RELEASES}/tag/{tag}"
     require(exit_status == 1 and report["checks"] == {
         "Test build": "PASS", "Update Available": "PASS", "View on GitHub": "FAIL",
@@ -33,6 +67,22 @@ def verify_timeout(report, events, exit_status, tag, preflight, before, after):
             "The guest run did not use the preflighted archive and expected release.")
     require(report["restore_error"] is None and before == after,
             "The original guest library fingerprint changed.")
+
+
+def verify_blocked(case, tag, preflight):
+    verify_smoke_result(case.report, case.exit_status, tag, preflight, case.before, case.after)
+    message = "The smoke test did not record a pre-existing release tab blocking the click."
+    require([event["event"] for event in case.events] == ["viewOnGitHubBlocked"], message)
+    before_click = case.events[0]["before"]
+    require(before_click.get("selectedURL") == RELEASES
+            and before_click.get("expectedReleaseInAnotherTab") is True
+            and "browser" not in case.report
+            and already_open_message(case.report["expectedURL"]) in (case.report.get("error") or ""),
+            message)
+
+
+def verify_timeout(report, events, exit_status, tag, preflight, before, after):
+    verify_smoke_result(report, exit_status, tag, preflight, before, after)
     require("browser" in report, report.get("error") or "The smoke test stopped before checking Safari.")
     diagnostics = report.get("safariDiagnostics", {})
     require(report["browser"] == "Safari" and report["observedURL"] == RELEASES
@@ -43,9 +93,13 @@ def verify_timeout(report, events, exit_status, tag, preflight, before, after):
 
     ready = [event["clock"] for event in events if event["event"] == "controlReady"]
     diagnostic = [event["clock"] for event in events if event["event"] == "timeoutDiagnostic"]
-    require(len(ready) == len(diagnostic) == 1 and diagnostic[0] - ready[0] >= TIMEOUT,
+    require(count_presses(events) == len(ready) == len(diagnostic) == 1 and diagnostic[0] - ready[0] >= TIMEOUT,
             "Safari diagnostics were not collected after the real 25-second deadline.")
     return diagnostic[0] - ready[0]
+
+
+def already_open_message(target):
+    return f"Close the already-open Safari tab for {target} and rerun the QA check."
 
 
 def controlled_transport(config_path, args):
@@ -69,8 +123,10 @@ def controlled_transport(config_path, args):
     if args == press:
         before = json.loads(native(*diagnostic).stdout)
         require(before.get("selectedURL") == RELEASES, "Safari’s releases list must be selected before the app click.")
-        require(before.get("expectedReleaseInAnotherTab") is not True,
-                f"Close the already-open Safari tab for {target} and rerun the QA check.")
+        if before.get("expectedReleaseInAnotherTab") is True:
+            record("viewOnGitHubBlocked", before=before)
+            raise SmokeFailure(already_open_message(target))
+        record("viewOnGitHubPress")
         result = native(*press)
         time.sleep(3.5)  # Allow the external Safari activation to settle before selecting a tab.
         snapshot = json.loads(native(*diagnostic).stdout)
@@ -98,15 +154,7 @@ def controlled_transport(config_path, args):
     return result.returncode
 
 
-def run_qa(args):
-    args.guest = args.guest.resolve(strict=True)
-    args.share = args.share.resolve(strict=True)
-    archive_args = ["--sha256-file", str(args.sha256_file), str(args.older_zip), args.expected_tag]
-    command = [sys.executable, "-B", str(CLI)]
-    preflight = subprocess.run([*command, "--preflight-only", "--json", *archive_args],
-                               capture_output=True, text=True)
-    require(preflight.returncode == 0, preflight.stderr.strip() or "The archive preflight failed.")
-
+def run_case(args, command, archive_args):
     folder = Path(tempfile.mkdtemp(prefix="upgrade-smoke-", dir=args.share))
     print(f"Safari timeout QA evidence {folder}", flush=True)
     guest = GuestSmokeTest(args, folder)
@@ -143,9 +191,105 @@ def run_qa(args):
     report = json.loads(report_path.read_text(encoding="utf-8"))
     trace = folder / "safari-control.jsonl"
     events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()] if trace.exists() else []
-    elapsed = verify_timeout(report, events, smoke.returncode, args.expected_tag, json.loads(preflight.stdout), before, after)
+    return CaseEvidence(folder, report_path, report, events, smoke.returncode, before, after)
+
+
+def check_timeout(case, tag, preflight):
+    elapsed = verify_timeout(case.report, case.events, case.exit_status, tag, preflight, case.before, case.after)
     print(f"PASS Safari background-tab timeout after {elapsed:.2f}s with matching original library fingerprint.")
-    print(f"Verified smoke report {report_path}")
+    print(f"Verified smoke report {case.report_path}")
+    return elapsed
+
+
+def wait_for_safari(guest, helper, url):
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        if guest.guest(helper, "browser-page", check=False, timeout=3).splitlines() == ["Safari", url]:
+            return
+        time.sleep(0.25)
+    raise SmokeFailure(f"Safari did not select {url} in the guest.")
+
+
+def safari_state(guest, helper, target):
+    return json.loads(guest.guest(helper, "safari-diagnostics", target))
+
+
+def close_test_tab(guest, helper, target):
+    guest.guest("/usr/bin/open", RELEASES)
+    wait_for_safari(guest, helper, RELEASES)
+    guest.guest(helper, "safari-select-release-tab", target)
+    wait_for_safari(guest, helper, target)
+    guest.guest(helper, "safari-close-release-tab", target)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        snapshot = safari_state(guest, helper, target)
+        selected = snapshot.get("selectedURL")
+        if selected and selected != target and snapshot.get("expectedReleaseInAnotherTab") is not True:
+            break
+        time.sleep(0.25)
+    else:
+        raise SmokeFailure("Safari still reports a matching release tab after closing the test tab.")
+    if selected != RELEASES:
+        guest.guest("/usr/bin/open", RELEASES)
+    wait_for_safari(guest, helper, RELEASES)
+
+
+def run_guard_check(args, command, archive_args, preflight):
+    folder = Path(tempfile.mkdtemp(prefix="safari-guard-", dir=args.share))
+    summary_path = folder / "report.json"
+    print(f"Safari guard check report {summary_path}", flush=True)
+    guest = GuestSmokeTest(args, folder)
+    helper = guest.share / "guest-ax-autoplay"
+    target = f"{RELEASES}/tag/{args.expected_tag}"
+    cases = {}
+    summary = {**preflight, "expectedURL": target, "cases": cases, "result": "FAIL", "error": None}
+    try:
+        guest.guest(helper, "check")
+        guest.guest(guest.share / "guest-input", "check")
+        guest.guest("/usr/bin/open", RELEASES)
+        wait_for_safari(guest, helper, RELEASES)
+        require(safari_state(guest, helper, target).get("expectedReleaseInAnotherTab") is not True,
+                already_open_message(target))
+        guest.guest("/usr/bin/open", target)
+        wait_for_safari(guest, helper, target)
+        guest.guest(helper, "safari-select-releases-tab")
+        wait_for_safari(guest, helper, RELEASES)
+        require(safari_state(guest, helper, target).get("expectedReleaseInAnotherTab") is True,
+                "Could not stage the expected release in a Safari background tab.")
+
+        blocked = run_case(args, command, archive_args)
+        cases["preExistingTab"] = blocked.summary()
+        verify_blocked(blocked, args.expected_tag, preflight)
+        cases["preExistingTab"]["result"] = "PASS"
+        print("PASS Pre-existing Safari release tab blocked the click and the original library was restored.", flush=True)
+        close_test_tab(guest, helper, target)
+
+        clean = run_case(args, command, archive_args)
+        cases["controlledTimeout"] = clean.summary()
+        require(blocked.after == clean.before, "The original guest library fingerprint changed between cases.")
+        elapsed = check_timeout(clean, args.expected_tag, preflight)
+        cases["controlledTimeout"].update(result="PASS", timeoutSeconds=elapsed)
+        close_test_tab(guest, helper, target)
+        summary["result"] = "PASS"
+    except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        summary["error"] = str(error) or "Interrupted"
+        raise
+    finally:
+        summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+
+def run_qa(args):
+    args.guest = args.guest.resolve(strict=True)
+    args.share = args.share.resolve(strict=True)
+    archive_args = ["--sha256-file", str(args.sha256_file), str(args.older_zip), args.expected_tag]
+    command = [sys.executable, "-B", str(CLI)]
+    result = subprocess.run([*command, "--preflight-only", "--json", *archive_args], capture_output=True, text=True)
+    require(result.returncode == 0, result.stderr.strip() or "The archive preflight failed.")
+    preflight = json.loads(result.stdout)
+    if args.check_guard:
+        run_guard_check(args, command, archive_args, preflight)
+    else:
+        check_timeout(run_case(args, command, archive_args), args.expected_tag, preflight)
 
 
 def main():
@@ -157,6 +301,7 @@ def main():
         parser.add_argument("--share", type=Path, required=True, help="Host directory mounted read-only in the guest")
         parser.add_argument("--guest-share", default="/Volumes/My Shared Files/QA", help="Mount path in the guest")
         parser.add_argument("--sha256-file", type=Path, required=True, help="Published ZIP checksum")
+        parser.add_argument("--check-guard", action="store_true", help="Stage a release tab and verify both Safari cases")
         parser.add_argument("older_zip", type=Path, help="Published ZIP with the manual updater")
         parser.add_argument("expected_tag", help="Expected stable GitHub release tag")
         run_qa(parser.parse_args())

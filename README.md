@@ -274,6 +274,8 @@ After signing and any notarisation, place the final ZIP in an appcast staging di
 
 After publishing, run the [post-release smoke test](#post-release-smoke-test) to confirm that **View on GitHub** opens the new release.
 
+If Safari fails to select the expected release, run the [two-case Safari guard check](#controlled-safari-background-tab-check) with `--check-guard` in the isolated macOS guest.
+
 ### Pre-release upgrade smoke test
 
 The [macOS CI check](.github/workflows/upgrade-smoke-tools.yml) builds both guest helpers, validates the scripts, and tests ZIP and version checks offline with synthetic archives. Run those tests locally with `python3 -B -m unittest discover -s Tests/UpgradeSmokeTools -v`. Run the end-to-end upgrade in the isolated macOS guest using the steps below.

@@ -59,7 +59,7 @@ class PostReleaseSmokeReadmeTests(unittest.TestCase):
         linked_tags = re.findall(rf"\]\({re.escape(RELEASES)}/tag/({stable_tag})\)", section[1])
         self.assertEqual(len(linked_tags), 1, "README must link to the tagged release for the older ZIP")
         linked_tag = linked_tags[0]
-        linked_version = re.escape(linked_tag.removeprefix("v"))
+        linked_version = linked_tag.removeprefix("v")
 
         examples = {}
         for block in re.findall(r"^```sh\n(.*?)^```$", section[1], re.M | re.S):
@@ -83,7 +83,7 @@ class PostReleaseSmokeReadmeTests(unittest.TestCase):
                 archive_name = Path(archive).name
                 self.assertRegex(
                     archive_name,
-                    rf"^Tubi-Desk-{linked_version}-macOS-.+\.zip$",
+                    rf"^Tubi-Desk-{re.escape(linked_version)}-macOS-.+\.zip$",
                     f"Older ZIP in the {mode} example does not match the linked GitHub release {linked_tag}",
                 )
                 self.assertEqual(checksum.name, f"{archive_name}.sha256")
@@ -92,6 +92,13 @@ class PostReleaseSmokeReadmeTests(unittest.TestCase):
 
         self.assertEqual(examples.keys(), {"preflight", "guest"})
         self.assertEqual(examples["preflight"], examples["guest"], "README examples use different release inputs")
+        _, _, expected_tag = examples["preflight"]
+        numeric_version = runpy.run_path(str(CLI.with_name("smoke_guest.py")))["numeric_version"]
+        self.assertGreater(
+            numeric_version((expected_tag.removeprefix("v"),)),
+            numeric_version((linked_version,)),
+            f"Expected release tag {expected_tag} must be newer than the older ZIP’s version {linked_version}",
+        )
 
     def test_release_checklist_names_all_workflow_summary_suites(self):
         root = CLI.parents[1]

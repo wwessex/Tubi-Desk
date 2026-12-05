@@ -778,7 +778,9 @@ struct LibraryTests {
 
         options.maximumRuntimeMinutes = nil
         let unfiltered = options.matchingRuntime(store.titles)
-        #expect(unfiltered.titles.map(\.id) == [episode.id, unknown.id, over.id, exact.id])
+        let actualIDs = unfiltered.titles.map(\.id)
+        let expectedIDs = [episode.id, unknown.id, over.id, exact.id]
+        #expect(actualIDs == expectedIDs)
         #expect(!unfiltered.hasUnknownRuntimes)
     }
 

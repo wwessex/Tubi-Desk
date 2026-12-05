@@ -21,9 +21,38 @@ EXPECTED_URL = RELEASES + "/tag/v1.5.0"
 
 
 class PostReleaseSmokeReadmeTests(unittest.TestCase):
+    def setUp(self):
+        self.readme = (CLI.parents[1] / "README.md").read_text(encoding="utf-8")
+
+    def test_release_checklist_links_to_the_standard_check_and_safari_follow_up(self):
+        section = re.search(r"^### Pre-release checklist\n(.*?)(?=^#{1,3} |\Z)", self.readme, re.M | re.S)
+        self.assertIsNotNone(section, "README is missing its pre-release checklist")
+        checklist = section[1]
+
+        headings = re.findall(r"^#{1,6} +([^\n]+)$", self.readme, re.M)
+        links = re.findall(r"\[([^\]\n]+)\]\(([^)\n]+)\)", checklist)
+        for label, heading in (
+            ("post-release smoke test", "Post-release smoke test"),
+            ("two-case Safari guard check", "Controlled Safari background-tab check"),
+        ):
+            with self.subTest(link=label):
+                # These headings use only ASCII letters, spaces and hyphens.
+                fragment = "#" + heading.lower().replace(" ", "-")
+                self.assertEqual([target for text, target in links if text == label], [fragment])
+                matches = [title for title in headings if "#" + title.lower().replace(" ", "-") == fragment]
+                self.assertEqual(matches, [heading], f"README must contain one target heading for {label}")
+
+        standard = re.search(r"^After publishing,[^\n]*\[post-release smoke test\]", checklist, re.M)
+        follow_up = re.search(
+            r"^If Safari fails to select the expected release,[^\n]*\[two-case Safari guard check\][^\n]*`--check-guard`",
+            checklist, re.M,
+        )
+        self.assertIsNotNone(standard, "Checklist must give the standard smoke test as the post-release step")
+        self.assertIsNotNone(follow_up, "Checklist must reserve --check-guard for a Safari handoff failure")
+        self.assertLess(standard.start(), follow_up.start(), "The Safari follow-up must come after the standard step")
+
     def test_examples_use_the_same_release_inputs(self):
-        readme = (CLI.parents[1] / "README.md").read_text(encoding="utf-8")
-        section = re.search(r"^### Post-release smoke test\n(.*?)(?=^#{1,3} |\Z)", readme, re.M | re.S)
+        section = re.search(r"^### Post-release smoke test\n(.*?)(?=^#{1,3} |\Z)", self.readme, re.M | re.S)
         self.assertIsNotNone(section, "README is missing its post-release smoke test section")
 
         stable_tag = r"v[0-9]+\.[0-9]+\.[0-9]+"

@@ -64,6 +64,29 @@ class PostReleaseSmokeReadmeTests(unittest.TestCase):
         self.assertEqual(examples.keys(), {"preflight", "guest"})
         self.assertEqual(examples["preflight"], examples["guest"], "README examples use different release inputs")
 
+    def test_release_checklist_names_all_workflow_summary_suites(self):
+        root = CLI.parents[1]
+        workflow_path = root / ".github/workflows/upgrade-smoke-tools.yml"
+        workflow = workflow_path.read_text(encoding="utf-8")
+        suites = re.findall(
+            r'^[ \t]*(?:run:[ \t]+)?bash scripts/run-tests-with-summary\.sh "([^"\n]+)"',
+            workflow,
+            re.M,
+        )
+        self.assertEqual(len(set(suites)), 3, "The macOS workflow must report three distinct test suites")
+
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        section = re.search(r"^### Pre-release checklist\n(.*?)(?=^#{1,3} |\Z)", readme, re.M | re.S)
+        self.assertIsNotNone(section, "README is missing its pre-release checklist")
+
+        items = re.split(r"^- \[[ xX]\] ", section[1], flags=re.M)[1:]
+        workflow_link = f"/actions/workflows/{workflow_path.name})"
+        ci_item = next((item for item in items if workflow_link in item), None)
+        self.assertIsNotNone(ci_item, "The pre-release checklist must link to the macOS workflow")
+        for suite in suites:
+            with self.subTest(suite=suite):
+                self.assertIn(suite, ci_item, f"The pre-release CI checklist item must name {suite}")
+
 
 class PostReleaseSmokeTests(unittest.TestCase):
     def setUp(self):

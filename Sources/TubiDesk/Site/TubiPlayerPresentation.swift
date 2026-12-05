@@ -18,6 +18,7 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
               let origin = message.frameInfo.request.url, TubiSite.isTubiURL(origin),
               let event = message.body as? String else { return }
         switch event {
+        case "theatre": Task { await browser.toggleTheatre() }
         case "fullScreen": Task { await browser.togglePlayerFullScreen() }
         case "exit": Task { await browser.exitPlayerPresentation() }
         case "floatingUnavailable": Task { await browser.restoreUnavailableFloatingPlayer() }
@@ -27,6 +28,19 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
         default: break
         }
     }
+
+    private static let controlLabels: String = {
+        let labels = [
+            "enterTheatre": String(localized: "Enter Theatre Mode"),
+            "exitTheatre": String(localized: "Exit Theatre Mode"),
+            "enterFullScreen": String(localized: "Enter Full Screen Video"),
+            "exitFullScreen": String(localized: "Exit Full Screen Video"),
+            "enterPiP": String(localized: "Enter Picture in Picture"),
+            "exitPiP": String(localized: "Exit Picture in Picture"),
+            "restore": String(localized: "Restore Window"),
+        ]
+        return (try? JSONEncoder().encode(labels)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }()
 
     static let source = #"""
     (() => {
@@ -41,6 +55,7 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
         const videos = () => Array.from(document.querySelectorAll("video"));
         const currentVideo = () => videos().find(inPiP) || videos().filter(video => area(video) > 0)
             .sort((first, second) => Number(first.paused) - Number(second.paused) || area(second) - area(first))[0];
+        const player = () => currentVideo()?.closest("section");
 
         let layout = "browsing";
         let stagedVideo = null;
@@ -50,22 +65,90 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
         let layers = [];
         let style = null;
         let fullScreenLabel = null;
-        const fullScreenControl = label => /^(?:enter |exit )?full[ -]?screen(?:\b|$)/i.test(label);
-        const pictureInPictureControl = (button, label) => {
-            if (label) return /^(?:enter |exit |toggle )?picture[ -]in[ -]picture(?:\b|$)/i.test(label);
-            // Tubi also renders this control without a label. Identify its icon independently of layout and CSS classes.
-            return Boolean(button.querySelector("svg[viewBox='0 0 24 24'] path[d='M4 9V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3']"));
+        const labels = \#(controlLabels);
+        const buttonSelector = "button, [role='button']";
+        const presentationAction = button => {
+            // The icon identifies the command even if the site supplies a stale or missing label.
+            const icon = button.querySelector("svg[data-test-id]")?.getAttribute("data-test-id");
+            switch (icon) {
+                case "icons-fullscreen-enter": case "icons-fullscreen-exit": return "fullScreen";
+                case "icons-scale-up": case "icons-scale-down": return "theatre";
+            }
+            if (button.querySelector("svg[viewBox='0 0 24 24'] path[d='M4 9V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3']")) return "pip";
+            if (icon) return null;
+            if (fullScreenLabel?.button === button) return "fullScreen";
+            const title = button === hoveredButton && hoverLabel ? hoverLabel.previous : button.getAttribute("title");
+            const label = button.getAttribute("aria-label") || title || "";
+            if (/^(?:enter |exit )?full[ -]?screen\b/i.test(label)) return "fullScreen";
+            if (/^(?:enter |exit |toggle )?picture[ -]in[ -]picture\b/i.test(label)) return "pip";
+            return null;
         };
+        const playerButton = event => {
+            const button = event.composedPath().find(node => node instanceof Element && node.matches(buttonSelector));
+            return button && player()?.contains(button) ? button : null;
+        };
+
+        let hoveredButton = null;
+        let hoverLabel = null;
+        let tooltipLabel = null;
+        const restoreLabel = (element, attribute, saved) => {
+            if (saved.previous === null) element.removeAttribute(attribute);
+            else element.setAttribute(attribute, saved.previous);
+        };
+        const restoreTooltip = () => {
+            if (tooltipLabel && tooltipLabel.text.nodeValue === tooltipLabel.value) {
+                tooltipLabel.text.nodeValue = tooltipLabel.previous;
+            }
+            tooltipLabel = null;
+        };
+        const clearHover = () => {
+            hoverObserver.disconnect();
+            restoreTooltip();
+            if (hoverLabel && hoveredButton.getAttribute("title") === hoverLabel.value) {
+                restoreLabel(hoveredButton, "title", hoverLabel);
+            }
+            hoverLabel = null;
+            hoveredButton = null;
+        };
+        const updateHover = () => {
+            if (!hoveredButton) return;
+            if (!hoveredButton.isConnected || !player()?.contains(hoveredButton)) { clearHover(); return; }
+            const action = presentationAction(hoveredButton);
+            const label = action === "fullScreen" ? labels[layout === "fullScreen" ? "exitFullScreen" : "enterFullScreen"]
+                : action === "theatre" ? labels[layout === "theatre" ? "exitTheatre" : "enterTheatre"]
+                : action === "pip" ? labels[layout === "floating" ? "restore" : inPiP(currentVideo()) ? "exitPiP" : "enterPiP"]
+                : null;
+            if (!label) { clearHover(); return; }
+
+            // Keep the site tooltip belonging to this button in sync. Some player variants use a title instead.
+            const tooltip = (hoveredButton.getAttribute("aria-describedby") || "").split(/\s+/)
+                .filter(Boolean).map(id => document.getElementById(id))
+                .find(element => element?.getAttribute("role") === "tooltip");
+            const walker = tooltip && document.createTreeWalker(tooltip, NodeFilter.SHOW_TEXT);
+            const text = walker?.nextNode();
+            if (tooltipLabel?.text !== text) restoreTooltip();
+            if (text && !walker.nextNode() && text.nodeValue !== label) {
+                const previous = tooltipLabel?.previous ?? text.nodeValue;
+                tooltipLabel = { text, previous, value: label };
+                text.nodeValue = label;
+            }
+            const title = hoveredButton.getAttribute("title");
+            if (title !== null && title !== label) {
+                hoverLabel = { previous: hoverLabel?.previous ?? title, value: label };
+                hoveredButton.setAttribute("title", label);
+            }
+        };
+        const hoverObserver = new MutationObserver(updateHover);
         const updateFullScreenLabel = layout => {
-            if (fullScreenLabel && layout !== "fullScreen") {
-                fullScreenLabel.button.setAttribute("aria-label", fullScreenLabel.original);
+            if (fullScreenLabel && (layout !== "fullScreen" || !stage?.contains(fullScreenLabel.button))) {
+                restoreLabel(fullScreenLabel.button, "aria-label", fullScreenLabel);
                 fullScreenLabel = null;
             }
             if (fullScreenLabel || layout !== "fullScreen" || !exitFullScreenLabel) return;
-            const button = Array.from(stage?.querySelectorAll("button[aria-label]") || []).find(button =>
-                fullScreenControl(button.getAttribute("aria-label")));
+            const button = Array.from(stage?.querySelectorAll(buttonSelector) || []).find(button =>
+                presentationAction(button) === "fullScreen");
             if (button) {
-                fullScreenLabel = { button, original: button.getAttribute("aria-label") };
+                fullScreenLabel = { button, previous: button.getAttribute("aria-label") };
                 button.setAttribute("aria-label", exitFullScreenLabel);
             }
         };
@@ -120,7 +203,10 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
                 }
             }, 1500);
         };
-        const observer = new MutationObserver(() => { if (!stageIsCurrent()) refreshStage(); });
+        const observer = new MutationObserver(() => {
+            if (!stageIsCurrent()) refreshStage();
+            updateFullScreenLabel(layout);
+        });
         const resizeObserver = new ResizeObserver(refreshStage);
 
         const expand = (nextLayout, exitLabel) => {
@@ -131,6 +217,7 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
                 clearStage();
                 style?.remove();
                 style = null;
+                updateHover();
                 return true;
             }
             if (!document.head) return false;
@@ -142,6 +229,7 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
             layout = nextLayout;
             exitFullScreenLabel = exitLabel;
             updateFullScreenLabel(layout);
+            updateHover();
             if (style) return true;
             style = document.createElement("style");
             style.textContent = `
@@ -213,21 +301,33 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
             event.stopImmediatePropagation();
         };
         const fullScreen = event => {
-            if (!currentVideo()?.closest("section")) return;
+            if (!player()) return;
             intercept(event);
             notify("fullScreen");
         };
         addEventListener("click", event => {
             if (!event.isTrusted || event.button !== 0) return;
-            const button = event.composedPath().find(node => node instanceof Element && node.matches("button, [role='button']"));
+            const button = playerButton(event);
             if (!button) return;
-            const label = button.getAttribute("aria-label") || button.getAttribute("title") || "";
-            if (fullScreenControl(label)) {
-                fullScreen(event);
-            } else if (pictureInPictureControl(button, label) && currentVideo()?.closest("section")?.contains(button)) {
-                intercept(event);
-                notify("pip");
-            }
+            const action = presentationAction(button);
+            if (!action) return;
+            intercept(event);
+            notify(action);
+        }, true);
+        addEventListener("pointerover", event => {
+            const button = playerButton(event);
+            if (button === hoveredButton) return;
+            clearHover();
+            if (!button || !presentationAction(button)) return;
+            hoveredButton = button;
+            hoverObserver.observe(document.documentElement, {
+                subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-describedby"]
+            });
+            updateHover();
+        }, true);
+        addEventListener("pointerout", event => {
+            if (hoveredButton && (event.relatedTarget instanceof Node && hoveredButton.contains(event.relatedTarget))) return;
+            clearHover();
         }, true);
         addEventListener("keydown", event => {
             if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
@@ -235,9 +335,13 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
             if (target instanceof Element && (target.isContentEditable || target.closest("input, textarea, select, [role='textbox']"))) return;
             if (event.key === "Escape" && layout !== "browsing") { intercept(event); notify("exit"); }
             if (event.key.toLowerCase() === "f") fullScreen(event);
+            if (event.key.toLowerCase() === "t" && player()) { intercept(event); notify("theatre"); }
         }, true);
 
-        const reportPiP = event => notify(inPiP(event.target) ? "pipOn" : "pipOff");
+        const reportPiP = event => {
+            updateHover();
+            notify(inPiP(event.target) ? "pipOn" : "pipOff");
+        };
         addEventListener("webkitpresentationmodechanged", reportPiP, true);
         addEventListener("enterpictureinpicture", reportPiP, true);
         addEventListener("leavepictureinpicture", reportPiP, true);

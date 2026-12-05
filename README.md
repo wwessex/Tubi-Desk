@@ -267,7 +267,7 @@ After signing and any notarisation, place the final ZIP in an appcast staging di
 
 ### Pre-release checklist
 
-- [ ] Open the [Upgrade smoke test tools workflow](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) and confirm the run for the release commit passed. On that run’s **Summary** page, check the test count and runtime under **Offline smoke tests** and **Release ZIP verification**.
+- [ ] Open the [Upgrade smoke test tools workflow](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) and confirm the run for the release commit passed. On that run’s **Summary** page, check the test count and runtime under **Offline smoke tests**, **Release ZIP verification** and **Player presentation tests**.
 - [ ] Build the candidate with `make release-zip` or follow the [Developer ID signing and notarisation steps](#sign-and-notarise-the-standard-release-zip). Verify the final candidate with `make verify-release-zip ZIP="/path/to/candidate.zip"`, confirm its architecture and use that ZIP and its SHA-256 for the guest checks.
 - [ ] Run the [upgrade smoke test](#pre-release-upgrade-smoke-test) in the isolated macOS guest with the previous published ZIP and this exact candidate ZIP. Confirm saved titles, Favourites, Collections and watched status survive a relaunch.
 - [ ] Run the [Watchlist filter smoke test](#pre-release-watchlist-filter-smoke-test) against this exact candidate ZIP. Confirm Release Decade and Minimum IMDb Score work together and the pinned view restores both filters after an app restart.

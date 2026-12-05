@@ -32,3 +32,6 @@ jobs:
 
       - name: Compile and verify the guest helpers
         run: bash scripts/build-upgrade-smoke-helpers.sh "$RUNNER_TEMP/tubi-upgrade-smoke-helpers"
+
+      - name: Test player presentation
+        run: swift test --filter PlayerPresentationTests

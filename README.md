@@ -386,7 +386,7 @@ If **View on GitHub** times out after 25 seconds, the report includes `safariDia
 
 #### Controlled Safari background-tab check
 
-Use the same isolated guest, read-only share and rebuilt guest helpers as the standard smoke test. Set Safari as the guest’s default browser, use an English desktop session and quit Tubi Desk in the guest before starting. The command sends the real **View on GitHub** click and keeps the existing releases-list tab selected while the tagged release is in another tab. Run it when you need to exercise the timeout diagnostics.
+Use the same isolated guest, read-only share and rebuilt guest helpers as the standard smoke test. Set Safari as the guest’s default browser, use an English desktop session and quit Tubi Desk in the guest before starting. Close any Safari tabs already showing the expected release. If Safari reports a matching tab before **View on GitHub** is clicked, the run stops and asks you to close it. The command sends the real **View on GitHub** click and keeps the existing releases-list tab selected while the tagged release is in another tab. Run it when you need to exercise the timeout diagnostics.
 
 ```sh
 python3 -B scripts/post-release-safari-timeout-qa.py \

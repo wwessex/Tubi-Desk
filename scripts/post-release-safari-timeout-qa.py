@@ -33,6 +33,7 @@ def verify_timeout(report, events, exit_status, tag, preflight, before, after):
             "The guest run did not use the preflighted archive and expected release.")
     require(report["restore_error"] is None and before == after,
             "The original guest library fingerprint changed.")
+    require("browser" in report, report.get("error") or "The smoke test stopped before checking Safari.")
     diagnostics = report.get("safariDiagnostics", {})
     require(report["browser"] == "Safari" and report["observedURL"] == RELEASES
             and diagnostics.get("selectedURL") == RELEASES
@@ -68,6 +69,8 @@ def controlled_transport(config_path, args):
     if args == press:
         before = json.loads(native(*diagnostic).stdout)
         require(before.get("selectedURL") == RELEASES, "Safari’s releases list must be selected before the app click.")
+        require(before.get("expectedReleaseInAnotherTab") is not True,
+                f"Close the already-open Safari tab for {target} and rerun the QA check.")
         result = native(*press)
         time.sleep(3.5)  # Allow the external Safari activation to settle before selecting a tab.
         snapshot = json.loads(native(*diagnostic).stdout)

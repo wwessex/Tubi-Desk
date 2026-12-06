@@ -303,3 +303,18 @@
 "Your Watch Next queue stays in its current order." = "La cola A continuación conserva su orden actual.";
 "Your existing Watch Next order stays in place. Missing titles are appended in backup order." = "La cola A continuación conserva su orden actual. Los títulos que falten se añaden al final en el orden de la copia de seguridad.";
 "This backup uses an older format. Your current Watch Next queue stays in place." = "Esta copia de seguridad usa un formato anterior. Tu cola A continuación se conserva.";
+
+/* Double Feature and Viewing Diary */
+"Pick a Double Feature…" = "Elegir una sesión doble…";
+"Pick a Double Feature" = "Elegir una sesión doble";
+"Find two unwatched films with known runtimes from your current Watchlist results." = "Encuentra dos películas sin ver y de duración conocida entre los resultados actuales de tu lista.";
+"Time budget (minutes)" = "Tiempo disponible (minutos)";
+"Find Pair" = "Buscar dos películas";
+"Enter a time budget between 1 and 1,440 minutes." = "Introduce un tiempo disponible de entre 1 y 1440 minutos.";
+"No pair fits. Try a longer time budget or change your Watchlist filters." = "No hay dos películas que encajen. Amplía el tiempo disponible o cambia los filtros de tu lista.";
+"Add Pair to Watch Next" = "Añadir las dos películas a A continuación";
+"Total runtime: %@" = "Duración total: %@";
+"Viewing Diary" = "Diario de visionado";
+"No Diary Entries Yet" = "El diario aún está vacío";
+"Mark a title as watched or log a rewatch to record it here." = "Marca un título como visto o registra un nuevo visionado para añadirlo aquí.";
+"Log Rewatch" = "Registrar un nuevo visionado";

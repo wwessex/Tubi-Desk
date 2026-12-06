@@ -259,6 +259,7 @@ struct LibraryTests {
         #expect(throws: (any Error).self) { try readOnly.markWatchedAndRemoveFromWatchNext(queued) }
         #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
         #expect(!queued.isWatched)
+        #expect(readOnly.viewingDiary.isEmpty)
         #expect(readOnly.lastCompletedWatchNextTitle == nil)
         #expect(throws: (any Error).self) { try readOnly.addToWatchNext(unqueued) }
         #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])

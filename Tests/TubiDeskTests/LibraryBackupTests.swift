@@ -42,7 +42,7 @@ struct LibraryBackupTests {
         let backupFile = folder.appending(path: "backup.json")
         let sourceData = try source.makeBackup().encoded()
         let json = try #require(JSONSerialization.jsonObject(with: sourceData) as? [String: Any])
-        #expect(json["version"] as? Int == 2)
+        #expect(json["version"] as? Int == 3)
         #expect(json["watchNextTitleIDs"] as? [String] == orderedIDs)
         #expect(!String(decoding: sourceData, as: UTF8.self).contains("watchNextPosition"))
         try sourceData.write(to: backupFile)
@@ -55,6 +55,7 @@ struct LibraryBackupTests {
             #expect(preview.summary.collections == .init(added: 2))
             #expect(preview.summary.savedViews == .init(added: 1))
             #expect(preview.summary.watchNext == .init(added: 3))
+            #expect(preview.summary.viewingDiary == .init(added: 1))
             #expect(restored.titles.isEmpty)
             #expect(restored.collections.isEmpty)
             #expect(restored.watchlistViews.isEmpty)
@@ -71,6 +72,7 @@ struct LibraryBackupTests {
         #expect(reopened.savedTitle(id: series.id)?.kind == .series)
         #expect(reopened.savedTitle(id: unqueued.id)?.isInWatchNext == false)
         #expect(reopened.savedTitle(id: episode.id)?.isWatched == true)
+        #expect(reopened.viewingDiary.map(\.record.titleID) == [episode.id])
         #expect(reopened.savedTitle(id: film.id)?.isFavourite == true)
         #expect(reopened.watchNextTitles.map(\.id) == orderedIDs)
         #expect(reopened.watchNextKnownFilmRuntimeSeconds == 5_219)
@@ -308,6 +310,7 @@ struct LibraryBackupTests {
         #expect(preview.summary.watchNext == .init())
         #expect(try local.merge(backup, expecting: preview) == .applied)
         #expect(local.watchNextTitles.map(\.id) == [series.id, episode.id])
+        #expect(local.viewingDiary.isEmpty)
         let exported = local.makeBackup()
         #expect(exported.titles.first { $0.id == "movies/15" } == backup.titles.first)
         #expect(exported.collections == backup.collections)
@@ -413,7 +416,7 @@ struct LibraryBackupTests {
     @Test
     func rejectsInvalidUnsupportedAndOversizedBackups() throws {
         #expect(throws: LibraryBackupError.invalidBackup) { try LibraryBackup.decode(Data("{}".utf8)) }
-        let unknownVersion = Data(#"{"format":"tubi-desk-library","version":3,"savedViews":[{}]}"#.utf8)
+        let unknownVersion = Data(#"{"format":"tubi-desk-library","version":4,"savedViews":[{}]}"#.utf8)
         #expect(throws: LibraryBackupError.unsupportedVersion) { try LibraryBackup.decode(unknownVersion) }
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -155,11 +155,13 @@ final class LibraryStore {
         let title: SavedTitle
         let index: Int
         let previousWatched: Bool?
+        let diaryEntry: ViewingDiaryEntry
     }
 
     private(set) var titles: [SavedTitle]
     private(set) var collections: [TitleCollection]
     private(set) var watchlistViews: [SavedWatchlistView]
+    private(set) var viewingDiary: [ViewingDiaryEntry]
     private var watchNextCompletion: WatchNextCompletion?
 
     var pinnedWatchlistViews: [SavedWatchlistView] { watchlistViews.filter(\.isPinned) }
@@ -200,7 +202,7 @@ final class LibraryStore {
     }
 
     init(configuration: ModelConfiguration) throws {
-        let schema = Schema([SavedTitle.self, TitleCollection.self, SavedWatchlistView.self])
+        let schema = Schema([SavedTitle.self, TitleCollection.self, SavedWatchlistView.self, ViewingDiaryEntry.self])
         let container = try ModelContainer(for: schema, configurations: configuration)
         context = ModelContext(container)
         context.autosaveEnabled = false
@@ -210,6 +212,8 @@ final class LibraryStore {
         ]))
         collections = try context.fetch(FetchDescriptor<TitleCollection>())
         watchlistViews = try context.fetch(FetchDescriptor<SavedWatchlistView>())
+        viewingDiary = try context.fetch(FetchDescriptor<ViewingDiaryEntry>())
+        sortViewingDiary()
         sortCollections()
         sortWatchlistViews()
     }
@@ -266,10 +270,20 @@ final class LibraryStore {
     }
 
     func addToWatchNext(_ title: SavedTitle) throws {
-        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
-        guard !title.isInWatchNext else { return }
-        try saveWatchNextOrder(watchNextTitles + [title])
-        clearWatchNextCompletion(for: title)
+        try addToWatchNext([title])
+    }
+
+    func addToWatchNext(_ selection: [SavedTitle]) throws {
+        guard selection.allSatisfy({ title in titles.contains { $0 === title } }) else {
+            throw LibraryError.missingTitle
+        }
+        var seen = Set<String>()
+        let added = selection.filter { !$0.isInWatchNext && seen.insert($0.id).inserted }
+        guard !added.isEmpty else { return }
+        try saveWatchNextOrder(watchNextTitles + added)
+        for title in added {
+            clearWatchNextCompletion(for: title)
+        }
     }
 
     @discardableResult
@@ -296,10 +310,14 @@ final class LibraryStore {
 
     func markWatchedAndRemoveFromWatchNext(_ title: SavedTitle) throws {
         guard let index = watchNextTitles.firstIndex(where: { $0 === title }) else { return }
-        let completion = WatchNextCompletion(title: title, index: index, previousWatched: title.watched)
+        let entry = insertViewing(for: title)
+        let completion = WatchNextCompletion(
+            title: title, index: index, previousWatched: title.watched, diaryEntry: entry
+        )
         title.watched = true
         title.watchNextPosition = nil
         try saveChanges()
+        addToViewingDiary(entry)
         watchNextCompletion = completion
     }
 
@@ -308,7 +326,9 @@ final class LibraryStore {
         var queue = watchNextTitles
         queue.insert(completion.title, at: min(completion.index, queue.count))
         completion.title.watched = completion.previousWatched
+        context.delete(completion.diaryEntry)
         try saveWatchNextOrder(queue)
+        viewingDiary.removeAll { $0 === completion.diaryEntry }
         watchNextCompletion = nil
     }
 
@@ -351,9 +371,40 @@ final class LibraryStore {
         guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
         guard title.isWatched != watched else { return }
 
-        title.watched = watched ? true : nil
+        if watched {
+            try logViewing(for: title)
+        } else {
+            title.watched = nil
+            try saveChanges()
+            clearWatchNextCompletion(for: title)
+        }
+    }
+
+    func logViewing(for title: SavedTitle) throws {
+        guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
+        let entry = insertViewing(for: title)
+        title.watched = true
         try saveChanges()
+        addToViewingDiary(entry)
         clearWatchNextCompletion(for: title)
+    }
+
+    private func insertViewing(for title: SavedTitle) -> ViewingDiaryEntry {
+        let entry = ViewingDiaryEntry(record: ViewingDiaryRecord(
+            id: UUID(), titleID: title.id, name: title.name, url: title.url,
+            releaseYear: title.releaseYear, watchedOn: .now
+        ))
+        context.insert(entry)
+        return entry
+    }
+
+    private func addToViewingDiary(_ entry: ViewingDiaryEntry) {
+        viewingDiary.append(entry)
+        sortViewingDiary()
+    }
+
+    private func sortViewingDiary() {
+        viewingDiary.sort { ($0.watchedOn, $0.id) > ($1.watchedOn, $1.id) }
     }
 
     func availableWatchlistOptions(_ options: WatchlistOptions) -> WatchlistOptions {
@@ -519,7 +570,8 @@ extension LibraryStore {
                     isPinned: $0.isPinned
                 )
             },
-            watchNextTitleIDs: watchNextTitles.map(\.id)
+            watchNextTitleIDs: watchNextTitles.map(\.id),
+            viewingDiary: viewingDiary.map(\.record)
         )
     }
 
@@ -539,6 +591,7 @@ extension LibraryStore {
         var collectionsByID = Dictionary(uniqueKeysWithValues: collections.map { ($0.id, $0) })
         var viewsByID = Dictionary(uniqueKeysWithValues: watchlistViews.map { ($0.id, $0) })
 
+        let importedViewings = plan.viewingDiary.map(ViewingDiaryEntry.init(record:))
         do {
             for record in plan.titles {
                 let title: SavedTitle
@@ -594,12 +647,17 @@ extension LibraryStore {
                 assignWatchNextPositions(orderedTitles)
             }
 
+            for entry in importedViewings {
+                context.insert(entry)
+            }
             try context.save()
         } catch {
             context.rollback()
             throw error
         }
 
+        viewingDiary.append(contentsOf: importedViewings)
+        sortViewingDiary()
         titles = titlesByID.values.sorted {
             $0.dateAdded == $1.dateAdded ? $0.id < $1.id : $0.dateAdded > $1.dateAdded
         }

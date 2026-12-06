@@ -6,7 +6,7 @@ struct DeskWindow: View {
     let autoplayEnabled: Bool
 
     enum Destination: Hashable {
-        case discover, website, watchlist, watchNext, favourites, collection(UUID)
+        case discover, website, watchlist, watchNext, viewingDiary, favourites, collection(UUID)
     }
 
     enum Editor: Identifiable {
@@ -266,6 +266,7 @@ struct DeskWindow: View {
                 Section("On This Mac") {
                     Label("Watchlist", systemImage: "bookmark").tag(Destination.watchlist)
                     Label("Watch Next", systemImage: "list.number").tag(Destination.watchNext)
+                    Label("Viewing Diary", systemImage: "calendar").tag(Destination.viewingDiary)
                     Label("Favourites", systemImage: "heart").tag(Destination.favourites)
                 }
 
@@ -343,7 +344,7 @@ struct DeskWindow: View {
         case .website:
             BrowserPane(browser: browser, openInBrowser: openInBrowser)
                 .id(ObjectIdentifier(browser))
-        case .watchlist, .watchNext, .favourites, .collection:
+        case .watchlist, .watchNext, .viewingDiary, .favourites, .collection:
             if let library {
                 if destination == .watchNext {
                     WatchNextView(
@@ -352,6 +353,8 @@ struct DeskWindow: View {
                         showWatchlist: { destination = .watchlist },
                         reportError: { operationError = $0.localizedDescription }
                     )
+                } else if destination == .viewingDiary {
+                    ViewingDiaryView(library: library, open: openSite, showWatchlist: { destination = .watchlist })
                 } else {
                     LibraryView(
                         destination: destination ?? .watchlist,

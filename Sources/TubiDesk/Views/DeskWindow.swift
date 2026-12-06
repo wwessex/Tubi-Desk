@@ -405,7 +405,8 @@ struct DeskWindow: View {
                 Button(action: browser.reload) { Label("Reload", systemImage: "arrow.clockwise") }
                     .help("Reload Tubi page")
                 if let page = browser.titlePage, browser.failure == nil {
-                    if library?.savedTitle(id: page.id) != nil {
+                    let savedTitle = library?.savedTitle(id: page.id)
+                    if savedTitle != nil {
                         Button {
                             destination = .watchlist
                         } label: {
@@ -414,21 +415,14 @@ struct DeskWindow: View {
                         .help("Show the watchlist saved on this Mac")
                     } else {
                         Button {
-                            guard let currentPage = browser.titlePage, currentPage.id == page.id else { return }
-                            let details = catalogueDetails?.id == currentPage.id ? catalogueDetails?.details : nil
-                            performLibraryAction { library in
-                                _ = try library.save(
-                                    title: currentPage,
-                                    name: details?.name ?? currentPage.displayTitle(pageTitle: browser.pageTitle),
-                                    details: details
-                                )
-                            }
+                            saveCurrentTitle(page)
                         } label: {
                             Label("Add to Local Watchlist", systemImage: "bookmark")
                         }
                         .disabled(library == nil)
                         .help("Save this title to the watchlist on this Mac")
                     }
+                    watchNextButton(for: page, savedTitle: savedTitle)
                     if page.kind != .series || browser.playerLayout != .browsing {
                         Menu {
                             Button(theatreTitle, action: toggleTheatre)
@@ -447,6 +441,41 @@ struct DeskWindow: View {
                     Label("Open in Browser", systemImage: "arrow.up.right.square")
                 }
                 .help("Open this Tubi page in your default browser")
+            }
+        }
+    }
+
+    private func watchNextButton(for page: TubiSite.TitlePage, savedTitle: SavedTitle?) -> some View {
+        let isQueued = savedTitle?.isInWatchNext == true
+        let label: LocalizedStringKey = if isQueued {
+            "In Watch Next"
+        } else if savedTitle == nil {
+            "Save and Add to Watch Next"
+        } else {
+            "Add to Watch Next"
+        }
+        return Button {
+            if isQueued {
+                destination = .watchNext
+            } else {
+                saveCurrentTitle(page, addToWatchNext: true)
+            }
+        } label: {
+            Label(label, systemImage: isQueued ? "text.badge.checkmark" : "text.badge.plus")
+        }
+        .disabled(library == nil)
+        .help(isQueued ? "Show Watch Next" : label)
+    }
+
+    private func saveCurrentTitle(_ page: TubiSite.TitlePage, addToWatchNext: Bool = false) {
+        guard let currentPage = browser.titlePage, currentPage.id == page.id else { return }
+        let details = catalogueDetails?.id == currentPage.id ? catalogueDetails?.details : nil
+        let name = details?.name ?? currentPage.displayTitle(pageTitle: browser.pageTitle)
+        performLibraryAction { library in
+            if addToWatchNext {
+                try library.saveAndAddToWatchNext(title: currentPage, name: name, details: details)
+            } else {
+                try library.save(title: currentPage, name: name, details: details)
             }
         }
     }

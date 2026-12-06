@@ -225,6 +225,13 @@ final class LibraryStore {
             return existing
         }
 
+        let saved = insertTitle(title, name: name, details: details)
+        try saveChanges()
+        titles.insert(saved, at: 0)
+        return saved
+    }
+
+    private func insertTitle(_ title: TubiSite.TitlePage, name: String?, details: TubiTitleDetails?) -> SavedTitle {
         let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         let saved = SavedTitle(
             title: title,
@@ -232,8 +239,6 @@ final class LibraryStore {
             details: details
         )
         context.insert(saved)
-        try saveChanges()
-        titles.insert(saved, at: 0)
         return saved
     }
 
@@ -265,6 +270,21 @@ final class LibraryStore {
         guard !title.isInWatchNext else { return }
         try saveWatchNextOrder(watchNextTitles + [title])
         clearWatchNextCompletion(for: title)
+    }
+
+    @discardableResult
+    func saveAndAddToWatchNext(
+        title: TubiSite.TitlePage, name: String? = nil, details: TubiTitleDetails? = nil
+    ) throws -> SavedTitle {
+        if let existing = savedTitle(id: title.id) {
+            try addToWatchNext(existing)
+            return existing
+        }
+
+        let saved = insertTitle(title, name: name, details: details)
+        try saveWatchNextOrder(watchNextTitles + [saved])
+        titles.insert(saved, at: 0)
+        return saved
     }
 
     func removeFromWatchNext(_ title: SavedTitle) throws {

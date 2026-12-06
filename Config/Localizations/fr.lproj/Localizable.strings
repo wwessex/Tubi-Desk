@@ -19,6 +19,8 @@
 "Films appear here when Tubi Desk can verify their playback progress." = "Les films apparaissent ici lorsque Tubi Desk peut vérifier leur progression.";
 "Resume on Tubi" = "Reprendre sur Tubi";
 "Resume %@ on Tubi" = "Reprendre « %@ » sur Tubi";
+"%@ remaining" = "Temps restant : %@";
+"Resume from the saved position" = "Reprendre à la position enregistrée";
 "Remove from Continue Watching" = "Retirer des films en cours";
 "%@ of %@" = "%@ sur %@";
 "Favourites" = "Favoris";

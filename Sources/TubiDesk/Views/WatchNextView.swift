@@ -2,7 +2,9 @@ import SwiftUI
 
 struct WatchNextView: View {
     let library: LibraryStore
+    let continueWatching: ContinueWatchingStore?
     let open: (URL) -> Void
+    let resume: (FilmPlaybackPosition) -> Void
     let showWatchlist: () -> Void
     let reportError: (any Error) -> Void
 
@@ -30,12 +32,18 @@ struct WatchNextView: View {
                 }
                 Spacer(minLength: 12)
                 if let next = titles.first {
+                    let film = continueWatching?.position(for: next)
                     Button {
-                        open(next.url)
+                        if let film {
+                            resume(film)
+                        } else {
+                            open(next.url)
+                        }
                     } label: {
                         Label("Open Next on Tubi", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
+                    .accessibilityHint(film == nil ? Text("Open on Tubi") : Text("Resume from the saved position"))
                 }
             }
             .padding(.horizontal, 30)
@@ -91,23 +99,29 @@ struct WatchNextView: View {
         let details = [title.kind?.label, runtime].compactMap { $0 }.joined(separator: " · ")
 
         return HStack(spacing: 10) {
-            Button { open(title.url) } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name)
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(2)
-                    if !details.isEmpty {
-                        Text(details)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 5) {
+                Button { open(title.url) } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(name)
+                            .font(.callout.weight(.semibold))
+                            .lineLimit(2)
+                        if !details.isEmpty {
+                            Text(details)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityHint("Open on Tubi")
+                .help("Open on Tubi")
+
+                if let film = continueWatching?.position(for: title) {
+                    FilmResumeControls(film: film, title: name, resume: resume)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Open on Tubi")
-            .help("Open on Tubi")
 
             Button("Mark Watched and Remove") {
                 perform { try library.markWatchedAndRemoveFromWatchNext(title) }

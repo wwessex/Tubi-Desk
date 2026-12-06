@@ -73,6 +73,17 @@ enum TubiSite {
         let kind: Kind
         let defaultName: String
 
+        func trailerURL(id trailerID: String) -> URL? {
+            guard kind != .episode, let titleID = id.split(separator: "/").last,
+                  let number = UInt64(trailerID), number > 0, String(number) == trailerID,
+                  trailerID != titleID else { return nil }
+            let firstPathComponent = url.pathComponents.dropFirst().first
+            let root = firstPathComponent.flatMap { locale in
+                locale.wholeMatch(of: #/[a-z]{2}-[a-z]{2}/#).map { _ in TubiSite.home.appending(component: locale) }
+            } ?? TubiSite.home
+            return root.appending(path: "movies").appending(component: trailerID)
+        }
+
         func displayTitle(pageTitle: String) -> String {
             let title = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
             let suffixes = [" Streaming Online | Tubi Free TV", " - Free Movies | Tubi", " - Free TV Shows | Tubi"]

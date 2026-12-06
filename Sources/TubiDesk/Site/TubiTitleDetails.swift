@@ -1,19 +1,41 @@
 import Foundation
 
 struct TubiTitleDetails: Equatable, Sendable {
+    enum Trailer: Equatable, Sendable {
+        case available(String)
+        case unavailable
+    }
+
+    struct CatalogueFields: Decodable {
+        let imdbID: String?
+        let trailerIDs: [String]?
+    }
+
     let name: String?
     let releaseYear: Int?
     let imdbID: String?
     let runtimeSeconds: Int?
+    let trailer: Trailer?
 
-    init(name: String?, releaseYear: Int?, imdbID: String?, runtimeSeconds: Int? = nil) {
+    init(name: String?, releaseYear: Int?, imdbID: String?, runtimeSeconds: Int? = nil, trailer: Trailer? = nil) {
         self.name = name
         self.releaseYear = releaseYear
         self.imdbID = imdbID
         self.runtimeSeconds = runtimeSeconds
+        self.trailer = trailer
     }
 
-    static func read(document: String, for title: TubiSite.TitlePage) -> Self? {
+    func fillingMissing(from other: Self?) -> Self {
+        Self(
+            name: name ?? other?.name,
+            releaseYear: releaseYear ?? other?.releaseYear,
+            imdbID: imdbID ?? other?.imdbID,
+            runtimeSeconds: runtimeSeconds ?? other?.runtimeSeconds,
+            trailer: trailer ?? other?.trailer
+        )
+    }
+
+    static func read(document: String, for title: TubiSite.TitlePage, catalogue: CatalogueFields? = nil) -> Self? {
         guard let metadata = try? JSONDecoder().decode(Document.self, from: Data(document.utf8)),
               metadata.url.flatMap(TubiSite.titlePage(for:))?.id == title.id else { return nil }
 
@@ -27,8 +49,12 @@ struct TubiTitleDetails: Equatable, Sendable {
         let year = [entry?.releasedEvent?.startDate, entry?.dateCreated, date]
             .compactMap { $0.flatMap(releaseYear(from:)) }.first
         let imdbIDs = Set((entry?.sameAs ?? []).compactMap(imdbID(from:)))
-        let catalogueIMDbID = metadata.catalogueIMDbID.flatMap {
+        let catalogue = catalogue ?? metadata.catalogue
+        let catalogueIMDbID = catalogue?.imdbID.flatMap {
             IMDbTitleID.number(in: $0) == nil ? nil : $0
+        }
+        let trailer: Trailer? = catalogue?.trailerIDs.map { ids in
+            ids.first { title.trailerURL(id: $0) != nil }.map(Trailer.available) ?? .unavailable
         }
         var runtimes = Set(matches.compactMap { $0.duration.flatMap(runtime(from:)) })
         // On client-side navigation the canonical URL can change while the previous film's data is still present.
@@ -39,12 +65,13 @@ struct TubiTitleDetails: Equatable, Sendable {
         }
         let runtime = title.kind == .film && runtimes.count == 1 ? runtimes.first : nil
         let name = entry?.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard entry != nil || year != nil || runtime != nil || catalogueIMDbID != nil else { return nil }
+        guard entry != nil || year != nil || runtime != nil || catalogueIMDbID != nil || trailer != nil else { return nil }
         return Self(
             name: name == "" ? nil : name,
             releaseYear: year,
             imdbID: imdbIDs.count == 1 ? imdbIDs.first : catalogueIMDbID,
-            runtimeSeconds: runtime
+            runtimeSeconds: runtime,
+            trailer: trailer
         )
     }
 
@@ -66,8 +93,8 @@ struct TubiTitleDetails: Equatable, Sendable {
 
     static let documentLookup = documentMetadataReader + "\nreturn JSON.stringify(titleDocumentMetadata(document, location.href));"
 
-    private static let catalogueIMDbMatcher = #"""
-        function imdbIDFromCatalogue(state, reactState, titleID, recordType) {
+    private static let catalogueMatcher = #"""
+        function fieldsFromCatalogue(state, reactState, titleID, recordType) {
             const catalogue = state?.video?.byId;
             const records = [catalogue?.[titleID], catalogue?.[titleID.padStart(10, "0")]];
             const queries = reactState?.queries;
@@ -77,22 +104,29 @@ struct TubiTitleDetails: Equatable, Sendable {
                     if (Array.isArray(pages)) records.push(...pages.slice(0, 16));
                 }
             }
-            const matches = new Set(records.filter(record =>
-                record?.type === recordType && String(record.id) === titleID && /^tt[0-9]{7,17}$/.test(record.imdb_id)
-            ).map(record => record.imdb_id));
-            return matches.size === 1 ? [...matches][0] : null;
+            const matches = records.filter(record => record?.type === recordType && String(record.id) === titleID);
+            const imdbIDs = new Set(matches.map(record => record.imdb_id).filter(id => /^tt[0-9]{7,17}$/.test(id)));
+            const trailerLists = matches.filter(record => Array.isArray(record.trailers)).map(record =>
+                [...new Set(record.trailers.map(trailer => String(trailer?.id))
+                    .filter(id => /^[1-9][0-9]{0,19}$/.test(id) && id !== titleID))]
+            );
+            // A populated list can coexist with an earlier empty snapshot of the same title.
+            const populated = trailerLists.filter(ids => ids.length);
+            const trailerIDs = populated[0]?.filter(id => populated.every(ids => ids.includes(id))) ??
+                (trailerLists.length ? [] : null);
+            return { imdbID: imdbIDs.size === 1 ? [...imdbIDs][0] : null, trailerIDs };
         }
         """#
 
-    // Return only the exact IMDb identifier. Keep account and playback data inside the page.
-    static let catalogueIMDbLookup = catalogueIMDbMatcher + """
+    // Return public catalogue identifiers only. Leave playback URLs inside the page.
+    static let catalogueLookup = catalogueMatcher + """
 
-        return imdbIDFromCatalogue(window.__data, window.__REACT_QUERY_STATE__, titleID, recordType);
+        return JSON.stringify(fieldsFromCatalogue(window.__data, window.__REACT_QUERY_STATE__, titleID, recordType));
         """
 
-    static let publicCatalogueIMDbParser = catalogueIMDbMatcher + #"""
+    static let publicCatalogueParser = catalogueMatcher + #"""
 
-        function imdbIDFromPublicScripts(scripts, titleID, recordType) {
+        function fieldsFromPublicScripts(scripts, titleID, recordType) {
             const states = {};
             for (const script of scripts) {
                 const assignment = script.trim().match(/^window\.(__data|__REACT_QUERY_STATE__)\s*=\s*(\{[\s\S]*\})\s*;?$/);
@@ -103,11 +137,11 @@ struct TubiTitleDetails: Equatable, Sendable {
                 );
                 try { states[assignment[1]] = JSON.parse(json); } catch { }
             }
-            return imdbIDFromCatalogue(states.__data, states.__REACT_QUERY_STATE__, titleID, recordType);
+            return fieldsFromCatalogue(states.__data, states.__REACT_QUERY_STATE__, titleID, recordType);
         }
         """#
 
-    static let publicDocumentLookup = publicCatalogueIMDbParser + "\n" + documentMetadataReader + #"""
+    static let publicDocumentLookup = publicCatalogueParser + "\n" + documentMetadataReader + #"""
 
         const url = new URL(pageURL);
         if (url.origin !== location.origin) return null;
@@ -124,7 +158,7 @@ struct TubiTitleDetails: Equatable, Sendable {
             template.innerHTML = await response.text();
             const scripts = Array.from(template.content.querySelectorAll("script:not([src])"), script => script.textContent);
             const metadata = titleDocumentMetadata(template.content, response.url);
-            metadata.catalogueIMDbID = imdbIDFromPublicScripts(scripts, titleID, recordType);
+            metadata.catalogue = fieldsFromPublicScripts(scripts, titleID, recordType);
             return JSON.stringify(metadata);
         } finally {
             clearTimeout(timeout);
@@ -162,7 +196,7 @@ struct TubiTitleDetails: Equatable, Sendable {
         let canonical: URL?
         let videoReleaseDate: String?
         let videoDuration: String?
-        let catalogueIMDbID: String?
+        let catalogue: CatalogueFields?
         let structuredData: [String]
     }
 

@@ -17,6 +17,8 @@
 "Search Tubi" = "Buscar en Tubi";
 "Reload Tubi Page" = "Recargar la página de Tubi";
 "Autoplay" = "Reproducción automática";
+"Trailer" = "Tráiler";
+"Open this title’s trailer on Tubi" = "Abrir el tráiler de este título en Tubi";
 "On. Tubi can start videos automatically." = "Activada. Tubi puede iniciar los vídeos automáticamente.";
 "Off. Choose Play in the Tubi player to start a video." = "Desactivada. Selecciona Reproducir en el reproductor de Tubi para iniciar un vídeo.";
 "Changing this setting reloads the open Tubi page." = "Al cambiar este ajuste se recarga la página de Tubi que está abierta.";

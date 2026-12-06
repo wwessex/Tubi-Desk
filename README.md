@@ -58,7 +58,9 @@ Press **Command–K** to open **Quick Open** and search saved titles, Collection
 - Open a title through **Discover**, **Search Tubi** or **File → Open Tubi Link**. Discover includes shortcuts to Home, Films, TV Shows and genres, plus a filterable directory from Tubi’s public **All Categories** page. The app prepares Home in the background with media suspended to shorten the first visit. Use **Open in Browser** to continue in your default browser.
 - Select **Add to Local Watchlist** on a title page. Use the heart and actions menu on a Watchlist row to add that title to Favourites or to one or more custom collections. These lists are stored on this Mac. Removing a title from the Watchlist also removes it from Favourites and its collections.
 - Open **Tubi List & History** to access your Tubi account’s **My List** and viewing history. Use **Tubi Account** for account settings. Tubi opens its sign-in form when the requested page needs an active session.
-- Go to **Tubi Desk → Settings → Playback → Autoplay**. **On** allows Tubi to start videos automatically. **Off** lets the title page load and waits for you to select **Play** in the Tubi player, so you can read the description first. The switch persists across launches. Changing it reloads the open Tubi page and starts a new embedded browsing history.
+- Autoplay defaults to **Off**. Select **Play** in the Tubi player when you’re ready. To allow videos to start automatically, turn on **Tubi Desk → Settings → Playback → Autoplay**. Your choice persists across launches. Changing it reloads the open Tubi page and starts a new embedded browsing history.
+- Choose **Trailer** in the Tubi Desk toolbar when Tubi provides a trailer for a film or series. The trailer opens in Tubi Desk and follows the same Autoplay setting.
+- On a Tubi film page, **Add to My List** also saves the film to Tubi Desk’s local Watchlist. Tubi may ask you to sign in to update your Tubi account’s list. The local copy stays in your Watchlist until you remove it there.
 
 ### Smart Watchlist
 

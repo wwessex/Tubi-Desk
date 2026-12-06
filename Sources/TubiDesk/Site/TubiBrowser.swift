@@ -7,6 +7,12 @@ import WebKit
 final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     enum PlayerLayout: String { case browsing, theatre, fullScreen, floating }
 
+    struct MyListAddition: Equatable {
+        let id = UUID()
+        let page: TubiSite.TitlePage
+        let pageTitle: String
+    }
+
     private struct FloatingWindowState {
         let frame: NSRect
         let level: NSWindow.Level
@@ -41,6 +47,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var playerLayout: PlayerLayout = .browsing
     private(set) var isPictureInPicture = false
     private(set) var playerNotice: String?
+    private(set) var myListAddition: MyListAddition?
     private var requestedURL: URL?
     private var failedURL: URL?
 
@@ -64,6 +71,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.websiteDataStore = .default()
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.userContentController.addUserScript(TubiPlayerPresentation.script)
+        configuration.userContentController.addUserScript(TubiMyListBridge.script)
         configuration.mediaTypesRequiringUserActionForPlayback = autoplayEnabled ? [] : .all
         if !autoplayEnabled {
             configuration.userContentController.addUserScript(TubiAutoplayGuard.script)
@@ -76,9 +84,12 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let configuration = Self.configuration(autoplayEnabled: autoplayEnabled)
         let presentation = TubiPlayerPresentation()
         presentation.register(in: configuration.userContentController)
+        let myList = TubiMyListBridge()
+        myList.register(in: configuration.userContentController)
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         presentation.browser = self
+        myList.browser = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -127,6 +138,11 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func pauseMediaPlayback() {
         webView.pauseAllMediaPlayback(completionHandler: nil)
+    }
+
+    func recordMyListAddition(_ page: TubiSite.TitlePage) {
+        let name = currentURL.flatMap(TubiSite.titlePage(for:))?.id == page.id ? pageTitle : ""
+        myListAddition = MyListAddition(page: page, pageTitle: name)
     }
 
     func setMediaPlaybackSuspended(_ suspended: Bool) {
@@ -298,24 +314,22 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
             TubiTitleDetails.documentLookup,
             arguments: [:], in: nil, contentWorld: .defaultClient
         )
-        guard ratingTitlePage?.id == title.id, let document = result as? String,
-              let details = TubiTitleDetails.read(document: document, for: title) else { return nil }
-        guard details.imdbID == nil, let imdbID = await catalogueIMDbID(for: title) else { return details }
-        return TubiTitleDetails(
-            name: details.name, releaseYear: details.releaseYear, imdbID: imdbID, runtimeSeconds: details.runtimeSeconds
-        )
+        guard ratingTitlePage?.url == title.url, let document = result as? String else { return nil }
+        let fields = await catalogueFields(for: title)
+        guard !Task.isCancelled, ratingTitlePage?.url == title.url else { return nil }
+        return TubiTitleDetails.read(document: document, for: title, catalogue: fields)
     }
 
-    private func catalogueIMDbID(for title: TubiSite.TitlePage) async -> String? {
+    private func catalogueFields(for title: TubiSite.TitlePage) async -> TubiTitleDetails.CatalogueFields? {
         guard title.kind != .episode, ratingTitlePage?.url == title.url,
               let titleID = title.id.split(separator: "/").last else { return nil }
-        let id = try? await webView.callAsyncJavaScript(
-            TubiTitleDetails.catalogueIMDbLookup,
+        let fields = try? await webView.callAsyncJavaScript(
+            TubiTitleDetails.catalogueLookup,
             arguments: ["titleID": String(titleID), "recordType": title.kind == .series ? "s" : "v"],
             in: nil, contentWorld: .page
         ) as? String
-        guard !Task.isCancelled, ratingTitlePage?.url == title.url, let id, IMDbTitleID.number(in: id) != nil else { return nil }
-        return id
+        guard let fields else { return nil }
+        return try? JSONDecoder().decode(TubiTitleDetails.CatalogueFields.self, from: Data(fields.utf8))
     }
 
     func publicCatalogueDetails(for title: TubiSite.TitlePage) async -> TubiTitleDetails? {

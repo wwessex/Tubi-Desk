@@ -18,7 +18,8 @@ struct TitleDetailsTests {
                 '0300021762': { id: '300021762', type: 'v', imdb_id: 'tt0096709' },
             } } } };
             """)
-        context.evaluateScript("function lookup(titleID, recordType) {\n" + TubiTitleDetails.catalogueIMDbLookup + "\n}")
+        context.evaluateScript("function lookupFields(titleID, recordType) {\n" + TubiTitleDetails.catalogueLookup + "\n}")
+        context.evaluateScript("const lookup = (titleID, type) => JSON.parse(lookupFields(titleID, type)).imdbID;")
         #expect(context.evaluateScript("lookup('585218', 'v')")?.toString() == "tt2023587")
         #expect(context.evaluateScript("lookup('585218', 's')")?.isNull == true)
         #expect(context.evaluateScript("lookup('300021761', 's')")?.toString() == "tt0096708")
@@ -40,13 +41,14 @@ struct TitleDetailsTests {
     @Test @MainActor
     func readsTheExactIMDbIDFromPublicPageDataWithoutExecutingScripts() throws {
         let context = try #require(JSContext())
-        context.evaluateScript(TubiTitleDetails.publicCatalogueIMDbParser)
+        context.evaluateScript(TubiTitleDetails.publicCatalogueParser)
         let scripts = [
             #"window.__data = {"video":{"byId":undefined},"title":"A title with undefined in it"};"#,
             #"window.__REACT_QUERY_STATE__={"queries":[{"state":{"data":{"pages":[{"id":"585218","type":"v","imdb_id":"tt2023587"},undefined,{"id":"585219","type":"v","imdb_id":"tt1234567"}]}}}]};"#,
             #"window.__data = {"video":{"byId":{"585218":{"id":"585218","type":"v","imdb_id":"tt9999999"}}}}; throw Error("Never run a fetched script");"#,
         ]
-        let lookup = try #require(context.objectForKeyedSubscript("imdbIDFromPublicScripts"))
+        context.evaluateScript("const lookup = (scripts, id, type) => fieldsFromPublicScripts(scripts, id, type).imdbID;")
+        let lookup = try #require(context.evaluateScript("lookup"))
         #expect(lookup.call(withArguments: [scripts, "585218", "v"])?.toString() == "tt2023587")
         #expect(lookup.call(withArguments: [scripts, "585218", "s"])?.isNull == true)
         #expect(lookup.call(withArguments: [scripts, "585220", "v"])?.isNull == true)
@@ -80,6 +82,36 @@ struct TitleDetailsTests {
         #expect(TubiTitleDetails.read(document: try Self.document(
             location: Self.olderURL, canonical: Self.newerURL, structuredData: olderItem
         ), for: page) == nil)
+    }
+
+    @Test @MainActor
+    func readsTrailerIDsOnlyFromTheMatchingPublicTitleAndBuildsATubiPageURL() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript(TubiTitleDetails.publicCatalogueParser)
+        let getTrailerIDs = try #require(context.evaluateScript(
+            "((scripts, id, type) => JSON.stringify(fieldsFromPublicScripts(scripts, id, type).trailerIDs))"
+        ))
+        let otherTitle = #"window.__data = {"video":{"byId":{"100005510":{"id":"100005510","type":"v","trailers":[{"id":"999"}]}}}};"#
+        let matchingTitle = #"window.__REACT_QUERY_STATE__ = {"queries":[{"state":{"data":{"pages":[{"id":"100048003","type":"v","trailers":[{"id":"600028160","url":"https://example.com/ignored"},{"id":"100048003"},{"id":"../123"}]}]}}}]};"#
+        let emptyTrailers = #"window.__data = {"video":{"byId":{"100048003":{"id":"100048003","type":"v","trailers":[]}}}};"#
+        let conflicting = #"window.__data = {"video":{"byId":{"100048003":{"id":"100048003","type":"v","trailers":[{"id":"42"}]}}}};"#
+        let page = try #require(TubiSite.titlePage(for: Self.newerURL))
+        let nativeDocument = try Self.document(location: page.url, canonical: page.url, structuredData: "{}")
+        let result = try #require(getTrailerIDs.call(withArguments: [[otherTitle, matchingTitle], "100048003", "v"])?.toString())
+        let ids = try JSONDecoder().decode([String].self, from: Data(result.utf8))
+        #expect(ids == ["600028160"])
+        #expect(getTrailerIDs.call(withArguments: [[otherTitle], "100048003", "v"])?.toString() == "null")
+        #expect(getTrailerIDs.call(withArguments: [[matchingTitle], "100048003", "s"])?.toString() == "null")
+        #expect(getTrailerIDs.call(withArguments: [[emptyTrailers, matchingTitle], "100048003", "v"])?.toString() == result)
+        #expect(getTrailerIDs.call(withArguments: [[conflicting, matchingTitle], "100048003", "v"])?.toString() == "[]")
+        #expect(TubiTitleDetails.read(document: nativeDocument, for: page, catalogue: .init(imdbID: nil, trailerIDs: ids))?.trailer
+            == .available("600028160"))
+        #expect(TubiTitleDetails.read(document: nativeDocument, for: page, catalogue: .init(imdbID: nil, trailerIDs: []))?.trailer
+            == .unavailable)
+        #expect(page.trailerURL(id: "600028160")?.absoluteString == "https://tubitv.com/en-gb/movies/600028160")
+        #expect(page.trailerURL(id: "100048003") == nil)
+        #expect(page.trailerURL(id: "600028160?redirect=other") == nil)
+        #expect(context.exception == nil)
     }
 
     @Test

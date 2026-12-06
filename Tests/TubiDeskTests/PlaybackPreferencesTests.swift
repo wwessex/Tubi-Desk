@@ -7,17 +7,17 @@ import WebKit
 @MainActor
 struct PlaybackPreferencesTests {
     @Test
-    func existingInstallsKeepAutoplayUntilItIsTurnedOff() throws {
+    func autoplayDefaultsOffAndKeepsExplicitChoicesAcrossLaunches() throws {
         let domain = "TubiDeskTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
 
-        #expect(PlaybackPreferences.autoplayEnabled(in: defaults))
-        defaults.set(false, forKey: PlaybackPreferences.autoplayKey)
+        #expect(!PlaybackPreferences.autoplayEnabled(in: defaults))
+        defaults.set(true, forKey: PlaybackPreferences.autoplayKey)
         let reopened = try #require(UserDefaults(suiteName: domain))
-        #expect(!PlaybackPreferences.autoplayEnabled(in: reopened))
-        reopened.set(true, forKey: PlaybackPreferences.autoplayKey)
-        #expect(PlaybackPreferences.autoplayEnabled(in: defaults))
+        #expect(PlaybackPreferences.autoplayEnabled(in: reopened))
+        reopened.set(false, forKey: PlaybackPreferences.autoplayKey)
+        #expect(!PlaybackPreferences.autoplayEnabled(in: defaults))
     }
 
     @Test
@@ -30,7 +30,9 @@ struct PlaybackPreferencesTests {
         #expect(disabled.websiteDataStore === enabled.websiteDataStore)
         #expect(disabled.websiteDataStore.isPersistent)
         #expect(disabled.preferences.isElementFullscreenEnabled)
-        #expect(enabled.userContentController.userScripts.map(\.source) == [TubiPlayerPresentation.source])
+        #expect(enabled.userContentController.userScripts.map(\.source) == [
+            TubiPlayerPresentation.source, TubiMyListBridge.source,
+        ])
         #expect(disabled.userContentController.userScripts.first?.source == TubiPlayerPresentation.source)
         let script = disabled.userContentController.userScripts.last
         #expect(script?.source == TubiAutoplayGuard.source)

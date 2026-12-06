@@ -4,8 +4,10 @@ struct LibraryView: View {
     let destination: DeskWindow.Destination
     @Binding var savedViewToOpen: SavedWatchlistView?
     let library: LibraryStore
+    let continueWatching: ContinueWatchingStore?
     let ratings: FilmRatings
     let open: (URL) -> Void
+    let resume: (FilmPlaybackPosition) -> Void
     let browse: () -> Void
     let showWatchlist: () -> Void
     let renameCollection: (TitleCollection) -> Void
@@ -621,32 +623,38 @@ struct LibraryView: View {
         let details = [kind?.label, title.releaseYear.map(String.init), duration].compactMap { $0 }
 
         return HStack(spacing: 10) {
-            Button { open(title.url) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: kind == .series ? "tv" : "film")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(DeskTheme.accent)
-                        .frame(width: 43, height: 39)
-                        .background(DeskTheme.accent.opacity(0.10), in: .rect(cornerRadius: 8))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title.displayName)
-                            .font(.callout.weight(.semibold))
-                            .lineLimit(2)
-                        if !details.isEmpty {
-                            Text(details.joined(separator: " · "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 5) {
+                Button { open(title.url) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: kind == .series ? "tv" : "film")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(DeskTheme.accent)
+                            .frame(width: 43, height: 39)
+                            .background(DeskTheme.accent.opacity(0.10), in: .rect(cornerRadius: 8))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title.displayName)
+                                .font(.callout.weight(.semibold))
+                                .lineLimit(2)
+                            if !details.isEmpty {
+                                Text(details.joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        Spacer(minLength: 8)
                     }
-                    Spacer(minLength: 8)
+                    .contentShape(.rect)
                 }
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityLabel(([title.displayName] + details).joined(separator: ", "))
+                .accessibilityHint("Open on Tubi")
+                .help("Open on Tubi")
+
+                if isWatchlist, let film = continueWatching?.position(for: title) {
+                    FilmResumeControls(film: film, title: titleWithYear, resume: resume)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(([title.displayName] + details).joined(separator: ", "))
-            .accessibilityHint("Open on Tubi")
-            .help("Open on Tubi")
 
             if usesSharedRatings {
                 TitleRatingBadges(scores: scores)

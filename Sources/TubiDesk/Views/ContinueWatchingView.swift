@@ -6,6 +6,8 @@ struct ContinueWatchingView: View {
     let remove: (FilmPlaybackPosition) -> Void
     let browse: () -> Void
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Continue Watching")
@@ -71,7 +73,6 @@ struct ContinueWatchingView: View {
     }
 
     private func timecode(_ seconds: Int) -> String {
-        let pattern: Duration.TimeFormatStyle.Pattern = seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
-        return Duration.seconds(seconds).formatted(.time(pattern: pattern))
+        FilmPlaybackPosition.timecode(seconds, locale: locale)
     }
 }

@@ -387,7 +387,9 @@ struct DeskWindow: View {
                 if destination == .watchNext {
                     WatchNextView(
                         library: library,
+                        continueWatching: continueWatching,
                         open: openSite,
+                        resume: resumeFilm,
                         showWatchlist: { destination = .watchlist },
                         reportError: { operationError = $0.localizedDescription }
                     )
@@ -403,8 +405,10 @@ struct DeskWindow: View {
                         destination: destination ?? .watchlist,
                         savedViewToOpen: $savedViewToOpen,
                         library: library,
+                        continueWatching: continueWatching,
                         ratings: ratings,
                         open: openSite,
+                        resume: resumeFilm,
                         browse: { destination = .discover },
                         showWatchlist: { destination = .watchlist },
                         renameCollection: { editor = .renameCollection($0) },

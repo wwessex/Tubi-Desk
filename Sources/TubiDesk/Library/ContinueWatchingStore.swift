@@ -10,6 +10,12 @@ struct FilmPlaybackPosition: Codable, Equatable, Identifiable {
 
     var id: String { TubiSite.titlePage(for: url)?.id ?? url.absoluteString }
     var displayName: String { SavedTitle.displayNameWithYear(name: name, releaseYear: releaseYear) }
+    var remainingSeconds: Int { duration - seconds }
+
+    static func timecode(_ seconds: Int, locale: Locale) -> String {
+        let pattern: Duration.TimeFormatStyle.Pattern = seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return Duration.seconds(seconds).formatted(.time(pattern: pattern).locale(locale))
+    }
 
     fileprivate var isValid: Bool {
         TubiSite.titlePage(for: url)?.kind == .film && !name.isEmpty &&
@@ -32,6 +38,11 @@ final class ContinueWatchingStore {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             films = []
         }
+    }
+
+    func position(for title: SavedTitle) -> FilmPlaybackPosition? {
+        guard title.kind == .film else { return nil }
+        return films.first { $0.id == title.id }
     }
 
     func record(_ film: FilmPlaybackPosition, paused: Bool) throws {

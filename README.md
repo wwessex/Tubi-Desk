@@ -66,6 +66,8 @@ Press **Command–K** to open **Quick Open** and search saved titles, Collection
 
 Choose **Continue Watching** in the sidebar to find films with progress saved on this Mac. A film appears once Tubi Desk verifies a playback position at least five seconds into the film. Trailers and ads do not contribute progress. Use **Resume on Tubi** to return to the saved position. With **Autoplay** off, select **Play** in Tubi’s player to resume.
 
+Films with verified progress also show their time remaining and a **Resume on Tubi** button in Watchlist and Watch Next.
+
 Use **Remove from Continue Watching** to clear a saved position. The list is stored separately from your Watchlist, Viewing Diary and portable Library Backup.
 
 ### Smart Watchlist
@@ -91,7 +93,7 @@ On a Tubi title page, choose **Save and Add to Watch Next** in the toolbar to sa
 
 Use the arrow buttons to change the order and the remove button to take a title out of the queue. The runtime total counts films with a known runtime, and the queue order is saved on this Mac across launches.
 
-Choose **Open Next on Tubi** to open the first title. Opening a title keeps it in the queue until you remove it. Removing a title from the Watchlist also takes it out of Watch Next.
+Choose **Open Next on Tubi** to open the first title. If it has verified film progress, it resumes from the saved position and honours your **Autoplay** setting. Opening a title keeps it in the queue until you remove it. Removing a title from the Watchlist also takes it out of Watch Next.
 
 After watching a queued title, choose **Mark Watched and Remove** to update its watched status and take it out of Watch Next. It stays in your Watchlist, Favourites and Collections. While the app is open, choose **Undo** to restore the most recent completion’s watched status and queue position.
 

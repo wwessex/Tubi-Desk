@@ -354,7 +354,12 @@ struct DeskWindow: View {
                         reportError: { operationError = $0.localizedDescription }
                     )
                 } else if destination == .viewingDiary {
-                    ViewingDiaryView(library: library, open: openSite, showWatchlist: { destination = .watchlist })
+                    ViewingDiaryView(
+                        library: library,
+                        open: openSite,
+                        showWatchlist: { destination = .watchlist },
+                        reportError: { operationError = $0.localizedDescription }
+                    )
                 } else {
                     LibraryView(
                         destination: destination ?? .watchlist,

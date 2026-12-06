@@ -105,6 +105,127 @@ struct ViewingDiaryTests {
         #expect(throws: LibraryBackupError.invalidBackup) { try LibraryBackup.decode(invalid) }
     }
 
+    @Test
+    func editedDatesChangeMonthAndSurviveRelaunchAndRestoreIntoAnEmptyLibrary() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration(url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        let october = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 20, hour: 19, minute: 34)))
+        let november = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 20, minute: 5)))
+        let december = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 21, minute: 47)))
+
+        let editedID: UUID
+        let secondID: UUID
+        let removedID: UUID
+        let original: LibraryBackup
+        do {
+            let library = try LibraryStore(configuration: configuration)
+            let anchor = try library.save(title: page("movies/100/unwatched"))
+            let first = try library.save(title: page("movies/101/first"))
+            let second = try library.save(title: page("movies/102/second"))
+            let removed = try library.save(title: page("movies/103/removed"))
+            try library.addToWatchNext([anchor, first])
+            try library.setWatched(true, for: first)
+            try library.setWatched(true, for: second)
+            try library.setWatched(true, for: removed)
+            original = library.makeBackup()
+            editedID = try #require(original.viewingDiary?.first { $0.titleID == first.id }?.id)
+            secondID = try #require(original.viewingDiary?.first { $0.titleID == second.id }?.id)
+            removedID = try #require(original.viewingDiary?.first { $0.titleID == removed.id }?.id)
+
+            try library.updateViewingDate(october, for: editedID)
+            try library.updateViewingDate(november, for: secondID)
+            try library.removeViewing(id: removedID)
+            #expect(library.diaryMonths(in: calendar).map { calendar.component(.month, from: $0.month) } == [11, 10])
+
+            try library.updateViewingDate(december, for: editedID)
+            let sections = library.diaryMonths(in: calendar)
+            #expect(sections.map { calendar.component(.month, from: $0.month) } == [12, 11])
+            #expect(sections.map { $0.entries.map(\.id) } == [[editedID], [secondID]])
+            #expect(sections.first?.entries.first?.watchedOn == december)
+            #expect(library.makeBackup().titles == original.titles)
+            #expect(library.watchNextTitles.map(\.id) == original.watchNextTitleIDs)
+        }
+
+        let reopened = try LibraryStore(configuration: configuration)
+        let edited = try #require(reopened.viewingDiary.first)
+        #expect(edited.id == editedID)
+        #expect(edited.watchedOn == december)
+        #expect(reopened.viewingDiary.map(\.id) == [editedID, secondID])
+        #expect(!reopened.viewingDiary.contains { $0.id == removedID })
+        #expect(reopened.lastRemovedViewing == nil)
+
+        let backup = try LibraryBackup.decode(reopened.makeBackup().encoded())
+        let restored = try LibraryStore(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let preview = try restored.previewMerge(backup)
+        #expect(preview.summary.viewingDiary.added == 2)
+        #expect(try restored.merge(backup, expecting: preview) == .applied)
+        #expect(restored.viewingDiary.map(\.record) == reopened.viewingDiary.map(\.record))
+        #expect(restored.diaryMonths(in: calendar).map { calendar.component(.month, from: $0.month) } == [12, 11])
+        #expect(restored.makeBackup().titles == original.titles)
+        #expect(restored.watchNextTitles.map(\.id) == original.watchNextTitleIDs)
+    }
+
+    @Test
+    func removingAndUndoingTheLastEntryKeepsItsIdentityAndLeavesTheLibraryAlone() throws {
+        let library = try LibraryStore(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let title = try library.save(title: page("movies/101/first"))
+        try library.setWatched(true, for: title)
+        try library.addToWatchNext(title)
+        let record = try #require(library.viewingDiary.first?.record)
+
+        try library.removeViewing(id: record.id)
+        #expect(library.viewingDiary.isEmpty)
+        #expect(library.lastRemovedViewing == record)
+        #expect(title.isWatched && title.isInWatchNext)
+
+        try library.undoViewingRemoval()
+        try library.undoViewingRemoval()
+        #expect(library.viewingDiary.map(\.record) == [record])
+        #expect(library.lastRemovedViewing == nil)
+        #expect(title.isWatched && title.isInWatchNext)
+    }
+
+    @Test(arguments: [false, true])
+    func watchNextUndoHandlesACompletionEntryRemovedInTheDiary(restoredFirst: Bool) throws {
+        let library = try LibraryStore(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let title = try library.save(title: page("movies/101/first"))
+        try library.addToWatchNext(title)
+        try library.markWatchedAndRemoveFromWatchNext(title)
+        let entryID = try #require(library.viewingDiary.first?.id)
+        try library.removeViewing(id: entryID)
+        if restoredFirst {
+            try library.undoViewingRemoval()
+        }
+        #expect(title.isWatched && !title.isInWatchNext)
+
+        try library.undoWatchNextCompletion()
+        try library.undoViewingRemoval()
+        #expect(library.viewingDiary.isEmpty)
+        #expect(library.lastRemovedViewing == nil)
+        #expect(!title.isWatched && title.isInWatchNext)
+    }
+
+    @Test
+    func restoringABackupWithTheRemovedEntryClearsRemovalUndo() throws {
+        let library = try LibraryStore(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let title = try library.save(title: page("movies/101/first"))
+        try library.setWatched(true, for: title)
+        let backup = library.makeBackup()
+        let entryID = try #require(library.viewingDiary.first?.id)
+        try library.removeViewing(id: entryID)
+        #expect(library.lastRemovedViewing?.id == entryID)
+
+        #expect(try library.merge(backup, expecting: library.previewMerge(backup)) == .applied)
+        #expect(library.lastRemovedViewing == nil)
+        try library.undoViewingRemoval()
+        #expect(library.viewingDiary.map(\.id) == [entryID])
+    }
+
     private func page(_ path: String) throws -> TubiSite.TitlePage {
         let url = try #require(URL(string: "https://tubitv.com/\(path)"))
         return try #require(TubiSite.titlePage(for: url))

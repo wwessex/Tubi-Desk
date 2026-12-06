@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.12.2 fixes the embedded [playback controls](#playback-modes). The Full Screen, Theatre Mode and Picture in Picture buttons each open the matching mode. The Full Screen button shows a single hover label, **Enter Full Screen Video** or **Exit Full Screen Video**, depending on the current mode.
+Version 1.13.0 adds **Mark Watched and Remove** to [Watch Next](#watch-next). Finish a title in one step and see the remaining runtime update. Use **Undo** to restore the title’s previous watched status and queue position, even when the queue is empty.
 
 The standard GitHub ZIP is signed with **Developer ID** and notarised by Apple. On first launch after download, macOS may ask you to confirm opening Tubi Desk.
 

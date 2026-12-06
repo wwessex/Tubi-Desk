@@ -180,6 +180,11 @@
 "Add to Watch Next" = "Ajouter à la file À suivre";
 "Remove from Watch Next" = "Retirer de la file À suivre";
 "Remove %@ from Watch Next" = "Retirer %@ de la file À suivre";
+"Mark Watched and Remove" = "Marquer comme vu et retirer";
+"Mark %@ Watched and Remove from Watch Next" = "Marquer « %@ » comme vu et le retirer de la file À suivre";
+"Marked “%@” as watched." = "« %@ » a été marqué comme vu.";
+"Undo" = "Annuler";
+"Undo Mark Watched and Remove" = "Annuler le marquage comme vu et le retrait";
 "Open Next on Tubi" = "Ouvrir le titre suivant sur Tubi";
 "Known film runtime %@" = "Durée connue des films %@";
 "No known film runtime" = "Aucune durée de film connue";

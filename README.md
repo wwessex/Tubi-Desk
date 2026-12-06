@@ -70,6 +70,8 @@ Choose **Add to Watch Next** from a saved title’s actions menu, then open **Wa
 
 Choose **Open Next on Tubi** to open the first title. Opening a title keeps it in the queue until you remove it. Removing a title from the Watchlist also takes it out of Watch Next.
 
+After watching a queued title, choose **Mark Watched and Remove** to update its watched status and take it out of Watch Next. It stays in your Watchlist, Favourites and Collections. While the app is open, choose **Undo** to restore the most recent completion’s watched status and queue position.
+
 ### Quick Open
 
 Press **Command–K** or choose **File → Quick Open…** to search saved titles, Collections and Saved Views on this Mac. Search by name, or include a release year to distinguish titles with the same name. Use **Up** and **Down** to select a result, **Return** to open it and **Escape** to close the panel. Opening a Saved View applies its saved search, filters and sort order.

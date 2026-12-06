@@ -184,6 +184,11 @@
 "Add to Watch Next" = "Añadir a A continuación";
 "Remove from Watch Next" = "Quitar de A continuación";
 "Remove %@ from Watch Next" = "Quitar %@ de A continuación";
+"Mark Watched and Remove" = "Marcar como visto y quitar";
+"Mark %@ Watched and Remove from Watch Next" = "Marcar «%@» como visto y quitarlo de A continuación";
+"Marked “%@” as watched." = "Se ha marcado «%@» como visto.";
+"Undo" = "Deshacer";
+"Undo Mark Watched and Remove" = "Deshacer el marcado como visto y la retirada";
 "Open Next on Tubi" = "Abrir el siguiente título en Tubi";
 "Known film runtime %@" = "Duración conocida de las películas %@";
 "No known film runtime" = "No hay duraciones de películas conocidas";

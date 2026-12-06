@@ -41,6 +41,22 @@ struct WatchNextView: View {
             .padding(.horizontal, 30)
             .padding(.vertical, 24)
 
+            if let completed = library.lastCompletedWatchNextTitle {
+                HStack(spacing: 12) {
+                    Text("Marked “\(completed.displayNameWithYear)” as watched.")
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Undo") {
+                        perform { try library.undoWatchNextCompletion() }
+                    }
+                    .accessibilityLabel("Undo Mark Watched and Remove")
+                }
+                .padding(12)
+                .background(DeskTheme.surface, in: .rect(cornerRadius: 8))
+                .padding(.horizontal, 30)
+                .padding(.bottom, 12)
+            }
+
             if titles.isEmpty {
                 ContentUnavailableView {
                     Label("Watch Next Is Empty", systemImage: "list.number")
@@ -92,6 +108,13 @@ struct WatchNextView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Open on Tubi")
             .help("Open on Tubi")
+
+            Button("Mark Watched and Remove") {
+                perform { try library.markWatchedAndRemoveFromWatchNext(title) }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel("Mark \(name) Watched and Remove from Watch Next")
 
             HStack(spacing: 4) {
                 Button {

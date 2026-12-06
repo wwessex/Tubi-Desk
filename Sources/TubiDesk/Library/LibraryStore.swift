@@ -151,11 +151,19 @@ final class LibraryStore {
         case down = 1
     }
 
+    private struct WatchNextCompletion {
+        let title: SavedTitle
+        let index: Int
+        let previousWatched: Bool?
+    }
+
     private(set) var titles: [SavedTitle]
     private(set) var collections: [TitleCollection]
     private(set) var watchlistViews: [SavedWatchlistView]
+    private var watchNextCompletion: WatchNextCompletion?
 
     var pinnedWatchlistViews: [SavedWatchlistView] { watchlistViews.filter(\.isPinned) }
+    var lastCompletedWatchNextTitle: SavedTitle? { watchNextCompletion?.title }
 
     var watchNextTitles: [SavedTitle] {
         titles.compactMap { title in
@@ -249,12 +257,14 @@ final class LibraryStore {
         context.delete(title)
         try saveChanges()
         titles.remove(at: index)
+        clearWatchNextCompletion(for: title)
     }
 
     func addToWatchNext(_ title: SavedTitle) throws {
         guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
         guard !title.isInWatchNext else { return }
         try saveWatchNextOrder(watchNextTitles + [title])
+        clearWatchNextCompletion(for: title)
     }
 
     func removeFromWatchNext(_ title: SavedTitle) throws {
@@ -262,6 +272,30 @@ final class LibraryStore {
         guard title.isInWatchNext else { return }
         title.watchNextPosition = nil
         try saveChanges()
+    }
+
+    func markWatchedAndRemoveFromWatchNext(_ title: SavedTitle) throws {
+        guard let index = watchNextTitles.firstIndex(where: { $0 === title }) else { return }
+        let completion = WatchNextCompletion(title: title, index: index, previousWatched: title.watched)
+        title.watched = true
+        title.watchNextPosition = nil
+        try saveChanges()
+        watchNextCompletion = completion
+    }
+
+    func undoWatchNextCompletion() throws {
+        guard let completion = watchNextCompletion else { return }
+        var queue = watchNextTitles
+        queue.insert(completion.title, at: min(completion.index, queue.count))
+        completion.title.watched = completion.previousWatched
+        try saveWatchNextOrder(queue)
+        watchNextCompletion = nil
+    }
+
+    private func clearWatchNextCompletion(for title: SavedTitle) {
+        if watchNextCompletion?.title === title {
+            watchNextCompletion = nil
+        }
     }
 
     func moveInWatchNext(_ title: SavedTitle, _ move: WatchNextMove) throws {
@@ -299,6 +333,7 @@ final class LibraryStore {
 
         title.watched = watched ? true : nil
         try saveChanges()
+        clearWatchNextCompletion(for: title)
     }
 
     func availableWatchlistOptions(_ options: WatchlistOptions) -> WatchlistOptions {
@@ -552,6 +587,9 @@ extension LibraryStore {
         watchlistViews = Array(viewsByID.values)
         sortCollections()
         sortWatchlistViews()
+        if lastCompletedWatchNextTitle?.isInWatchNext == true {
+            watchNextCompletion = nil
+        }
         return .applied
     }
 }

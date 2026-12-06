@@ -94,6 +94,93 @@ struct LibraryTests {
         #expect(!savedAgain.isInWatchNext)
     }
 
+    @Test(arguments: [false, true])
+    func watchNextCompletionAndUndoPersistWithLibraryMemberships(previouslyWatched: Bool) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration(url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let first = try film()
+        let completed = try film(path: "movies/763654/the-general")
+        let last = try film(path: "movies/585218/mama")
+        let originalQueue = [first.id, completed.id, last.id]
+        let remainingQueue = [first.id, last.id]
+
+        func checkLibrary(
+            _ store: LibraryStore, watched: Bool, queue: [String], runtime: Int
+        ) throws {
+            let title = try #require(store.savedTitle(id: completed.id))
+            #expect(title.isWatched == watched)
+            #expect(title.isFavourite)
+            #expect(store.titles.count == originalQueue.count)
+            #expect(title.collections.map(\.name).sorted() == ["Comedy", "Silent films"])
+            #expect(store.collections.allSatisfy { $0.titles.map(\.id) == [completed.id] })
+            #expect(store.watchNextTitles.map(\.id) == queue)
+            #expect(store.watchNextKnownFilmRuntimeSeconds == runtime)
+        }
+
+        do {
+            let store = try LibraryStore(configuration: configuration)
+            let savedFirst = try store.save(
+                title: first, details: TubiTitleDetails(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: 3_600)
+            )
+            let savedCompleted = try store.save(
+                title: completed, details: TubiTitleDetails(name: nil, releaseYear: nil, imdbID: nil, runtimeSeconds: 5_400)
+            )
+            let savedLast = try store.save(title: last)
+            try store.setWatched(previouslyWatched, for: savedCompleted)
+            try store.setFavourite(true, for: savedCompleted)
+            for name in ["Comedy", "Silent films"] {
+                let collection = try store.createCollection(named: name)
+                try store.setMembership(true, for: savedCompleted, in: collection)
+            }
+            for title in [savedFirst, savedCompleted, savedLast] {
+                try store.addToWatchNext(title)
+            }
+
+            try store.markWatchedAndRemoveFromWatchNext(savedCompleted)
+            #expect(store.lastCompletedWatchNextTitle === savedCompleted)
+            try checkLibrary(store, watched: true, queue: remainingQueue, runtime: 3_600)
+
+            let reopenedAfterCompletion = try LibraryStore(configuration: configuration)
+            try checkLibrary(reopenedAfterCompletion, watched: true, queue: remainingQueue, runtime: 3_600)
+            #expect(reopenedAfterCompletion.lastCompletedWatchNextTitle == nil)
+
+            try store.undoWatchNextCompletion()
+            #expect(store.lastCompletedWatchNextTitle == nil)
+            try checkLibrary(store, watched: previouslyWatched, queue: originalQueue, runtime: 9_000)
+        }
+
+        let reopenedAfterUndo = try LibraryStore(configuration: configuration)
+        try checkLibrary(reopenedAfterUndo, watched: previouslyWatched, queue: originalQueue, runtime: 9_000)
+    }
+
+    @Test
+    func watchNextUndoPreservesOtherQueueEditsAndClearsAfterRequeue() throws {
+        let store = try makeStore()
+        let first = try store.save(title: film())
+        let completed = try store.save(title: film(path: "movies/763654/the-general"))
+        let last = try store.save(title: film(path: "movies/585218/mama"))
+        for title in [first, completed, last] {
+            try store.addToWatchNext(title)
+        }
+
+        try store.markWatchedAndRemoveFromWatchNext(completed)
+        try store.moveInWatchNext(last, .up)
+        try store.undoWatchNextCompletion()
+        let reorderedQueue = [last.id, completed.id, first.id]
+        #expect(store.watchNextTitles.map(\.id) == reorderedQueue)
+        #expect(!completed.isWatched)
+
+        try store.markWatchedAndRemoveFromWatchNext(completed)
+        try store.addToWatchNext(completed)
+        try store.undoWatchNextCompletion()
+        let requeued = [last.id, first.id, completed.id]
+        #expect(store.watchNextTitles.map(\.id) == requeued)
+        #expect(completed.isWatched)
+        #expect(store.lastCompletedWatchNextTitle == nil)
+    }
+
     @Test
     func failedWatchNextWritesRollBackTheQueue() throws {
         let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
@@ -118,6 +205,10 @@ struct LibraryTests {
         #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
         #expect(throws: (any Error).self) { try readOnly.removeFromWatchNext(queued) }
         #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
+        #expect(throws: (any Error).self) { try readOnly.markWatchedAndRemoveFromWatchNext(queued) }
+        #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
+        #expect(!queued.isWatched)
+        #expect(readOnly.lastCompletedWatchNextTitle == nil)
         #expect(throws: (any Error).self) { try readOnly.addToWatchNext(unqueued) }
         #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
     }

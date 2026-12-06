@@ -9,6 +9,13 @@ struct TubiTitleDetails: Equatable, Sendable {
     struct CatalogueFields: Decodable {
         let imdbID: String?
         let trailerIDs: [String]?
+        let isFeatureFilm: Bool?
+
+        init(imdbID: String?, trailerIDs: [String]?, isFeatureFilm: Bool? = nil) {
+            self.imdbID = imdbID
+            self.trailerIDs = trailerIDs
+            self.isFeatureFilm = isFeatureFilm
+        }
     }
 
     let name: String?
@@ -16,13 +23,16 @@ struct TubiTitleDetails: Equatable, Sendable {
     let imdbID: String?
     let runtimeSeconds: Int?
     let trailer: Trailer?
+    let isFeatureFilm: Bool?
 
-    init(name: String?, releaseYear: Int?, imdbID: String?, runtimeSeconds: Int? = nil, trailer: Trailer? = nil) {
+    init(name: String?, releaseYear: Int?, imdbID: String?, runtimeSeconds: Int? = nil,
+         trailer: Trailer? = nil, isFeatureFilm: Bool? = nil) {
         self.name = name
         self.releaseYear = releaseYear
         self.imdbID = imdbID
         self.runtimeSeconds = runtimeSeconds
         self.trailer = trailer
+        self.isFeatureFilm = isFeatureFilm
     }
 
     func fillingMissing(from other: Self?) -> Self {
@@ -31,7 +41,8 @@ struct TubiTitleDetails: Equatable, Sendable {
             releaseYear: releaseYear ?? other?.releaseYear,
             imdbID: imdbID ?? other?.imdbID,
             runtimeSeconds: runtimeSeconds ?? other?.runtimeSeconds,
-            trailer: trailer ?? other?.trailer
+            trailer: trailer ?? other?.trailer,
+            isFeatureFilm: isFeatureFilm ?? other?.isFeatureFilm
         )
     }
 
@@ -65,13 +76,16 @@ struct TubiTitleDetails: Equatable, Sendable {
         }
         let runtime = title.kind == .film && runtimes.count == 1 ? runtimes.first : nil
         let name = entry?.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard entry != nil || year != nil || runtime != nil || catalogueIMDbID != nil || trailer != nil else { return nil }
+        let isFeatureFilm = title.kind == .film ? catalogue?.isFeatureFilm : nil
+        guard entry != nil || year != nil || runtime != nil || catalogueIMDbID != nil || trailer != nil
+                || isFeatureFilm != nil else { return nil }
         return Self(
             name: name == "" ? nil : name,
             releaseYear: year,
             imdbID: imdbIDs.count == 1 ? imdbIDs.first : catalogueIMDbID,
             runtimeSeconds: runtime,
-            trailer: trailer
+            trailer: trailer,
+            isFeatureFilm: isFeatureFilm
         )
     }
 
@@ -114,7 +128,10 @@ struct TubiTitleDetails: Equatable, Sendable {
             const populated = trailerLists.filter(ids => ids.length);
             const trailerIDs = populated[0]?.filter(id => populated.every(ids => ids.includes(id))) ??
                 (trailerLists.length ? [] : null);
-            return { imdbID: imdbIDs.size === 1 ? [...imdbIDs][0] : null, trailerIDs };
+            const typed = matches.filter(record => typeof record.detailed_type === "string");
+            const isFeatureFilm = typed.length ?
+                typed.every(record => record.detailed_type === "movie" && !record.parent_id) : null;
+            return { imdbID: imdbIDs.size === 1 ? [...imdbIDs][0] : null, trailerIDs, isFeatureFilm };
         }
         """#
 

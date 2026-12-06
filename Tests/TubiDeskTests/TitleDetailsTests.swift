@@ -9,6 +9,30 @@ struct TitleDetailsTests {
     private static let newerURL = URL(string: "https://tubitv.com/en-gb/movies/100048003/black-friday")!
 
     @Test @MainActor
+    func distinguishesFilmsFromTrailersThatUseTheMovieRoute() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript(TubiTitleDetails.publicCatalogueParser)
+        let lookup = try #require(context.evaluateScript(
+            "((scripts, id) => fieldsFromPublicScripts(scripts, id, 'v').isFeatureFilm)"
+        ))
+        let catalogue = #"""
+            window.__data = {"video":{"byId":{
+                "100048003":{"id":"100048003","type":"v","detailed_type":"movie"},
+                "600028160":{"id":"600028160","type":"v","detailed_type":"trailer","parent_id":"100048003"},
+                "710":{"id":"710","type":"v"},
+                "711":{"id":"711","type":"v","detailed_type":"movie","parent_id":"100048003"}
+            }}};
+            """#
+        #expect(lookup.call(withArguments: [[catalogue], "100048003"])?.toBool() == true)
+        let trailer = try #require(lookup.call(withArguments: [[catalogue], "600028160"]))
+        #expect(trailer.isBoolean && !trailer.toBool())
+        #expect(lookup.call(withArguments: [[catalogue], "710"])?.isNull == true)
+        let child = try #require(lookup.call(withArguments: [[catalogue], "711"]))
+        #expect(child.isBoolean && !child.toBool())
+        #expect(context.exception == nil)
+    }
+
+    @Test @MainActor
     func usesOnlyAnExactPublicFilmOrSeriesRecordForAnIMDbID() throws {
         let context = try #require(JSContext())
         context.evaluateScript("""

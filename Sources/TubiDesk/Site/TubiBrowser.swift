@@ -33,6 +33,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored private var ownsWindowFullScreen = false
     @ObservationIgnored private var changingPlayerLayout = false
     @ObservationIgnored private var floatingWindowState: FloatingWindowState?
+    @ObservationIgnored private var pendingFilmResume: FilmPlaybackPosition?
     @ObservationIgnored private(set) var isChangingFloatingWindowStyle = false
 
     private(set) var currentURL: URL?
@@ -111,22 +112,46 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func open(_ url: URL) {
+        pendingFilmResume = nil
         guard TubiSite.isTubiURL(url) else { return }
         if failure == nil, (isLoading ? requestedURL : currentURL) == url { return }
         load(URLRequest(url: url))
     }
 
+    func resumeFilm(_ film: FilmPlaybackPosition) {
+        open(film.url)
+        pendingFilmResume = film
+    }
+
+    func filmPlayback(for film: TubiSite.TitlePage, duration: Int) async -> TubiFilmPlayback? {
+        guard ratingTitlePage?.id == film.id, !webView.isLoading else { return nil }
+        let resume = pendingFilmResume.flatMap { $0.id == film.id ? $0 : nil }
+        let target = resume.flatMap { abs($0.duration - duration) <= 5 ? $0.seconds : nil } ?? 0
+        let result = try? await webView.callAsyncJavaScript(
+            TubiFilmPlayback.sample,
+            arguments: ["titleID": film.id, "expectedDuration": duration, "resumeSeconds": target],
+            in: nil, contentWorld: .defaultClient
+        ) as? String
+        guard !Task.isCancelled, ratingTitlePage?.id == film.id, let result,
+              let sample = TubiFilmPlayback.read(result, expectedDuration: duration) else { return nil }
+        if let resume, pendingFilmResume == resume, target == 0 || sample.resumed { pendingFilmResume = nil }
+        return sample
+    }
+
     func goBack() {
         guard let url = webView.backForwardList.backItem?.url else { return }
+        pendingFilmResume = nil
         begin(webView.goBack(), to: url)
     }
 
     func goForward() {
         guard let url = webView.backForwardList.forwardItem?.url else { return }
+        pendingFilmResume = nil
         begin(webView.goForward(), to: url)
     }
 
     func reload() {
+        pendingFilmResume = nil
         if let failedURL {
             load(URLRequest(url: failedURL))
         } else if let currentURL {
@@ -414,6 +439,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
 
         if webView.url != url { requestedURL = url }
+        if let resume = pendingFilmResume, TubiSite.titlePage(for: url)?.id != resume.id { pendingFilmResume = nil }
         return .allow
     }
 

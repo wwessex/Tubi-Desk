@@ -13,6 +13,14 @@
 "Browse" = "Explorar";
 "Discover" = "Descubrir";
 "Watchlist" = "Lista para ver";
+"Continue Watching" = "Seguir viendo";
+"Continue Watching Unavailable" = "Seguir viendo no está disponible";
+"No Films in Progress" = "No hay películas en curso";
+"Films appear here when Tubi Desk can verify their playback progress." = "Las películas aparecen aquí cuando Tubi Desk puede verificar su progreso de reproducción.";
+"Resume on Tubi" = "Continuar en Tubi";
+"Resume %@ on Tubi" = "Continuar «%@» en Tubi";
+"Remove from Continue Watching" = "Quitar de Seguir viendo";
+"%@ of %@" = "%@ de %@";
 "Favourites" = "Favoritos";
 "Search Tubi" = "Buscar en Tubi";
 "Reload Tubi Page" = "Recargar la página de Tubi";

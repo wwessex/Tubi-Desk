@@ -6,7 +6,7 @@ struct DeskWindow: View {
     let autoplayEnabled: Bool
 
     enum Destination: Hashable {
-        case discover, website, watchlist, watchNext, viewingDiary, favourites, collection(UUID)
+        case discover, website, continueWatching, watchlist, watchNext, viewingDiary, favourites, collection(UUID)
     }
 
     enum Editor: Identifiable {
@@ -32,6 +32,13 @@ struct DeskWindow: View {
         let documentRevision: Int
     }
 
+    private struct FilmPlaybackRequest: Equatable {
+        let browser: ObjectIdentifier
+        let documentRevision: Int
+        let page: TubiSite.TitlePage
+        let duration: Int
+    }
+
     @State private var destination: Destination? = .discover
     @State private var savedViewToOpen: SavedWatchlistView?
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
@@ -39,6 +46,8 @@ struct DeskWindow: View {
     @State private var resumePage: URL?
     @State private var library: LibraryStore?
     @State private var libraryLoadError: String?
+    @State private var continueWatching: ContinueWatchingStore?
+    @State private var continueWatchingLoadError: String?
     @State private var operationError: String?
     @State private var query = ""
     @State private var searchIsPresented = false
@@ -122,10 +131,14 @@ struct DeskWindow: View {
         windowLayout
             .task {
                 prepareLibrary()
+                prepareContinueWatching()
                 if destination == .discover, resumePage == nil { browser.prepareHome() }
             }
             .task(id: CatalogueDetailsRequest(url: browser.ratingTitlePage?.url, documentRevision: browser.documentRevision)) {
                 await readCatalogueDetails()
+            }
+            .task(id: filmPlaybackRequest) {
+                if let request = filmPlaybackRequest { await observeFilmPlayback(request) }
             }
             .onChange(of: autoplayEnabled, initial: true) { _, enabled in changeAutoplay(to: enabled) }
             .onChange(of: browser.myListAddition) { _, addition in
@@ -268,6 +281,7 @@ struct DeskWindow: View {
                 }
 
                 Section("On This Mac") {
+                    Label("Continue Watching", systemImage: "play.circle").tag(Destination.continueWatching)
                     Label("Watchlist", systemImage: "bookmark").tag(Destination.watchlist)
                     Label("Watch Next", systemImage: "list.number").tag(Destination.watchNext)
                     Label("Viewing Diary", systemImage: "calendar").tag(Destination.viewingDiary)
@@ -348,6 +362,26 @@ struct DeskWindow: View {
         case .website:
             BrowserPane(browser: browser, openInBrowser: openInBrowser)
                 .id(ObjectIdentifier(browser))
+        case .continueWatching:
+            if let continueWatching {
+                ContinueWatchingView(
+                    films: continueWatching.films,
+                    resume: resumeFilm,
+                    remove: { film in
+                        do { try continueWatching.remove(id: film.id) }
+                        catch { operationError = error.localizedDescription }
+                    },
+                    browse: { destination = .discover }
+                )
+            } else if let continueWatchingLoadError {
+                ContentUnavailableView {
+                    Label("Continue Watching Unavailable", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text(continueWatchingLoadError)
+                } actions: {
+                    Button("Try Again", action: prepareContinueWatching)
+                }
+            }
         case .watchlist, .watchNext, .viewingDiary, .favourites, .collection:
             if let library {
                 if destination == .watchNext {
@@ -555,6 +589,56 @@ struct DeskWindow: View {
         }
     }
 
+    private func prepareContinueWatching() {
+        guard continueWatching == nil else { return }
+        do {
+            continueWatching = try ContinueWatchingStore()
+            continueWatchingLoadError = nil
+        } catch {
+            continueWatchingLoadError = error.localizedDescription
+        }
+    }
+
+    private var filmPlaybackRequest: FilmPlaybackRequest? {
+        guard destination == .website, continueWatching != nil, let page = browser.titlePage,
+              page.kind == .film, let catalogueDetails, catalogueDetails.id == page.id,
+              catalogueDetails.details.isFeatureFilm == true, let duration = catalogueDetails.details.runtimeSeconds
+        else { return nil }
+        return FilmPlaybackRequest(browser: ObjectIdentifier(browser), documentRevision: browser.documentRevision,
+                                   page: page, duration: duration)
+    }
+
+    private func observeFilmPlayback(_ request: FilmPlaybackRequest) async {
+        guard let continueWatching else { return }
+        let activeBrowser = browser
+        var playedInThisVisit = false
+        while !Task.isCancelled {
+            if let sample = await activeBrowser.filmPlayback(for: request.page, duration: request.duration),
+               filmPlaybackRequest == request {
+                if !sample.paused { playedInThisVisit = true }
+                do {
+                    if sample.ended {
+                        try continueWatching.remove(id: request.page.id)
+                    } else if playedInThisVisit, !sample.resumed {
+                        let details = catalogueDetails?.details
+                        try continueWatching.record(
+                            FilmPlaybackPosition(
+                                url: request.page.url,
+                                name: details?.name ?? request.page.displayTitle(pageTitle: activeBrowser.pageTitle),
+                                releaseYear: details?.releaseYear,
+                                seconds: Int(sample.position), duration: request.duration
+                            ), paused: sample.paused
+                        )
+                    }
+                } catch {
+                    operationError = error.localizedDescription
+                    return
+                }
+            }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        }
+    }
+
     private func changeAutoplay(to enabled: Bool) {
         guard browser.autoplayEnabled != enabled else { return }
         let page = browser.fallbackURL
@@ -577,7 +661,7 @@ struct DeskWindow: View {
         guard let page = browser.ratingTitlePage else { return }
         if catalogueDetails?.id != page.id { catalogueDetails = nil }
         if let cached = cachedTitleDetails[page.id],
-           (page.kind != .film || cached.runtimeSeconds != nil),
+           (page.kind != .film || (cached.runtimeSeconds != nil && cached.isFeatureFilm != nil)),
            (page.kind == .episode || cached.trailer != nil) {
             applyCatalogueDetails(cached, for: page)
             return
@@ -595,13 +679,14 @@ struct DeskWindow: View {
             details = candidate.fillingMissing(from: details)
             if let details { catalogueDetails = (page.id, details) }
             if details?.releaseYear != nil, details?.imdbID != nil,
-               (page.kind != .film || details?.runtimeSeconds != nil),
+               (page.kind != .film || (details?.runtimeSeconds != nil && details?.isFeatureFilm != nil)),
                (page.kind == .episode || details?.trailer != nil) { break }
         }
         // Search and category links can leave Tubi's catalogue data from the previous page in place.
         // The public title document has its own catalogue record even after client-side navigation.
         if page.kind != .episode,
-           details?.imdbID == nil || details?.trailer == nil || (page.kind == .film && details?.runtimeSeconds == nil) {
+           details?.imdbID == nil || details?.trailer == nil ||
+           (page.kind == .film && (details?.runtimeSeconds == nil || details?.isFeatureFilm == nil)) {
             let publicDetails = await browser.publicCatalogueDetails(for: page)
             guard !Task.isCancelled, browser.ratingTitlePage?.url == page.url else { return }
             if let publicDetails {
@@ -685,6 +770,13 @@ struct DeskWindow: View {
         searchIsPresented = false
         resumePage = nil
         browser.open(url)
+        destination = .website
+    }
+
+    private func resumeFilm(_ film: FilmPlaybackPosition) {
+        searchIsPresented = false
+        resumePage = nil
+        browser.resumeFilm(film)
         destination = .website
     }
 

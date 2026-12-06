@@ -62,6 +62,12 @@ Press **Command–K** to open **Quick Open** and search saved titles, Collection
 - Choose **Trailer** in the Tubi Desk toolbar when Tubi provides a trailer for a film or series. The trailer opens in Tubi Desk and follows the same Autoplay setting.
 - On a Tubi film page, **Add to My List** also saves the film to Tubi Desk’s local Watchlist. Tubi may ask you to sign in to update your Tubi account’s list. The local copy stays in your Watchlist until you remove it there.
 
+### Continue Watching
+
+Choose **Continue Watching** in the sidebar to find films with progress saved on this Mac. A film appears once Tubi Desk verifies a playback position at least five seconds into the film. Trailers and ads do not contribute progress. Use **Resume on Tubi** to return to the saved position. With **Autoplay** off, select **Play** in Tubi’s player to resume.
+
+Use **Remove from Continue Watching** to clear a saved position. The list is stored separately from your Watchlist, Viewing Diary and portable Library Backup.
+
 ### Smart Watchlist
 
 - Select a saved title’s **Watched** checkbox to mark it as watched. Clear the checkbox to mark it as unwatched. Tubi Desk saves watched status on this Mac.

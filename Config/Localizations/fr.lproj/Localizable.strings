@@ -178,6 +178,9 @@
 "Watch Next Is Empty" = "La file À suivre est vide";
 "Use a saved title’s actions menu to add it to Watch Next." = "Utilisez le menu d’actions d’un titre enregistré pour l’ajouter à la file À suivre.";
 "Add to Watch Next" = "Ajouter à la file À suivre";
+"Save and Add to Watch Next" = "Enregistrer et ajouter à la file À suivre";
+"In Watch Next" = "Dans la file À suivre";
+"Show Watch Next" = "Afficher la file À suivre";
 "Remove from Watch Next" = "Retirer de la file À suivre";
 "Remove %@ from Watch Next" = "Retirer %@ de la file À suivre";
 "Mark Watched and Remove" = "Marquer comme vu et retirer";

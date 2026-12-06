@@ -32,6 +32,56 @@ struct LibraryTests {
     }
 
     @Test
+    func watchNextFromTitlePageSavesAndAppendsUniqueTitlesAcrossReopenings() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration(url: folder.appending(component: "Library.store"), cloudKitDatabase: .none)
+        let first = try film(path: "movies/585218/mama")
+        let unsaved = try film()
+        let renamedSlug = try film(path: "movies/675222/night-of-the-living-dead-restored")
+        let alreadySaved = try film(path: "movies/763654/the-general")
+        let expectedOrder = [first.id, unsaved.id, alreadySaved.id]
+
+        do {
+            let store = try LibraryStore(configuration: configuration)
+            try store.addToWatchNext(store.save(title: first))
+            let saved = try store.save(title: alreadySaved, name: "My saved film")
+            try store.setFavourite(true, for: saved)
+
+            let queued = try store.saveAndAddToWatchNext(
+                title: unsaved,
+                name: "  Night of the Living Dead  ",
+                details: .init(name: nil, releaseYear: 1968, imdbID: "tt0063350", runtimeSeconds: 5_760)
+            )
+            #expect(store.savedTitle(id: unsaved.id) === queued)
+            #expect(queued.isInWatchNext)
+            #expect(queued.name == "Night of the Living Dead")
+
+            let queuedSaved = try store.saveAndAddToWatchNext(title: alreadySaved, name: "Title page name")
+            #expect(queuedSaved === saved)
+            #expect(saved.isInWatchNext)
+            #expect(saved.name == "My saved film")
+            #expect(saved.isFavourite)
+
+            let repeated = try store.saveAndAddToWatchNext(title: renamedSlug)
+            #expect(repeated === queued)
+            try store.saveAndAddToWatchNext(title: alreadySaved)
+            #expect(store.titles.count == expectedOrder.count)
+            #expect(store.watchNextTitles.map(\.id) == expectedOrder)
+        }
+
+        let reopened = try LibraryStore(configuration: configuration)
+        #expect(reopened.watchNextTitles.map(\.id) == expectedOrder)
+        #expect(reopened.titles.count == expectedOrder.count)
+        #expect(reopened.watchNextKnownFilmRuntimeSeconds == 5_760)
+        let title = try #require(reopened.savedTitle(id: unsaved.id))
+        #expect(title.releaseYear == 1968)
+        #expect(title.imdbID == "tt0063350")
+        #expect(reopened.savedTitle(id: alreadySaved.id)?.isFavourite == true)
+    }
+
+    @Test
     func watchNextTotalsOnlyKnownQueuedFilmRuntimes() throws {
         let store = try makeStore()
         let unknownPage = try film(path: "movies/585218/mama")
@@ -190,6 +240,7 @@ struct LibraryTests {
         let first = try film()
         let second = try film(path: "movies/763654/the-general")
         let third = try film(path: "movies/585218/mama")
+        let unsaved = try film(path: "movies/100048003/black-friday")
 
         do {
             let store = try LibraryStore(configuration: ModelConfiguration(url: storeURL, cloudKitDatabase: .none))
@@ -210,6 +261,9 @@ struct LibraryTests {
         #expect(!queued.isWatched)
         #expect(readOnly.lastCompletedWatchNextTitle == nil)
         #expect(throws: (any Error).self) { try readOnly.addToWatchNext(unqueued) }
+        #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
+        #expect(throws: (any Error).self) { try readOnly.saveAndAddToWatchNext(title: unsaved) }
+        #expect(readOnly.savedTitle(id: unsaved.id) == nil)
         #expect(readOnly.watchNextTitles.map(\.id) == [first.id, second.id])
     }
 

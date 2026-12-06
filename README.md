@@ -66,7 +66,9 @@ When you upgrade from an earlier version, Tubi Desk carries over your saved titl
 
 ### Watch Next
 
-Choose **Add to Watch Next** from a saved title’s actions menu, then open **Watch Next** in the sidebar. Use the arrow buttons to change the order and the remove button to take a title out of the queue. The runtime total counts films with a known runtime, and the queue order is saved on this Mac across launches.
+On a Tubi title page, choose **Save and Add to Watch Next** in the toolbar to save and queue a new title in one step. For a saved title, choose **Add to Watch Next** in the toolbar or the title’s actions menu. A queued title shows **In Watch Next** in the toolbar. Select it to open the queue.
+
+Use the arrow buttons to change the order and the remove button to take a title out of the queue. The runtime total counts films with a known runtime, and the queue order is saved on this Mac across launches.
 
 Choose **Open Next on Tubi** to open the first title. Opening a title keeps it in the queue until you remove it. Removing a title from the Watchlist also takes it out of Watch Next.
 

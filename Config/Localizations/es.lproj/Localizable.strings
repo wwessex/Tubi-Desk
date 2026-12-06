@@ -182,6 +182,9 @@
 "Watch Next Is Empty" = "La cola A continuación está vacía";
 "Use a saved title’s actions menu to add it to Watch Next." = "Usa el menú de acciones de un título guardado para añadirlo a A continuación.";
 "Add to Watch Next" = "Añadir a A continuación";
+"Save and Add to Watch Next" = "Guardar y añadir a A continuación";
+"In Watch Next" = "En la cola A continuación";
+"Show Watch Next" = "Mostrar la cola A continuación";
 "Remove from Watch Next" = "Quitar de A continuación";
 "Remove %@ from Watch Next" = "Quitar %@ de A continuación";
 "Mark Watched and Remove" = "Marcar como visto y quitar";

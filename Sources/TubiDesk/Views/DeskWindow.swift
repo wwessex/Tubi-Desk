@@ -128,6 +128,10 @@ struct DeskWindow: View {
                 await readCatalogueDetails()
             }
             .onChange(of: autoplayEnabled, initial: true) { _, enabled in changeAutoplay(to: enabled) }
+            .onChange(of: browser.myListAddition) { _, addition in
+                guard destination == .website, let addition else { return }
+                saveTitle(addition.page, pageTitle: addition.pageTitle)
+            }
             .onChange(of: destination) { old, new in
                 handleDestinationChange(from: old, to: new)
             }
@@ -431,6 +435,14 @@ struct DeskWindow: View {
                         .help("Save this title to the watchlist on this Mac")
                     }
                     watchNextButton(for: page, savedTitle: savedTitle)
+                    if catalogueDetails?.id == page.id,
+                       case .available(let id) = catalogueDetails?.details.trailer,
+                       let url = page.trailerURL(id: id) {
+                        Button { openSite(url) } label: {
+                            Label("Trailer", systemImage: "play.rectangle")
+                        }
+                        .help("Open this title’s trailer on Tubi")
+                    }
                     if page.kind != .series || browser.playerLayout != .browsing {
                         Menu {
                             Button(theatreTitle, action: toggleTheatre)
@@ -477,13 +489,17 @@ struct DeskWindow: View {
 
     private func saveCurrentTitle(_ page: TubiSite.TitlePage, addToWatchNext: Bool = false) {
         guard let currentPage = browser.titlePage, currentPage.id == page.id else { return }
-        let details = catalogueDetails?.id == currentPage.id ? catalogueDetails?.details : nil
-        let name = details?.name ?? currentPage.displayTitle(pageTitle: browser.pageTitle)
+        saveTitle(currentPage, pageTitle: browser.pageTitle, addToWatchNext: addToWatchNext)
+    }
+
+    private func saveTitle(_ page: TubiSite.TitlePage, pageTitle: String, addToWatchNext: Bool = false) {
+        let details = catalogueDetails?.id == page.id ? catalogueDetails?.details : nil
+        let name = details?.name ?? page.displayTitle(pageTitle: pageTitle)
         performLibraryAction { library in
             if addToWatchNext {
-                try library.saveAndAddToWatchNext(title: currentPage, name: name, details: details)
+                try library.saveAndAddToWatchNext(title: page, name: name, details: details)
             } else {
-                try library.save(title: currentPage, name: name, details: details)
+                try library.save(title: page, name: name, details: details)
             }
         }
     }
@@ -560,7 +576,9 @@ struct DeskWindow: View {
     private func readCatalogueDetails() async {
         guard let page = browser.ratingTitlePage else { return }
         if catalogueDetails?.id != page.id { catalogueDetails = nil }
-        if let cached = cachedTitleDetails[page.id], page.kind != .film || cached.runtimeSeconds != nil {
+        if let cached = cachedTitleDetails[page.id],
+           (page.kind != .film || cached.runtimeSeconds != nil),
+           (page.kind == .episode || cached.trailer != nil) {
             applyCatalogueDetails(cached, for: page)
             return
         }
@@ -574,28 +592,20 @@ struct DeskWindow: View {
             let candidate = await browser.catalogueDetails(for: page)
             guard !Task.isCancelled, browser.ratingTitlePage?.url == page.url else { return }
             guard let candidate else { continue }
-            details = TubiTitleDetails(
-                name: candidate.name ?? details?.name,
-                releaseYear: candidate.releaseYear ?? details?.releaseYear,
-                imdbID: candidate.imdbID ?? details?.imdbID,
-                runtimeSeconds: candidate.runtimeSeconds ?? details?.runtimeSeconds
-            )
+            details = candidate.fillingMissing(from: details)
             if let details { catalogueDetails = (page.id, details) }
             if details?.releaseYear != nil, details?.imdbID != nil,
-               page.kind != .film || details?.runtimeSeconds != nil { break }
+               (page.kind != .film || details?.runtimeSeconds != nil),
+               (page.kind == .episode || details?.trailer != nil) { break }
         }
         // Search and category links can leave Tubi's catalogue data from the previous page in place.
         // The public title document has its own catalogue record even after client-side navigation.
-        if page.kind != .episode, details?.imdbID == nil || (page.kind == .film && details?.runtimeSeconds == nil) {
+        if page.kind != .episode,
+           details?.imdbID == nil || details?.trailer == nil || (page.kind == .film && details?.runtimeSeconds == nil) {
             let publicDetails = await browser.publicCatalogueDetails(for: page)
             guard !Task.isCancelled, browser.ratingTitlePage?.url == page.url else { return }
             if let publicDetails {
-                details = TubiTitleDetails(
-                    name: details?.name ?? publicDetails.name,
-                    releaseYear: details?.releaseYear ?? publicDetails.releaseYear,
-                    imdbID: details?.imdbID ?? publicDetails.imdbID,
-                    runtimeSeconds: details?.runtimeSeconds ?? publicDetails.runtimeSeconds
-                )
+                details = details?.fillingMissing(from: publicDetails) ?? publicDetails
             }
         }
         if let details {

@@ -1,13 +1,15 @@
 import Foundation
 import SwiftData
 
-struct ViewingDiaryRecord: Codable, Equatable, Sendable {
+struct ViewingDiaryRecord: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let titleID: String
     let name: String
     let url: URL
     let releaseYear: Int?
     let watchedOn: Date
+
+    var displayName: String { SavedTitle.displayNameWithYear(name: name, releaseYear: releaseYear) }
 }
 
 @Model
@@ -17,7 +19,7 @@ final class ViewingDiaryEntry {
     private var name: String
     private(set) var url: URL
     private var releaseYear: Int?
-    private(set) var watchedOn: Date
+    var watchedOn: Date
 
     var displayName: String { SavedTitle.displayNameWithYear(name: name, releaseYear: releaseYear) }
 

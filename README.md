@@ -91,6 +91,8 @@ After watching a queued title, choose **Mark Watched and Remove** to update its 
 
 Open **Viewing Diary** in the sidebar to find your local viewing entries by month, newest first. Ticking **Watched** in the Watchlist or choosing **Mark Watched and Remove** in Watch Next records a viewing. Choose **Log Rewatch** from a watched title’s actions menu to add another entry for that title. Select a diary entry to reopen its title on Tubi.
 
+Use an entry’s actions menu to **Edit Date and Time…** or **Remove Entry**. The diary moves an edited entry to the right month. You can **Undo** the most recent diary removal while the app is open. These actions leave watched status and the Watch Next queue as they are.
+
 Clearing a watched mark or removing a title from the Watchlist leaves past diary entries in place. Watch Next **Undo** also removes the diary entry from the completion it reverses. Existing watched marks keep their status after upgrading. The diary starts recording dates when you use these actions.
 
 ### Quick Open
@@ -107,7 +109,7 @@ Titles are matched by their Tubi catalogue ID. A merge fills in missing title de
 
 Watch Next keeps the order of the queue on this Mac. The preview lists which missing titles will be appended, in backup order. Restoring into an empty library recreates the backed-up queue in full. An empty backup queue leaves your current queue in place. Importing an older backup can re-add a title you removed from Watch Next if the title is still queued in that backup.
 
-Exports with diary entries use backup format version 3. Restoring them adds missing entries by viewing ID, including rewatches and entries for titles removed from the Watchlist. Importing the same backup again leaves existing diary entries in place.
+Exports with diary entries use backup format version 3. Restoring them adds missing entries by viewing ID, including rewatches and entries for titles removed from the Watchlist. A merge keeps the local date and time for an existing entry. An older backup can bring back an entry you removed if that backup still contains it.
 
 Exports with an empty diary use format version 2 for compatibility with earlier versions. Version 1 backups restore the original library data and leave Watch Next as it is. Version 2 backups also restore Watch Next. Both older formats leave the current diary in place. To restore a version 3 backup, use a version of Tubi Desk that supports Viewing Diary.
 

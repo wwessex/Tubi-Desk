@@ -129,6 +129,8 @@ enum LibraryError: LocalizedError, Equatable {
     case missingWatchlistView
     case missingTitle
     case missingCollection
+    case missingViewing
+    case invalidViewingDate
 
     var errorDescription: String? {
         switch self {
@@ -139,6 +141,8 @@ enum LibraryError: LocalizedError, Equatable {
         case .missingWatchlistView: String(localized: "This saved view is no longer in your watchlist.")
         case .missingTitle: String(localized: "This title is no longer in your watchlist.")
         case .missingCollection: String(localized: "This collection is no longer in your library.")
+        case .missingViewing: String(localized: "This entry is no longer in your Viewing Diary.")
+        case .invalidViewingDate: String(localized: "Enter a valid viewing date and time.")
         }
     }
 }
@@ -155,13 +159,14 @@ final class LibraryStore {
         let title: SavedTitle
         let index: Int
         let previousWatched: Bool?
-        let diaryEntry: ViewingDiaryEntry
+        let diaryEntryID: UUID
     }
 
     private(set) var titles: [SavedTitle]
     private(set) var collections: [TitleCollection]
     private(set) var watchlistViews: [SavedWatchlistView]
     private(set) var viewingDiary: [ViewingDiaryEntry]
+    private(set) var lastRemovedViewing: ViewingDiaryRecord?
     private var watchNextCompletion: WatchNextCompletion?
 
     var pinnedWatchlistViews: [SavedWatchlistView] { watchlistViews.filter(\.isPinned) }
@@ -312,7 +317,7 @@ final class LibraryStore {
         guard let index = watchNextTitles.firstIndex(where: { $0 === title }) else { return }
         let entry = insertViewing(for: title)
         let completion = WatchNextCompletion(
-            title: title, index: index, previousWatched: title.watched, diaryEntry: entry
+            title: title, index: index, previousWatched: title.watched, diaryEntryID: entry.id
         )
         title.watched = true
         title.watchNextPosition = nil
@@ -326,9 +331,18 @@ final class LibraryStore {
         var queue = watchNextTitles
         queue.insert(completion.title, at: min(completion.index, queue.count))
         completion.title.watched = completion.previousWatched
-        context.delete(completion.diaryEntry)
+        let entryID = completion.diaryEntryID
+        let entryIndex = viewingDiary.firstIndex { $0.id == entryID }
+        if let entryIndex {
+            context.delete(viewingDiary[entryIndex])
+        }
         try saveWatchNextOrder(queue)
-        viewingDiary.removeAll { $0 === completion.diaryEntry }
+        if let entryIndex {
+            viewingDiary.remove(at: entryIndex)
+        }
+        if lastRemovedViewing?.id == entryID {
+            lastRemovedViewing = nil
+        }
         watchNextCompletion = nil
     }
 
@@ -387,6 +401,42 @@ final class LibraryStore {
         try saveChanges()
         addToViewingDiary(entry)
         clearWatchNextCompletion(for: title)
+    }
+
+    func diaryMonths(in calendar: Calendar) -> [(month: Date, entries: [ViewingDiaryEntry])] {
+        let months = Dictionary(grouping: viewingDiary) { entry in
+            calendar.dateInterval(of: .month, for: entry.watchedOn)?.start ?? entry.watchedOn
+        }
+        return months.sorted { $0.key > $1.key }.map { (month: $0.key, entries: $0.value) }
+    }
+
+    func updateViewingDate(_ date: Date, for id: UUID) throws {
+        guard let entry = viewingDiary.first(where: { $0.id == id }) else { throw LibraryError.missingViewing }
+        guard date.timeIntervalSinceReferenceDate.isFinite else { throw LibraryError.invalidViewingDate }
+        guard date != entry.watchedOn else { return }
+
+        entry.watchedOn = date
+        try saveChanges()
+        sortViewingDiary()
+    }
+
+    func removeViewing(id: UUID) throws {
+        guard let index = viewingDiary.firstIndex(where: { $0.id == id }) else { throw LibraryError.missingViewing }
+        let entry = viewingDiary[index]
+        let record = entry.record
+        context.delete(entry)
+        try saveChanges()
+        viewingDiary.remove(at: index)
+        lastRemovedViewing = record
+    }
+
+    func undoViewingRemoval() throws {
+        guard let record = lastRemovedViewing else { return }
+        let restored = ViewingDiaryEntry(record: record)
+        context.insert(restored)
+        try saveChanges()
+        addToViewingDiary(restored)
+        lastRemovedViewing = nil
     }
 
     private func insertViewing(for title: SavedTitle) -> ViewingDiaryEntry {
@@ -658,6 +708,9 @@ extension LibraryStore {
 
         viewingDiary.append(contentsOf: importedViewings)
         sortViewingDiary()
+        if let removed = lastRemovedViewing, importedViewings.contains(where: { $0.id == removed.id }) {
+            lastRemovedViewing = nil
+        }
         titles = titlesByID.values.sorted {
             $0.dateAdded == $1.dateAdded ? $0.id < $1.id : $0.dateAdded > $1.dateAdded
         }

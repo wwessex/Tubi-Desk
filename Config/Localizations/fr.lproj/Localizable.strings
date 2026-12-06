@@ -310,3 +310,14 @@
 "No Diary Entries Yet" = "Le journal est encore vide";
 "Mark a title as watched or log a rewatch to record it here." = "Marquez un titre comme vu ou notez un nouveau visionnage pour l’ajouter ici.";
 "Log Rewatch" = "Noter un nouveau visionnage";
+
+/* Viewing Diary editing */
+"Removed “%@” from Viewing Diary." = "« %@ » a été retiré du journal de visionnage.";
+"Undo Remove Diary Entry" = "Annuler le retrait de l’entrée du journal";
+"Edit Date and Time…" = "Modifier la date et l’heure…";
+"Remove Entry" = "Retirer l’entrée";
+"Diary Entry Actions" = "Actions de l’entrée du journal";
+"Edit Viewing Date and Time" = "Modifier la date et l’heure du visionnage";
+"Watched on" = "Visionné le";
+"This entry is no longer in your Viewing Diary." = "Cette entrée ne figure plus dans votre journal de visionnage.";
+"Enter a valid viewing date and time." = "Saisissez une date et une heure de visionnage valides.";

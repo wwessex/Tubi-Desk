@@ -10,22 +10,34 @@ Press **Command–K** to open **Quick Open** and search saved titles, Collection
 
 ## Screenshots
 
-![Discover with genre shortcuts and the filterable All Categories directory](docs/screenshots/discover.jpg)
+![Discover with the film night banner and genre shortcuts](docs/screenshots/discover.jpg)
+
+**Smart Watchlist**
+
+![Smart Watchlist with filtering, runtime labels, watched status and a pinned Saved View](docs/screenshots/watchlist.jpg)
 
 <details>
-<summary>Title ratings, Watchlist, Favourites and playback controls</summary>
+<summary>Double Feature, Watch Next, Viewing Diary and more</summary>
 
-**Title ratings**
+**Pick a Double Feature**
 
-![Mama’s title page with IMDb and TMDB scores in the window toolbar](docs/screenshots/title-ratings.jpg)
+![Two films that fit a 165-minute time budget, with a combined runtime and an option to add both to Watch Next](docs/screenshots/double-feature.jpg)
 
-**Watchlist**
+**Watch Next**
 
-![The local Watchlist with saved titles, a release year and rating badges](docs/screenshots/watchlist.jpg)
+![Three queued films, their combined runtime and controls to mark them watched or change their order](docs/screenshots/watch-next.jpg)
+
+**Viewing Diary**
+
+![Viewing Diary entries grouped by month, including a rewatch of Mama](docs/screenshots/viewing-diary.jpg)
 
 **Favourites**
 
-![A favourite film with its release year, ratings and selected heart](docs/screenshots/favourites.jpg)
+![Favourites with saved films and their release years](docs/screenshots/favourites.jpg)
+
+**Title-page toolbar**
+
+![Black Friday’s title page with its IMDb score and the In Watch Next button in the window toolbar](docs/screenshots/title-ratings.jpg)
 
 **Ratings settings**
 

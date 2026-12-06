@@ -295,3 +295,18 @@
 "Your Watch Next queue stays in its current order." = "La file À suivre conserve son ordre actuel.";
 "Your existing Watch Next order stays in place. Missing titles are appended in backup order." = "La file À suivre conserve son ordre actuel. Les titres manquants sont ajoutés à la fin dans l’ordre de la sauvegarde.";
 "This backup uses an older format. Your current Watch Next queue stays in place." = "Cette sauvegarde utilise un ancien format. Votre file À suivre est conservée.";
+
+/* Double Feature and Viewing Diary */
+"Pick a Double Feature…" = "Choisir un programme double…";
+"Pick a Double Feature" = "Choisir un programme double";
+"Find two unwatched films with known runtimes from your current Watchlist results." = "Trouvez deux films non vus dont la durée est connue parmi les résultats actuels de votre liste.";
+"Time budget (minutes)" = "Temps disponible (minutes)";
+"Find Pair" = "Trouver deux films";
+"Enter a time budget between 1 and 1,440 minutes." = "Saisissez une durée comprise entre 1 et 1 440 minutes.";
+"No pair fits. Try a longer time budget or change your Watchlist filters." = "Aucune paire ne convient. Essayez une durée plus longue ou modifiez les filtres de votre liste.";
+"Add Pair to Watch Next" = "Ajouter les deux films à la file À suivre";
+"Total runtime: %@" = "Durée totale : %@";
+"Viewing Diary" = "Journal de visionnage";
+"No Diary Entries Yet" = "Le journal est encore vide";
+"Mark a title as watched or log a rewatch to record it here." = "Marquez un titre comme vu ou notez un nouveau visionnage pour l’ajouter ici.";
+"Log Rewatch" = "Noter un nouveau visionnage";

@@ -16,7 +16,6 @@ enum LibraryBackupError: LocalizedError, Equatable {
 
 struct LibraryBackup: Codable, Sendable {
     private static let formatName = "tubi-desk-library"
-    private static let currentVersion = 2
     private static let maximumFileSize = 16_000_000
 
     struct Title: Codable, Equatable, Sendable {
@@ -53,7 +52,7 @@ struct LibraryBackup: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case format, version, titles, collections, savedViews, watchNextTitleIDs
+        case format, version, titles, collections, savedViews, watchNextTitleIDs, viewingDiary
     }
 
     private let format: String
@@ -62,14 +61,19 @@ struct LibraryBackup: Codable, Sendable {
     let collections: [Collection]
     let savedViews: [SavedView]
     let watchNextTitleIDs: [String]?
+    let viewingDiary: [ViewingDiaryRecord]?
 
-    init(titles: [Title], collections: [Collection], savedViews: [SavedView], watchNextTitleIDs: [String]) {
+    init(
+        titles: [Title], collections: [Collection], savedViews: [SavedView], watchNextTitleIDs: [String],
+        viewingDiary: [ViewingDiaryRecord] = []
+    ) {
         format = Self.formatName
-        version = Self.currentVersion
+        version = viewingDiary.isEmpty ? 2 : 3
         self.titles = titles
         self.collections = collections
         self.savedViews = savedViews
         self.watchNextTitleIDs = watchNextTitleIDs
+        self.viewingDiary = viewingDiary.isEmpty ? nil : viewingDiary
     }
 
     init(from decoder: any Decoder) throws {
@@ -79,9 +83,10 @@ struct LibraryBackup: Codable, Sendable {
         version = try values.decode(Int.self, forKey: .version)
         switch version {
         case 1: watchNextTitleIDs = nil
-        case Self.currentVersion: watchNextTitleIDs = try values.decode([String].self, forKey: .watchNextTitleIDs)
+        case 2, 3: watchNextTitleIDs = try values.decode([String].self, forKey: .watchNextTitleIDs)
         default: throw LibraryBackupError.unsupportedVersion
         }
+        viewingDiary = version == 3 ? try values.decode([ViewingDiaryRecord].self, forKey: .viewingDiary) : nil
         titles = try values.decode([Title].self, forKey: .titles)
         collections = try values.decode([Collection].self, forKey: .collections)
         savedViews = try values.decode([SavedView].self, forKey: .savedViews)
@@ -134,6 +139,17 @@ struct LibraryBackup: Codable, Sendable {
         if let watchNextTitleIDs {
             let queued = Set(watchNextTitleIDs)
             guard queued.count == watchNextTitleIDs.count, queued.isSubset(of: titleIDs) else {
+                throw LibraryBackupError.invalidBackup
+            }
+        }
+
+        if let viewingDiary {
+            let entryIDs = Set(viewingDiary.map(\.id))
+            guard entryIDs.count == viewingDiary.count, viewingDiary.allSatisfy({ record in
+                TubiSite.titlePage(for: record.url)?.id == record.titleID &&
+                    Self.validName(record.name) && record.watchedOn.timeIntervalSinceReferenceDate.isFinite &&
+                    (record.releaseYear.map { (1...9999).contains($0) } ?? true)
+            }) else {
                 throw LibraryBackupError.invalidBackup
             }
         }
@@ -191,9 +207,10 @@ extension LibraryBackup {
             var collections = Counts()
             var savedViews = Counts()
             var watchNext = Counts()
+            var viewingDiary = Counts()
 
             var hasChanges: Bool {
-                [titles, collections, savedViews, watchNext].contains { $0.added > 0 || $0.updated > 0 }
+                [titles, collections, savedViews, watchNext, viewingDiary].contains { $0.added > 0 || $0.updated > 0 }
             }
         }
 
@@ -215,6 +232,7 @@ extension LibraryBackup {
         var collections: [Collection] = []
         var savedViews: [SavedView] = []
         var watchNext: WatchNext?
+        var viewingDiary: [ViewingDiaryRecord] = []
     }
 
     func planMerge(into local: LibraryBackup) throws -> MergePlan {
@@ -316,6 +334,11 @@ extension LibraryBackup {
                 alreadyQueued: watchNextTitleIDs.count - appended.count
             )
             plan.summary.watchNext.added = appended.count
+        }
+        if let viewingDiary {
+            let localEntryIDs = Set((local.viewingDiary ?? []).map(\.id))
+            plan.viewingDiary = viewingDiary.filter { !localEntryIDs.contains($0.id) }
+            plan.summary.viewingDiary.added = plan.viewingDiary.count
         }
         return plan
     }

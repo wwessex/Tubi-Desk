@@ -48,6 +48,7 @@ struct LibraryView: View {
     @State private var watchlistViewEditor: WatchlistViewEditor?
     @State private var pendingWatchlistViewChange: WatchlistViewChange?
     @State private var pickedTitleID: String?
+    @State private var presentsDoubleFeature = false
     @State private var loadedRatings: (requests: [RatingRequest], scores: [String: FilmRatings.Scores])?
 
     private var isWatchlist: Bool { destination == .watchlist }
@@ -113,14 +114,13 @@ struct LibraryView: View {
                 }
                 Spacer(minLength: 0)
                 if isWatchlist {
-                    Button {
-                        pick(from: results)
-                    } label: {
-                        Label("Pick for Me", systemImage: "shuffle")
+                    ViewThatFits(in: .horizontal) {
+                        HStack { pickButtons(results: results, waitingForIMDb: filtersIMDb && loadingRatings) }
+                        VStack(alignment: .trailing) {
+                            pickButtons(results: results, waitingForIMDb: filtersIMDb && loadingRatings)
+                        }
                     }
                     .buttonStyle(.bordered)
-                    .disabled(results.isEmpty)
-                    .fixedSize()
                 } else if let collection {
                     Menu {
                         Button("Rename…") { renameCollection(collection) }
@@ -188,6 +188,9 @@ struct LibraryView: View {
         .frame(maxWidth: 1150, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.background)
+        .sheet(isPresented: $presentsDoubleFeature) {
+            DoubleFeaturePicker(candidates: results) { try library.addToWatchNext($0) }
+        }
         .onChange(of: savedViewToOpen?.id, initial: true) { _, _ in
             guard isWatchlist, let view = savedViewToOpen else { return }
             apply(view)
@@ -203,6 +206,24 @@ struct LibraryView: View {
                 await loadRatings(for: requests)
             }
         }
+    }
+
+    @ViewBuilder private func pickButtons(results: [SavedTitle], waitingForIMDb: Bool) -> some View {
+        Button {
+            pick(from: results)
+        } label: {
+            Label("Pick for Me", systemImage: "shuffle")
+        }
+        .disabled(results.isEmpty)
+        .fixedSize()
+
+        Button {
+            presentsDoubleFeature = true
+        } label: {
+            Label("Pick a Double Feature…", systemImage: "film.stack")
+        }
+        .disabled(waitingForIMDb)
+        .fixedSize()
     }
 
     private var filterBar: some View {
@@ -660,6 +681,9 @@ struct LibraryView: View {
             .help(isFavourite ? Text("Remove from Favourites") : Text("Add to Favourites"))
 
             Menu {
+                if title.isWatched {
+                    Button("Log Rewatch") { perform { try library.logViewing(for: title) } }
+                }
                 if title.isInWatchNext {
                     Button("Remove from Watch Next") { perform { try library.removeFromWatchNext(title) } }
                 } else {

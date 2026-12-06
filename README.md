@@ -61,6 +61,7 @@ Press **Command–K** to open **Quick Open** and search saved titles, Collection
 - In **Saved Views**, choose **Rename View**, **Update with Current Settings** or **Delete View**, then select the view you want to change. To update a view, set the search, filters and sort order in the Watchlist first.
 - Choose **Saved Views → Pin to Sidebar** and tick a view. Select its name under **Pinned Views** in the sidebar to apply its saved settings. To remove a shortcut, clear its tick or choose **Unpin from Sidebar** from its context menu.
 - Select **Pick for Me** for a random title from the current results, with its release year, known film runtime and any available ratings. Choose **Open on Tubi** to open it, or **Pick Again** when another title matches.
+- Choose **Pick a Double Feature…** and enter a total time budget in minutes. **Find Pair** picks two unwatched films with known runtimes from the current results. Review both films and their combined runtime before choosing **Add Pair to Watch Next**. Films already queued stay in place, and the other films are appended in preview order.
 
 When you upgrade from an earlier version, Tubi Desk carries over your saved titles, Favourites and Collections. Titles saved before Smart Watchlist was added start as unwatched.
 
@@ -74,13 +75,19 @@ Choose **Open Next on Tubi** to open the first title. Opening a title keeps it i
 
 After watching a queued title, choose **Mark Watched and Remove** to update its watched status and take it out of Watch Next. It stays in your Watchlist, Favourites and Collections. While the app is open, choose **Undo** to restore the most recent completion’s watched status and queue position.
 
+### Viewing Diary
+
+Open **Viewing Diary** in the sidebar to find your local viewing entries by month, newest first. Ticking **Watched** in the Watchlist or choosing **Mark Watched and Remove** in Watch Next records a viewing. Choose **Log Rewatch** from a watched title’s actions menu to add another entry for that title. Select a diary entry to reopen its title on Tubi.
+
+Clearing a watched mark or removing a title from the Watchlist leaves past diary entries in place. Watch Next **Undo** also removes the diary entry from the completion it reverses. Existing watched marks keep their status after upgrading. The diary starts recording dates when you use these actions.
+
 ### Quick Open
 
 Press **Command–K** or choose **File → Quick Open…** to search saved titles, Collections and Saved Views on this Mac. Search by name, or include a release year to distinguish titles with the same name. Use **Up** and **Down** to select a result, **Return** to open it and **Escape** to close the panel. Opening a Saved View applies its saved search, filters and sort order.
 
 ### Back up and restore your library
 
-Choose **File → Back Up Library…** to save a portable JSON file. It includes your local Watchlist and its saved title details, Favourites, Collections, watched status, Saved Views with their filters and sidebar pins, and the titles and order of your Watch Next queue. Your Tubi account, viewing history, browser data, settings and credentials are separate from the backup.
+Choose **File → Back Up Library…** to save a portable JSON file. It includes your local Watchlist and its saved title details, Favourites, Collections, watched status, Saved Views with their filters and sidebar pins, the titles and order of your Watch Next queue, and Viewing Diary entries. Your Tubi account, viewing history, browser data, settings and credentials are separate from the backup.
 
 On either Mac, choose **File → Restore Library…** and select the backup. Review the counts of items to add or update, then choose **Merge Library** to apply the changes or **Cancel** to leave the library as it is. An empty library receives everything in the backup. A populated library keeps its existing items.
 
@@ -88,7 +95,9 @@ Titles are matched by their Tubi catalogue ID. A merge fills in missing title de
 
 Watch Next keeps the order of the queue on this Mac. The preview lists which missing titles will be appended, in backup order. Restoring into an empty library recreates the backed-up queue in full. An empty backup queue leaves your current queue in place. Importing an older backup can re-add a title you removed from Watch Next if the title is still queued in that backup.
 
-New exports use backup format version 2, which stores the ordered Watch Next title IDs. Version 1 backups still restore their original library data and leave Watch Next as it is. Older Tubi Desk builds that only support version 1 reject version 2 backups.
+Exports with diary entries use backup format version 3. Restoring them adds missing entries by viewing ID, including rewatches and entries for titles removed from the Watchlist. Importing the same backup again leaves existing diary entries in place.
+
+Exports with an empty diary use format version 2 for compatibility with earlier versions. Version 1 backups restore the original library data and leave Watch Next as it is. Version 2 backups also restore Watch Next. Both older formats leave the current diary in place. To restore a version 3 backup, use a version of Tubi Desk that supports Viewing Diary.
 
 ### App language
 

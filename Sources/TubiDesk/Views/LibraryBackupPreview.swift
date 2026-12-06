@@ -104,6 +104,7 @@ struct LibraryBackupPreview: View {
             countsRow("Collections", counts: summary.collections)
             countsRow("Saved Views", counts: summary.savedViews)
             countsRow("Watch Next", counts: summary.watchNext)
+            countsRow("Viewing Diary", counts: summary.viewingDiary)
         }
     }
 

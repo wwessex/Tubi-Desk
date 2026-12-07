@@ -18,8 +18,14 @@ struct BrowserPane: View {
                     Text(error)
                 } actions: {
                     HStack {
-                        Button("Try Again", action: browser.reload)
-                            .buttonStyle(.borderedProminent)
+                        Button(action: browser.reload) {
+                            if browser.failedFilmResume != nil {
+                                Text("Retry Resume")
+                            } else {
+                                Text("Try Again")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
                         Button("Open in Browser") { openInBrowser(browser.fallbackURL) }
                             .buttonStyle(.bordered)
                     }

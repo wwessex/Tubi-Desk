@@ -26,9 +26,11 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let film: FilmPlaybackPosition
         let id = UUID()
         var canRetryAutoplay: Bool
+        let allowsPageRetry: Bool
     }
 
     @ObservationIgnored let webView: WKWebView
+    @ObservationIgnored private let loadRequest: @MainActor (WKWebView, URLRequest) -> WKNavigation?
     let autoplayEnabled: Bool
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var activeNavigation: WKNavigation?
@@ -50,6 +52,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     private(set) var failure: String?
+    private(set) var failedFilmResume: FilmPlaybackPosition?
     private(set) var externalURL: URL?
     private(set) var playerLayout: PlayerLayout = .browsing
     private(set) var isPictureInPicture = false
@@ -91,8 +94,12 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         return configuration
     }
 
-    init(autoplayEnabled: Bool = PlaybackPreferences.autoplayEnabled()) {
+    init(
+        autoplayEnabled: Bool = PlaybackPreferences.autoplayEnabled(),
+        loadRequest: @escaping @MainActor (WKWebView, URLRequest) -> WKNavigation? = { $0.load($1) }
+    ) {
         self.autoplayEnabled = autoplayEnabled
+        self.loadRequest = loadRequest
         let configuration = Self.configuration(autoplayEnabled: autoplayEnabled)
         let presentation = TubiPlayerPresentation()
         presentation.register(in: configuration.userContentController)
@@ -129,9 +136,17 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         load(URLRequest(url: url))
     }
 
-    func resumeFilm(_ film: FilmPlaybackPosition) {
+    func resumeFilm(_ film: FilmPlaybackPosition, allowsPageRetry: Bool = false) {
         open(film.url)
-        pendingFilmResume = PendingFilmResume(film: film, canRetryAutoplay: autoplayEnabled)
+        pendingFilmResume = PendingFilmResume(
+            film: film, canRetryAutoplay: autoplayEnabled, allowsPageRetry: allowsPageRetry
+        )
+    }
+
+    func showFilmResumeFailure(_ film: FilmPlaybackPosition) {
+        failedFilmResume = film
+        failedURL = film.url
+        failure = String(localized: "Retry to open this film on Tubi and resume from your saved position.")
     }
 
     func filmPlayback(for film: TubiSite.TitlePage, duration: Int) async -> TubiFilmPlayback? {
@@ -182,6 +197,10 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func reload() {
+        if let film = failedFilmResume {
+            resumeFilm(film, allowsPageRetry: true)
+            return
+        }
         pendingFilmResume = nil
         if let failedURL {
             load(URLRequest(url: failedURL))
@@ -405,7 +424,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     private func load(_ request: URLRequest) {
         guard let url = request.url, TubiSite.allowsEmbeddedNavigation(to: url) else { return }
-        begin(webView.load(request), to: url)
+        begin(loadRequest(webView, request), to: url)
     }
 
     private func begin(_ navigation: WKNavigation?, to url: URL) {
@@ -413,6 +432,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         activeNavigation = navigation
         requestedURL = url
         failedURL = nil
+        failedFilmResume = nil
         failure = nil
         externalURL = nil
         isLoading = true
@@ -440,6 +460,16 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         lastObservedTitle = title
         currentURL = url
+        if activeNavigation == nil, requestedURL == nil, !webView.isLoading,
+           let url, let resume = pendingFilmResume, resume.allowsPageRetry {
+            // Tubi can send the main frame to its static error page with a successful HTTP status.
+            if TubiSite.isInternalErrorPage(url) {
+                showFilmResumeFailure(resume.film)
+            } else if TubiSite.titlePage(for: url)?.id != resume.film.id {
+                // A client-side route change may not call the navigation policy delegate.
+                pendingFilmResume = nil
+            }
+        }
         pageTitle = url == nil || staleTitle == title ? "" : title
         isLoading = webView.isLoading
         progress = webView.estimatedProgress
@@ -470,7 +500,10 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
 
         if webView.url != url { requestedURL = url }
-        if let resume = pendingFilmResume, TubiSite.titlePage(for: url)?.id != resume.film.id { pendingFilmResume = nil }
+        if let resume = pendingFilmResume, TubiSite.titlePage(for: url)?.id != resume.film.id,
+           !(resume.allowsPageRetry && TubiSite.isInternalErrorPage(url)) {
+            pendingFilmResume = nil
+        }
         return .allow
     }
 
@@ -517,8 +550,13 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
             return .cancel
         }
         if let response, response.statusCode >= 400 {
-            failedURL = url
-            failure = String(localized: "Tubi returned HTTP \(response.statusCode). Try again or open this page in your browser.")
+            if let resume = pendingFilmResume, resume.allowsPageRetry, (500..<600).contains(response.statusCode),
+               TubiSite.titlePage(for: url)?.id == resume.film.id {
+                showFilmResumeFailure(resume.film)
+            } else {
+                failedURL = url
+                failure = String(localized: "Tubi returned HTTP \(response.statusCode). Try again or open this page in your browser.")
+            }
         }
         return .allow
     }
@@ -526,6 +564,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         activeNavigation = navigation
         failedURL = nil
+        failedFilmResume = nil
         failure = nil
         updateState()
     }

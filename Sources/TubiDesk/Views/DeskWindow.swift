@@ -654,6 +654,11 @@ struct DeskWindow: View {
 
         // WebKit applies the media policy when it creates the view. Both views use the same website data store.
         browser = TubiBrowser(autoplayEnabled: enabled)
+        if let failedFilm = previous.failedFilmResume {
+            browser.showFilmResumeFailure(failedFilm)
+            resumePage = nil
+            return
+        }
         if resumePage == nil, TubiSite.isTubiURL(page) { resumePage = page }
         if destination == .website {
             browser.open(resumePage ?? TubiSite.home)
@@ -780,7 +785,8 @@ struct DeskWindow: View {
     private func resumeFilm(_ film: FilmPlaybackPosition) {
         searchIsPresented = false
         resumePage = nil
-        browser.resumeFilm(film)
+        let allowsPageRetry = destination == .watchlist || destination == .watchNext
+        browser.resumeFilm(film, allowsPageRetry: allowsPageRetry)
         destination = .website
     }
 

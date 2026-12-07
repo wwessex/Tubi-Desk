@@ -88,6 +88,8 @@
 "Cancel" = "Annuler";
 "OK" = "OK";
 "Try Again" = "Réessayer";
+"Retry Resume" = "Réessayer de reprendre";
+"Retry to open this film on Tubi and resume from your saved position." = "Réessayez d’ouvrir ce film sur Tubi pour reprendre à la position enregistrée.";
 "New Collection" = "Nouvelle collection";
 "Collection name" = "Nom de la collection";
 "e.g. Late-night horror" = "p. ex. Horreur nocturne";

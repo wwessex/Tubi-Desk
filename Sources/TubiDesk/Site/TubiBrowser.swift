@@ -22,11 +22,17 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let previousLayout: PlayerLayout
     }
 
+    private enum ResumeErrorRedirect {
+        case awaitingAction
+        case approved
+    }
+
     private struct PendingFilmResume {
         let film: FilmPlaybackPosition
         let id = UUID()
         var canRetryAutoplay: Bool
         let allowsPageRetry: Bool
+        var errorRedirect: ResumeErrorRedirect?
     }
 
     @ObservationIgnored let webView: WKWebView
@@ -461,7 +467,8 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         lastObservedTitle = title
         currentURL = url
         if activeNavigation == nil, requestedURL == nil, !webView.isLoading,
-           let url, let resume = pendingFilmResume, resume.allowsPageRetry {
+           let url, let resume = pendingFilmResume, resume.allowsPageRetry,
+           resume.errorRedirect == nil {
             // Tubi can send the main frame to its static error page with a successful HTTP status.
             if TubiSite.isInternalErrorPage(url) {
                 showFilmResumeFailure(resume.film)
@@ -483,6 +490,14 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
             // Tubi and its partners manage web content in player, advertising and account frames.
             let scheme = url.scheme?.lowercased() ?? ""
             return ["https", "about", "blob", "data"].contains(scheme) ? .allow : .cancel
+        }
+
+        if navigationAction.targetFrame?.isMainFrame == true, pendingFilmResume?.errorRedirect != nil {
+            if navigationAction.navigationType == .other, TubiSite.isInternalErrorPage(url) {
+                pendingFilmResume?.errorRedirect = .approved
+            } else {
+                pendingFilmResume = nil
+            }
         }
 
         if !TubiSite.allowsEmbeddedNavigation(to: url) {
@@ -562,6 +577,13 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if let errorRedirect = pendingFilmResume?.errorRedirect {
+            if errorRedirect == .approved {
+                pendingFilmResume?.errorRedirect = nil
+            } else {
+                pendingFilmResume = nil
+            }
+        }
         activeNavigation = navigation
         failedURL = nil
         failedFilmResume = nil
@@ -578,11 +600,11 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        finishFailedNavigation(navigation, error: error)
+        finishFailedNavigation(navigation, error: error, isProvisional: true)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        finishFailedNavigation(navigation, error: error)
+        finishFailedNavigation(navigation, error: error, isProvisional: false)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -592,11 +614,18 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         updateState()
     }
 
-    private func finishFailedNavigation(_ navigation: WKNavigation?, error: any Error) {
+    private func finishFailedNavigation(_ navigation: WKNavigation?, error: any Error, isProvisional: Bool) {
         guard activeNavigation === navigation else { return }
         activeNavigation = nil
         let loadError = error as NSError
-        if loadError.domain != NSURLErrorDomain || loadError.code != NSURLErrorCancelled {
+        if loadError.domain == NSURLErrorDomain, loadError.code == NSURLErrorCancelled {
+            if isProvisional, let resume = pendingFilmResume, resume.allowsPageRetry,
+               requestedURL.flatMap(TubiSite.titlePage(for:))?.id == resume.film.id {
+                // WebKit briefly exposes the previous page between cancelling the
+                // film request and starting an automatic load of Tubi’s error page.
+                pendingFilmResume?.errorRedirect = .awaitingAction
+            }
+        } else {
             let url = loadError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
             failedURL = url.flatMap { TubiSite.allowsEmbeddedNavigation(to: $0) ? $0 : nil } ?? fallbackURL
             failure = failure ?? loadError.localizedDescription

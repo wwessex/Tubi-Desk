@@ -2,7 +2,7 @@
 
 Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
 
-Version 1.16.0 adds [**Continue Watching**](#continue-watching) to the sidebar. Tubi Desk saves verified film progress on this Mac so you can resume after relaunch. With **Autoplay** off, select **Play** in Tubi’s player to resume.
+Version 1.17.0 brings [**Continue Watching**](#continue-watching) to Watchlist and Watch Next. Films with verified progress show their time remaining and a **Resume on Tubi** button. **Open Next on Tubi** resumes the first queued film when it has a saved position. With **Autoplay** on, Tubi Desk retries playback once if the verified film stays paused. With **Autoplay** off, select **Play** in Tubi’s player to resume.
 
 The standard GitHub ZIP is signed with **Developer ID** and notarised by Apple. On first launch after download, macOS may ask you to confirm opening Tubi Desk.
 

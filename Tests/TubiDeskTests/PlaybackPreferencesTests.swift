@@ -31,8 +31,10 @@ struct PlaybackPreferencesTests {
         #expect(disabled.websiteDataStore.isPersistent)
         #expect(disabled.preferences.isElementFullscreenEnabled)
         #expect(enabled.userContentController.userScripts.map(\.source) == [
-            TubiPlayerPresentation.source, TubiMyListBridge.source,
+            TubiPlayerPresentation.source, TubiMyListBridge.source, TubiFilmPlayback.observeMediaActivity,
         ])
+        #expect(enabled.userContentController.userScripts.last?.injectionTime == .atDocumentStart)
+        #expect(enabled.userContentController.userScripts.last?.isForMainFrameOnly == true)
         #expect(disabled.userContentController.userScripts.first?.source == TubiPlayerPresentation.source)
         let script = disabled.userContentController.userScripts.last
         #expect(script?.source == TubiAutoplayGuard.source)

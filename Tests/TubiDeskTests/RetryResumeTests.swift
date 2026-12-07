@@ -134,6 +134,61 @@ struct RetryResumeTests {
         #expect(fixture.requestedURLs == [Self.filmURL, Self.filmURL])
     }
 
+    @Test(arguments: [true, false])
+    func cancelledProvisionalResumeFollowsOnlyTheTubiErrorRedirect(errorRedirect: Bool) async throws {
+        let tokenView = WKWebView()
+        let filmNavigation = try #require(tokenView.loadHTMLString("<html></html>", baseURL: nil))
+        var requests: [URL] = []
+        let browser = TubiBrowser(autoplayEnabled: false) { view, request in
+            guard let url = request.url else { return nil }
+            requests.append(url)
+            switch requests.count {
+            case 1:
+                return view.loadHTMLString("<title>Tubi Home</title>", baseURL: url)
+            case 2:
+                return filmNavigation
+            default:
+                return view.loadHTMLString("<title>Saved film</title>", baseURL: url)
+            }
+        }
+        let saved = FilmPlaybackPosition(url: Self.filmURL, name: "Black Friday",
+                                         releaseYear: 2021, seconds: 25, duration: 5077)
+        browser.open(TubiSite.home)
+        try await waitForPage(in: browser, at: TubiSite.home)
+
+        let view = browser.webView
+        browser.resumeFilm(saved, allowsPageRetry: true)
+        browser.webView(view, didStartProvisionalNavigation: filmNavigation)
+        // On the live error path, WebKit cancels the provisional film load and
+        // briefly exposes the previous page before continuing to the static error.
+        browser.webView(view, didFailProvisionalNavigation: filmNavigation, withError: URLError(.cancelled))
+        #expect(browser.currentURL == TubiSite.home)
+        #expect(browser.failure == nil)
+
+        if !errorRedirect {
+            _ = try #require(view.loadHTMLString("<title>Another film</title>", baseURL: Self.anotherURL))
+            try await waitForPage(in: browser, at: Self.anotherURL, after: browser.documentRevision)
+        }
+        let previousRevision = browser.documentRevision
+        let errorNavigation = try #require(view.loadHTMLString(
+            "<title>Tubi</title><h1>Plot twist!</h1><p>Internal error</p>", baseURL: Self.errorURL
+        ))
+        #expect(errorNavigation !== filmNavigation)
+        try await waitForPage(in: browser, at: Self.errorURL, after: previousRevision)
+
+        #expect(browser.fallbackURL == (errorRedirect ? Self.filmURL : Self.errorURL))
+        if errorRedirect {
+            try #require(browser.failedFilmResume == saved)
+            let errorRevision = browser.documentRevision
+            browser.reload()
+            try await waitForPage(in: browser, at: Self.filmURL, after: errorRevision)
+            #expect(browser.failure == nil)
+            #expect(requests == [TubiSite.home, Self.filmURL, Self.filmURL])
+        } else {
+            #expect(browser.failedFilmResume == nil)
+        }
+    }
+
     @Test
     func aBrowserWithTheNewAutoplaySettingKeepsTheErrorUntilExplicitRetry() async throws {
         let originalFixture = BrowserFixture(pages: [.error])

@@ -22,6 +22,12 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let previousLayout: PlayerLayout
     }
 
+    private struct PendingFilmResume {
+        let film: FilmPlaybackPosition
+        let id = UUID()
+        var canRetryAutoplay: Bool
+    }
+
     @ObservationIgnored let webView: WKWebView
     let autoplayEnabled: Bool
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
@@ -33,7 +39,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored private var ownsWindowFullScreen = false
     @ObservationIgnored private var changingPlayerLayout = false
     @ObservationIgnored private var floatingWindowState: FloatingWindowState?
-    @ObservationIgnored private var pendingFilmResume: FilmPlaybackPosition?
+    @ObservationIgnored private var pendingFilmResume: PendingFilmResume?
     @ObservationIgnored private(set) var isChangingFloatingWindowStyle = false
 
     private(set) var currentURL: URL?
@@ -74,7 +80,12 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.userContentController.addUserScript(TubiPlayerPresentation.script)
         configuration.userContentController.addUserScript(TubiMyListBridge.script)
         configuration.mediaTypesRequiringUserActionForPlayback = autoplayEnabled ? [] : .all
-        if !autoplayEnabled {
+        if autoplayEnabled {
+            configuration.userContentController.addUserScript(WKUserScript(
+                source: TubiFilmPlayback.observeMediaActivity, injectionTime: .atDocumentStart,
+                forMainFrameOnly: true, in: .defaultClient
+            ))
+        } else {
             configuration.userContentController.addUserScript(TubiAutoplayGuard.script)
         }
         return configuration
@@ -120,21 +131,41 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func resumeFilm(_ film: FilmPlaybackPosition) {
         open(film.url)
-        pendingFilmResume = film
+        pendingFilmResume = PendingFilmResume(film: film, canRetryAutoplay: autoplayEnabled)
     }
 
     func filmPlayback(for film: TubiSite.TitlePage, duration: Int) async -> TubiFilmPlayback? {
         guard ratingTitlePage?.id == film.id, !webView.isLoading else { return nil }
-        let resume = pendingFilmResume.flatMap { $0.id == film.id ? $0 : nil }
-        let target = resume.flatMap { abs($0.duration - duration) <= 5 ? $0.seconds : nil } ?? 0
+        let revision = documentRevision
+        let resume = pendingFilmResume.flatMap { $0.film.id == film.id ? $0 : nil }
+        let target = resume.flatMap { abs($0.film.duration - duration) <= 5 ? $0.film.seconds : nil } ?? 0
+        let retryID = target > 0 && resume?.canRetryAutoplay == true ? resume?.id.uuidString ?? "" : ""
+        var arguments: [String: Any] = [
+            "titleID": film.id, "expectedDuration": duration, "resumeSeconds": target,
+            "autoplayResumeID": retryID, "startAutoplay": false
+        ]
         let result = try? await webView.callAsyncJavaScript(
-            TubiFilmPlayback.sample,
-            arguments: ["titleID": film.id, "expectedDuration": duration, "resumeSeconds": target],
-            in: nil, contentWorld: .defaultClient
+            TubiFilmPlayback.sample, arguments: arguments, in: nil, contentWorld: .defaultClient
         ) as? String
-        guard !Task.isCancelled, ratingTitlePage?.id == film.id, let result,
-              let sample = TubiFilmPlayback.read(result, expectedDuration: duration) else { return nil }
-        if let resume, pendingFilmResume == resume, target == 0 || sample.resumed { pendingFilmResume = nil }
+        guard !Task.isCancelled, ratingTitlePage?.id == film.id, !webView.isLoading,
+              documentRevision == revision, let result else { return nil }
+
+        if result == TubiFilmPlayback.autoplayRetryReady || result == TubiFilmPlayback.autoplayRetryCancelled {
+            guard let resume, pendingFilmResume?.id == resume.id, pendingFilmResume?.canRetryAutoplay == true else {
+                return nil
+            }
+            // Consume the retry before asking WebKit to play, even if playback fails.
+            pendingFilmResume?.canRetryAutoplay = false
+            guard result == TubiFilmPlayback.autoplayRetryReady else { return nil }
+            arguments["startAutoplay"] = true
+            _ = try? await webView.callAsyncJavaScript(
+                TubiFilmPlayback.sample, arguments: arguments, in: nil, contentWorld: .defaultClient
+            )
+            return nil
+        }
+
+        guard let sample = TubiFilmPlayback.read(result, expectedDuration: duration) else { return nil }
+        if let resume, pendingFilmResume?.id == resume.id, target == 0 || sample.resumed { pendingFilmResume = nil }
         return sample
     }
 
@@ -439,7 +470,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
 
         if webView.url != url { requestedURL = url }
-        if let resume = pendingFilmResume, TubiSite.titlePage(for: url)?.id != resume.id { pendingFilmResume = nil }
+        if let resume = pendingFilmResume, TubiSite.titlePage(for: url)?.id != resume.film.id { pendingFilmResume = nil }
         return .allow
     }
 

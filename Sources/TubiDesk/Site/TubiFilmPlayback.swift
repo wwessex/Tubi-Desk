@@ -16,30 +16,95 @@ struct TubiFilmPlayback: Decodable {
         return sample
     }
 
+    static let autoplayRetryReady = "retry-autoplay"
+    static let autoplayRetryCancelled = "cancel-autoplay-retry"
+
+    // The user or the site can play and pause between native polling samples.
+    static let observeMediaActivity = #"""
+        (() => {
+            const activity = new WeakMap();
+            globalThis.tubiDeskResumeMedia = { activity, candidate: null };
+            for (const name of ["play", "playing", "pause"]) {
+                addEventListener(name, event => {
+                    const video = event.target;
+                    if (video instanceof HTMLVideoElement && video.currentSrc) {
+                        activity.set(video, { source: video.currentSrc, duration: video.duration });
+                    }
+                }, true);
+            }
+        })();
+        """#
+
     static let sample = #"""
         const movieID = url => url.origin === location.origin &&
             url.pathname.match(/^\/(?:[a-z]{2}-[a-z]{2}\/)?(movies\/[0-9]+)(?:\/|$)/)?.[1];
+        const retry = autoplayResumeID ? globalThis.tubiDeskResumeMedia : null;
+        const resetRetry = () => { if (retry) retry.candidate = null; };
         const canonical = document.querySelector('link[rel="canonical"]')?.href;
-        if (!canonical || movieID(new URL(location.href)) !== titleID || movieID(new URL(canonical)) !== titleID) return null;
+        if (!canonical || movieID(new URL(location.href)) !== titleID || movieID(new URL(canonical)) !== titleID) {
+            resetRetry();
+            return null;
+        }
 
-        const videos = [...document.querySelectorAll("section video")].filter(video => {
+        const visibleVideos = [...document.querySelectorAll("section video")].filter(video => {
             const bounds = video.getBoundingClientRect();
-            const visible = bounds.width > 0 && bounds.height > 0;
-            return (visible || video.webkitPresentationMode === "picture-in-picture") && video.currentSrc &&
-                Number.isFinite(video.duration) && Math.abs(video.duration - expectedDuration) <= 5;
+            return ((bounds.width > 0 && bounds.height > 0) || video.webkitPresentationMode === "picture-in-picture")
+                && video.currentSrc;
         });
+        const matchesDuration = duration =>
+            Number.isFinite(duration) && Math.abs(duration - expectedDuration) <= 5;
+        const films = visibleVideos.filter(video => matchesDuration(video.duration));
         // An advert or preview can replace the film's video or source. Wait for one unambiguous film timeline.
-        if (videos.length !== 1) return null;
-        const video = videos[0];
-        if (video.seeking || video.played.length === 0) return null;
+        if (films.length !== 1) {
+            resetRetry();
+            return null;
+        }
+        const video = films[0];
+        const canResume = () => {
+            if (resumeSeconds <= 0 || video.ended || resumeSeconds >= video.duration - 2) return false;
+            const seekable = video.seekable;
+            return Array.from({length: seekable.length}, (_, index) => index).some(index =>
+                seekable.start(index) <= resumeSeconds && resumeSeconds <= seekable.end(index));
+        };
+
+        const activity = retry?.activity.get(video);
+        const hasMediaActivity = activity?.source === video.currentSrc &&
+            (!Number.isFinite(activity.duration) || matchesDuration(activity.duration));
+        if (retry && video.paused && (video.played.length > 0 || hasMediaActivity)) {
+            resetRetry();
+            return "\#(autoplayRetryCancelled)";
+        }
+
+        if (video.seeking || video.played.length === 0) {
+            if (!retry || !video.paused || video.seeking || visibleVideos.length !== 1 ||
+                video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !canResume()) {
+                resetRetry();
+                return null;
+            }
+
+            const candidate = retry.candidate;
+            if (candidate?.id !== autoplayResumeID || candidate.video !== video || candidate.source !== video.currentSrc) {
+                if (!startAutoplay) {
+                    retry.candidate = {
+                        id: autoplayResumeID, video, source: video.currentSrc, readyAt: performance.now()
+                    };
+                }
+                return null;
+            }
+            // Give Tubi time to start the verified film itself.
+            if (performance.now() - candidate.readyAt < 2000) return null;
+            if (!startAutoplay) return "\#(autoplayRetryReady)";
+
+            resetRetry();
+            video.play().catch(() => {});
+            return null;
+        }
+        resetRetry();
+        if (startAutoplay) return null;
 
         let resumed = false;
         if (resumeSeconds > 0) {
-            if (video.paused || video.ended || resumeSeconds >= video.duration - 2) return null;
-            const seekable = video.seekable;
-            const canSeek = Array.from({length: seekable.length}, (_, index) => index).some(index =>
-                seekable.start(index) <= resumeSeconds && resumeSeconds <= seekable.end(index));
-            if (!canSeek) return null;
+            if (video.paused || !canResume()) return null;
             if (Math.abs(video.currentTime - resumeSeconds) > 1) video.currentTime = resumeSeconds;
             resumed = true;
         }

@@ -52,6 +52,11 @@ enum TubiSite {
         isTubiURL(url) || (isHTTPSWebURL(url) && url.host()?.lowercased() == "gdpr.tubi.tv")
     }
 
+    static func isInternalErrorPage(_ url: URL) -> Bool {
+        isTubiURL(url) && url.path(percentEncoded: true)
+            .wholeMatch(of: #/\/static\/web500(?:_[a-z]{2}-[A-Za-z]{2})?\.html/#) != nil
+    }
+
     struct TitlePage: Equatable, Sendable {
         enum Kind: String, Codable, Sendable {
             case film

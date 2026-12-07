@@ -66,7 +66,7 @@ Press **Command–K** to open **Quick Open** and search saved titles, Collection
 
 Choose **Continue Watching** in the sidebar to find films with progress saved on this Mac. A film appears once Tubi Desk verifies a playback position at least five seconds into the film. Trailers and ads do not contribute progress. Use **Resume on Tubi** to return to the saved position. With **Autoplay** off, select **Play** in Tubi’s player to resume.
 
-Films with verified progress also show their time remaining and a **Resume on Tubi** button in Watchlist and Watch Next.
+Films with verified progress also show their time remaining and a **Resume on Tubi** button in Watchlist and Watch Next. If Tubi shows its error page while loading a film from either list, choose **Retry Resume** to reopen the same film at your saved position. The retry follows your **Autoplay** setting.
 
 Use **Remove from Continue Watching** to clear a saved position. The list is stored separately from your Watchlist, Viewing Diary and portable Library Backup.
 

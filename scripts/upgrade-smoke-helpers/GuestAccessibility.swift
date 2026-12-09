@@ -130,7 +130,7 @@ private func activeSafariWindow() -> (NSRunningApplication, AXUIElement) {
 
 private func safariReleasesTab(in window: AXUIElement) -> AXUIElement? {
     safariTabs(in: window).first {
-        name($0, kAXTitleAttribute) == "Releases · wwessex/Tubi-Desk-macOS · GitHub"
+        name($0, kAXTitleAttribute) == "Releases · wwessex/Tubi-Desk · GitHub"
     }
 }
 
@@ -155,7 +155,7 @@ private func releaseTabMatch(_ tab: AXUIElement, release: URL) -> String? {
         return url == release.absoluteString ? "tabURL" : nil
     }
     // Safari can expose an unselected tab's title without its URL.
-    let title = "\(release.lastPathComponent) · wwessex/Tubi-Desk-macOS · GitHub"
+    let title = "\(release.lastPathComponent) · wwessex/Tubi-Desk · GitHub"
     return name(tab, kAXTitleAttribute) == title ? "tabTitle" : nil
 }
 

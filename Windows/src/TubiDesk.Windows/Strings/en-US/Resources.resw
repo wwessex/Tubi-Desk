@@ -1,0 +1,969 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <data name="s_e72b69461b70c05d" xml:space="preserve">
+    <value>About Tubi Desk</value>
+    <comment>About Tubi Desk</comment>
+  </data>
+  <data name="s_ff8059dc6752afdd" xml:space="preserve">
+    <value>Actions</value>
+    <comment>Actions</comment>
+  </data>
+  <data name="s_76c1458b567e9e6b" xml:space="preserve">
+    <value>Add Both to Watch Next</value>
+    <comment>Add Both to Watch Next</comment>
+  </data>
+  <data name="s_ba69e2ef8667bec6" xml:space="preserve">
+    <value>Add a saved title to Favorites to find it here.</value>
+    <comment>Add a saved title to Favourites to find it here.</comment>
+  </data>
+  <data name="s_758fd0e3befee61f" xml:space="preserve">
+    <value>Add titles to Watch Next to plan what to watch.</value>
+    <comment>Add titles to Watch Next to plan what to watch.</comment>
+  </data>
+  <data name="s_cbba1e60801dd37c" xml:space="preserve">
+    <value>Add to Favorites</value>
+    <comment>Add to Favourites</comment>
+  </data>
+  <data name="s_3340ffceb92f13e2" xml:space="preserve">
+    <value>Add to Local Watchlist</value>
+    <comment>Add to Local Watchlist</comment>
+  </data>
+  <data name="s_bc7c06b81557d129" xml:space="preserve">
+    <value>Add to Watch Next</value>
+    <comment>Add to Watch Next</comment>
+  </data>
+  <data name="s_fe3b58f14752cb5d" xml:space="preserve">
+    <value>All Categories</value>
+    <comment>All Categories</comment>
+  </data>
+  <data name="s_e878f44c3e97c5f2" xml:space="preserve">
+    <value>All Categories on Tubi</value>
+    <comment>All Categories on Tubi</comment>
+  </data>
+  <data name="s_c5dd055f93082d01" xml:space="preserve">
+    <value>All Decades</value>
+    <comment>All Decades</comment>
+  </data>
+  <data name="s_a0072a6e9dd1fb5a" xml:space="preserve">
+    <value>All Titles</value>
+    <comment>All Titles</comment>
+  </data>
+  <data name="s_bc01325482f36133" xml:space="preserve">
+    <value>All Types</value>
+    <comment>All Types</comment>
+  </data>
+  <data name="s_dbc5a0dab6fe815d" xml:space="preserve">
+    <value>An unofficial native companion for Tubi.</value>
+    <comment>An unofficial native companion for Tubi.</comment>
+  </data>
+  <data name="s_f5b8f8e081be7cc9" xml:space="preserve">
+    <value>App Language</value>
+    <comment>App Language</comment>
+  </data>
+  <data name="s_31618ef34d6255c1" xml:space="preserve">
+    <value>App Theme</value>
+    <comment>App Theme</comment>
+  </data>
+  <data name="s_3907fa7f80722a6f" xml:space="preserve">
+    <value>Appearance</value>
+    <comment>Appearance</comment>
+  </data>
+  <data name="s_bdfd177ba027ec54" xml:space="preserve">
+    <value>Artwork for {0}</value>
+    <comment>Artwork for {0}</comment>
+  </data>
+  <data name="s_5561b72926b32dd6" xml:space="preserve">
+    <value>Automatically Update IMDb Ratings</value>
+    <comment>Automatically Update IMDb Ratings</comment>
+  </data>
+  <data name="s_892aead9575089f1" xml:space="preserve">
+    <value>Autoplay</value>
+    <comment>Autoplay</comment>
+  </data>
+  <data name="s_76900f1bfd16c8d4" xml:space="preserve">
+    <value>Back</value>
+    <comment>Back</comment>
+  </data>
+  <data name="s_b78fd328c3600475" xml:space="preserve">
+    <value>Back Up Library…</value>
+    <comment>Back Up Library…</comment>
+  </data>
+  <data name="s_3227aa9666253f7a" xml:space="preserve">
+    <value>Browse</value>
+    <comment>Browse</comment>
+  </data>
+  <data name="s_bf26db10ea5de0fb" xml:space="preserve">
+    <value>Browse Tubi</value>
+    <comment>Browse Tubi</comment>
+  </data>
+  <data name="s_a8a6a8d31b9bda49" xml:space="preserve">
+    <value>Browse by genre</value>
+    <comment>Browse by genre</comment>
+  </data>
+  <data name="s_19766ed6ccb2f4a3" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Cancel</comment>
+  </data>
+  <data name="s_665b7d507bc407b6" xml:space="preserve">
+    <value>Check GitHub for stable Windows releases for this device.</value>
+    <comment>Check GitHub for stable Windows releases for this device.</comment>
+  </data>
+  <data name="s_c372f825b04edac5" xml:space="preserve">
+    <value>Check for Updates…</value>
+    <comment>Check for Updates…</comment>
+  </data>
+  <data name="s_9407f9e931e47595" xml:space="preserve">
+    <value>Choose a time outside the daylight-saving clock change.</value>
+    <comment>Choose a time outside the daylight-saving clock change.</comment>
+  </data>
+  <data name="s_7d9eb7acb13e2462" xml:space="preserve">
+    <value>Close</value>
+    <comment>Close</comment>
+  </data>
+  <data name="s_7b790708ff1b1713" xml:space="preserve">
+    <value>Collection</value>
+    <comment>Collection</comment>
+  </data>
+  <data name="s_9f9feade761d22f3" xml:space="preserve">
+    <value>Collections</value>
+    <comment>Collections</comment>
+  </data>
+  <data name="s_43943c959d7454bf" xml:space="preserve">
+    <value>Collections {0} added, {1} updated</value>
+    <comment>Collections {0} added, {1} updated</comment>
+  </data>
+  <data name="s_9e66ae0a6dfe1737" xml:space="preserve">
+    <value>Combined runtime {0}</value>
+    <comment>Combined runtime {0}</comment>
+  </data>
+  <data name="s_eebdd24a77d9ad32" xml:space="preserve">
+    <value>Confirm</value>
+    <comment>Confirm</comment>
+  </data>
+  <data name="s_1a2303ede07493ac" xml:space="preserve">
+    <value>Connect</value>
+    <comment>Connect</comment>
+  </data>
+  <data name="s_eecf3f61fb967806" xml:space="preserve">
+    <value>Connect TMDB…</value>
+    <comment>Connect TMDB…</comment>
+  </data>
+  <data name="s_34d8eb01e1bffebf" xml:space="preserve">
+    <value>Continue Watching</value>
+    <comment>Continue Watching</comment>
+  </data>
+  <data name="s_402f50f51e9a7005" xml:space="preserve">
+    <value>Could Not Check for Updates</value>
+    <comment>Could Not Check for Updates</comment>
+  </data>
+  <data name="s_8b565ec5309c701c" xml:space="preserve">
+    <value>Could not load this page on Tubi.</value>
+    <comment>Could not load this page on Tubi.</comment>
+  </data>
+  <data name="s_4d3cea0a3602cd79" xml:space="preserve">
+    <value>Could not open the local library. Its file has been preserved.</value>
+    <comment>Could not open the local library. Its file has been preserved.</comment>
+  </data>
+  <data name="s_15f0246a83def90b" xml:space="preserve">
+    <value>Could not read Continue Watching.</value>
+    <comment>Could not read Continue Watching.</comment>
+  </data>
+  <data name="s_0ed115b5d87a26ab" xml:space="preserve">
+    <value>Could not read settings.</value>
+    <comment>Could not read settings.</comment>
+  </data>
+  <data name="s_dd09fb1852d33ea0" xml:space="preserve">
+    <value>Could not read the saved TMDB token.</value>
+    <comment>Could not read the saved TMDB token.</comment>
+  </data>
+  <data name="s_bd304b27e74fc3f8" xml:space="preserve">
+    <value>Could not save playback progress.</value>
+    <comment>Could not save playback progress.</comment>
+  </data>
+  <data name="s_5e4961ade5efc59c" xml:space="preserve">
+    <value>Cult Classics</value>
+    <comment>Cult Classics</comment>
+  </data>
+  <data name="s_60acc53f13a5d1bf" xml:space="preserve">
+    <value>Dark</value>
+    <comment>Dark</comment>
+  </data>
+  <data name="s_55ad74b6781d9ccb" xml:space="preserve">
+    <value>Date Added</value>
+    <comment>Date Added</comment>
+  </data>
+  <data name="s_e2d0a54968ead24e" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Delete</comment>
+  </data>
+  <data name="s_771b2f466082ce88" xml:space="preserve">
+    <value>Delete Collection</value>
+    <comment>Delete Collection</comment>
+  </data>
+  <data name="s_64d7b3bab0b50cc0" xml:space="preserve">
+    <value>Delete Saved View</value>
+    <comment>Delete Saved View</comment>
+  </data>
+  <data name="s_34779d0e21f52d9f" xml:space="preserve">
+    <value>Delete the collection {0}?</value>
+    <comment>Delete the collection {0}?</comment>
+  </data>
+  <data name="s_18c402cb858531ef" xml:space="preserve">
+    <value>Delete the saved view {0}?</value>
+    <comment>Delete the saved view {0}?</comment>
+  </data>
+  <data name="s_11f156b4af5845c5" xml:space="preserve">
+    <value>Disconnect TMDB</value>
+    <comment>Disconnect TMDB</comment>
+  </data>
+  <data name="s_d4a33d5b78bccebe" xml:space="preserve">
+    <value>Discover</value>
+    <comment>Discover</comment>
+  </data>
+  <data name="s_38f306adddf7fa5b" xml:space="preserve">
+    <value>Downloading IMDb ratings…</value>
+    <comment>Downloading IMDb ratings…</comment>
+  </data>
+  <data name="s_bd0ddd06381603c0" xml:space="preserve">
+    <value>Edit Viewing Date…</value>
+    <comment>Edit Viewing Date…</comment>
+  </data>
+  <data name="s_55e947c6e676e3d3" xml:space="preserve">
+    <value>English (Canada)</value>
+    <comment>English (Canada)</comment>
+  </data>
+  <data name="s_5fab3416cebd0543" xml:space="preserve">
+    <value>English (United Kingdom)</value>
+    <comment>English (United Kingdom)</comment>
+  </data>
+  <data name="s_b03fc903f9856b10" xml:space="preserve">
+    <value>English (United States)</value>
+    <comment>English (United States)</comment>
+  </data>
+  <data name="s_6e2f900eeeda7949" xml:space="preserve">
+    <value>Enter a TMDB API read access token.</value>
+    <comment>Enter a TMDB API read access token.</comment>
+  </data>
+  <data name="s_6631873bf7d54682" xml:space="preserve">
+    <value>Enter a time budget from 1 to 1,440 minutes.</value>
+    <comment>Enter a time budget from 1 to 1,440 minutes.</comment>
+  </data>
+  <data name="s_7d51ffedb88ec078" xml:space="preserve">
+    <value>Enter a valid, unique value.</value>
+    <comment>Enter a valid, unique value.</comment>
+  </data>
+  <data name="s_560e27bc9711771c" xml:space="preserve">
+    <value>Enter an HTTPS link from tubitv.com.</value>
+    <comment>Enter an HTTPS link from tubitv.com.</comment>
+  </data>
+  <data name="s_b19c450b47d69b86" xml:space="preserve">
+    <value>Episode</value>
+    <comment>Episode</comment>
+  </data>
+  <data name="s_83f9722d9bb2e52d" xml:space="preserve">
+    <value>Episodes</value>
+    <comment>Episodes</comment>
+  </data>
+  <data name="s_94b382b61b9dde0f" xml:space="preserve">
+    <value>Español</value>
+    <comment>Español</comment>
+  </data>
+  <data name="s_e39b24993c31d7bb" xml:space="preserve">
+    <value>Favorite</value>
+    <comment>Favourite</comment>
+  </data>
+  <data name="s_d97d51d37092b10c" xml:space="preserve">
+    <value>Favorites</value>
+    <comment>Favourites</comment>
+  </data>
+  <data name="s_50009ce1da4d15e1" xml:space="preserve">
+    <value>File</value>
+    <comment>File</comment>
+  </data>
+  <data name="s_113af97940c30181" xml:space="preserve">
+    <value>Film</value>
+    <comment>Film</comment>
+  </data>
+  <data name="s_ef9e821ac8936499" xml:space="preserve">
+    <value>Films</value>
+    <comment>Films</comment>
+  </data>
+  <data name="s_fbdf099102727007" xml:space="preserve">
+    <value>Films with verified playback progress will appear here.</value>
+    <comment>Films with verified playback progress will appear here.</comment>
+  </data>
+  <data name="s_5c4ca5a895e774fe" xml:space="preserve">
+    <value>Films without a known runtime are hidden.</value>
+    <comment>Films without a known runtime are hidden.</comment>
+  </data>
+  <data name="s_13937600fa48f6e6" xml:space="preserve">
+    <value>Filter Categories</value>
+    <comment>Filter Categories</comment>
+  </data>
+  <data name="s_abf92bffba0c066a" xml:space="preserve">
+    <value>Filter Titles</value>
+    <comment>Filter Titles</comment>
+  </data>
+  <data name="s_bc3566e04c279434" xml:space="preserve">
+    <value>Filters and Sorting</value>
+    <comment>Filters and Sorting</comment>
+  </data>
+  <data name="s_cf199ab59c216cc1" xml:space="preserve">
+    <value>Find your next film night.</value>
+    <comment>Find your next film night.</comment>
+  </data>
+  <data name="s_d9ff753757452015" xml:space="preserve">
+    <value>Floating Player</value>
+    <comment>Floating Player</comment>
+  </data>
+  <data name="s_f1c65e14817efef2" xml:space="preserve">
+    <value>Forward</value>
+    <comment>Forward</comment>
+  </data>
+  <data name="s_e495d53b967a7b04" xml:space="preserve">
+    <value>Français</value>
+    <comment>Français</comment>
+  </data>
+  <data name="s_c4c0a057d9f91922" xml:space="preserve">
+    <value>Full Screen Video</value>
+    <comment>Full Screen Video</comment>
+  </data>
+  <data name="s_ffca3435ac39dbe6" xml:space="preserve">
+    <value>GitHub has limited update requests. Try again later.</value>
+    <comment>GitHub has limited update requests. Try again later.</comment>
+  </data>
+  <data name="s_b79cac926e0b2e34" xml:space="preserve">
+    <value>Help</value>
+    <comment>Help</comment>
+  </data>
+  <data name="s_3a78695388b38b5c" xml:space="preserve">
+    <value>Home</value>
+    <comment>Home</comment>
+  </data>
+  <data name="s_271a22f75d73e13f" xml:space="preserve">
+    <value>Horror</value>
+    <comment>Horror</comment>
+  </data>
+  <data name="s_814f000500235368" xml:space="preserve">
+    <value>IMDb Dataset Terms</value>
+    <comment>IMDb Dataset Terms</comment>
+  </data>
+  <data name="s_fbe6a7879419b045" xml:space="preserve">
+    <value>IMDb Score</value>
+    <comment>IMDb Score</comment>
+  </data>
+  <data name="s_154a32273eddc87a" xml:space="preserve">
+    <value>IMDb dataset updated {0:g}</value>
+    <comment>IMDb dataset updated {0:g}</comment>
+  </data>
+  <data name="s_721331148ce5cfda" xml:space="preserve">
+    <value>IMDb ratings could not be downloaded. Try again later.</value>
+    <comment>IMDb ratings could not be downloaded. Try again later.</comment>
+  </data>
+  <data name="s_c229e378f3c97965" xml:space="preserve">
+    <value>IMDb ratings updated.</value>
+    <comment>IMDb ratings updated.</comment>
+  </data>
+  <data name="s_62b73a4d3b292995" xml:space="preserve">
+    <value>IMDb ratings use IMDb’s non-commercial dataset.</value>
+    <comment>IMDb ratings use IMDb’s non-commercial dataset.</comment>
+  </data>
+  <data name="s_e64c214b17fa28f1" xml:space="preserve">
+    <value>IMDb {0:0.0}</value>
+    <comment>IMDb {0:0.0}</comment>
+  </data>
+  <data name="s_9cf8a39c0c9a9f08" xml:space="preserve">
+    <value>In Local Watchlist</value>
+    <comment>In Local Watchlist</comment>
+  </data>
+  <data name="s_79f7c3c4294f61a0" xml:space="preserve">
+    <value>In Watch Next</value>
+    <comment>In Watch Next</comment>
+  </data>
+  <data name="s_6b00999d6184a5da" xml:space="preserve">
+    <value>Known film runtime {0}</value>
+    <comment>Known film runtime {0}</comment>
+  </data>
+  <data name="s_6013005c577b1dff" xml:space="preserve">
+    <value>Library backup merged.</value>
+    <comment>Library backup merged.</comment>
+  </data>
+  <data name="s_e3ff40bed7f1a4a5" xml:space="preserve">
+    <value>Library backup saved.</value>
+    <comment>Library backup saved.</comment>
+  </data>
+  <data name="s_dbcd5e7bb7a0f538" xml:space="preserve">
+    <value>Light</value>
+    <comment>Light</comment>
+  </data>
+  <data name="s_01ac0a7bca89d3fa" xml:space="preserve">
+    <value>Loading Tubi categories…</value>
+    <comment>Loading Tubi categories…</comment>
+  </data>
+  <data name="s_eb40bbecf721b9b9" xml:space="preserve">
+    <value>Loading Tubi…</value>
+    <comment>Loading Tubi…</comment>
+  </data>
+  <data name="s_36c5fa8aec457cc1" xml:space="preserve">
+    <value>Log Rewatch</value>
+    <comment>Log Rewatch</comment>
+  </data>
+  <data name="s_06ceefde6d24fff5" xml:space="preserve">
+    <value>Mark Unwatched</value>
+    <comment>Mark Unwatched</comment>
+  </data>
+  <data name="s_ad645360c131c5aa" xml:space="preserve">
+    <value>Mark Watched</value>
+    <comment>Mark Watched</comment>
+  </data>
+  <data name="s_087f4f6c12f38bb3" xml:space="preserve">
+    <value>Mark Watched and Remove</value>
+    <comment>Mark Watched and Remove</comment>
+  </data>
+  <data name="s_266090eabdf32db8" xml:space="preserve">
+    <value>Mark a title as watched or log a rewatch to start your diary.</value>
+    <comment>Mark a title as watched or log a rewatch to start your diary.</comment>
+  </data>
+  <data name="s_ac57772d97ba4f19" xml:space="preserve">
+    <value>Maximum Runtime</value>
+    <comment>Maximum Runtime</comment>
+  </data>
+  <data name="s_247ce738f286c691" xml:space="preserve">
+    <value>Merge Library</value>
+    <comment>Merge Library</comment>
+  </data>
+  <data name="s_aac6d9b27ef9ec2b" xml:space="preserve">
+    <value>Minimum IMDb Score</value>
+    <comment>Minimum IMDb Score</comment>
+  </data>
+  <data name="s_b58330ac25057a44" xml:space="preserve">
+    <value>Move Down</value>
+    <comment>Move Down</comment>
+  </data>
+  <data name="s_1359626e7b696434" xml:space="preserve">
+    <value>Move Up</value>
+    <comment>Move Up</comment>
+  </data>
+  <data name="s_dcd1d5223f73b3a9" xml:space="preserve">
+    <value>Name</value>
+    <comment>Name</comment>
+  </data>
+  <data name="s_16f3a886b9f341f2" xml:space="preserve">
+    <value>New Collection…</value>
+    <comment>New Collection…</comment>
+  </data>
+  <data name="s_4e0dbba76f6c5cbd" xml:space="preserve">
+    <value>No IMDb ratings dataset is stored yet.</value>
+    <comment>No IMDb ratings dataset is stored yet.</comment>
+  </data>
+  <data name="s_366c2707df5c3c52" xml:space="preserve">
+    <value>No Limit</value>
+    <comment>No Limit</comment>
+  </data>
+  <data name="s_8afa019e3b34d878" xml:space="preserve">
+    <value>No Minimum</value>
+    <comment>No Minimum</comment>
+  </data>
+  <data name="s_5e3a0dd3a1467dc0" xml:space="preserve">
+    <value>No categories to show.</value>
+    <comment>No categories to show.</comment>
+  </data>
+  <data name="s_354b45b9e540a6c7" xml:space="preserve">
+    <value>No titles match this view.</value>
+    <comment>No titles match this view.</comment>
+  </data>
+  <data name="s_19c78eaa0c25b70d" xml:space="preserve">
+    <value>No two unwatched films with known runtimes fit this budget.</value>
+    <comment>No two unwatched films with known runtimes fit this budget.</comment>
+  </data>
+  <data name="s_565339bc4d33d728" xml:space="preserve">
+    <value>OK</value>
+    <comment>OK</comment>
+  </data>
+  <data name="s_ed077f3d8125d60d" xml:space="preserve">
+    <value>Open</value>
+    <comment>Open</comment>
+  </data>
+  <data name="s_9a66a0477aa47db2" xml:space="preserve">
+    <value>Open IMDb</value>
+    <comment>Open IMDb</comment>
+  </data>
+  <data name="s_f0cde8003986d48a" xml:space="preserve">
+    <value>Open Next</value>
+    <comment>Open Next</comment>
+  </data>
+  <data name="s_959765008bd8eded" xml:space="preserve">
+    <value>Open TMDB</value>
+    <comment>Open TMDB</comment>
+  </data>
+  <data name="s_e3bd044287f4c8d0" xml:space="preserve">
+    <value>Open Tubi Link…</value>
+    <comment>Open Tubi Link…</comment>
+  </data>
+  <data name="s_9d40530c47a160ef" xml:space="preserve">
+    <value>Open a Tubi video to use this playback mode.</value>
+    <comment>Open a Tubi video to use this playback mode.</comment>
+  </data>
+  <data name="s_32f8dcaafb6ccafc" xml:space="preserve">
+    <value>Open in Browser</value>
+    <comment>Open in Browser</comment>
+  </data>
+  <data name="s_da9ccfb0b433c5ec" xml:space="preserve">
+    <value>Open on Tubi</value>
+    <comment>Open on Tubi</comment>
+  </data>
+  <data name="s_aa0c0890aef9542a" xml:space="preserve">
+    <value>Pick Again</value>
+    <comment>Pick Again</comment>
+  </data>
+  <data name="s_4b2b46fbf773ac30" xml:space="preserve">
+    <value>Pick a Double Feature</value>
+    <comment>Pick a Double Feature</comment>
+  </data>
+  <data name="s_51eade778a92e290" xml:space="preserve">
+    <value>Pick for Me</value>
+    <comment>Pick for Me</comment>
+  </data>
+  <data name="s_d55e9ed12db52e1c" xml:space="preserve">
+    <value>Picture in Picture</value>
+    <comment>Picture in Picture</comment>
+  </data>
+  <data name="s_dcd902d1cea84311" xml:space="preserve">
+    <value>Pin to Sidebar</value>
+    <comment>Pin to Sidebar</comment>
+  </data>
+  <data name="s_2db1db07062e4a01" xml:space="preserve">
+    <value>Playback</value>
+    <comment>Playback</comment>
+  </data>
+  <data name="s_45b8c62fa03fe471" xml:space="preserve">
+    <value>Quick Open…</value>
+    <comment>Quick Open…</comment>
+  </data>
+  <data name="s_ff862693daa8356e" xml:space="preserve">
+    <value>Ratings</value>
+    <comment>Ratings</comment>
+  </data>
+  <data name="s_7879eedc714eebce" xml:space="preserve">
+    <value>Refresh Categories</value>
+    <comment>Refresh Categories</comment>
+  </data>
+  <data name="s_12418ad4d5e0f3da" xml:space="preserve">
+    <value>Refresh IMDb Ratings</value>
+    <comment>Refresh IMDb Ratings</comment>
+  </data>
+  <data name="s_33f0527b7a96ef22" xml:space="preserve">
+    <value>Release Decade</value>
+    <comment>Release Decade</comment>
+  </data>
+  <data name="s_09476312b9da030f" xml:space="preserve">
+    <value>Release Year</value>
+    <comment>Release Year</comment>
+  </data>
+  <data name="s_9da893a7c57b33a1" xml:space="preserve">
+    <value>Reload Tubi Page</value>
+    <comment>Reload Tubi Page</comment>
+  </data>
+  <data name="s_faa447de10989905" xml:space="preserve">
+    <value>Remove Entry</value>
+    <comment>Remove Entry</comment>
+  </data>
+  <data name="s_5b5aa26efd59e859" xml:space="preserve">
+    <value>Remove from Continue Watching</value>
+    <comment>Remove from Continue Watching</comment>
+  </data>
+  <data name="s_865d27efda5b476c" xml:space="preserve">
+    <value>Remove from Favorites</value>
+    <comment>Remove from Favourites</comment>
+  </data>
+  <data name="s_3e50c70aef8986c7" xml:space="preserve">
+    <value>Remove from Watch Next</value>
+    <comment>Remove from Watch Next</comment>
+  </data>
+  <data name="s_0001b4712e2a31fc" xml:space="preserve">
+    <value>Remove from Watchlist</value>
+    <comment>Remove from Watchlist</comment>
+  </data>
+  <data name="s_c04824bab7047972" xml:space="preserve">
+    <value>Remove {0} from your Watchlist and its Collections?</value>
+    <comment>Remove {0} from your Watchlist and its Collections?</comment>
+  </data>
+  <data name="s_3064d79a295cefe4" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Rename</comment>
+  </data>
+  <data name="s_0d24ca29dd54f00c" xml:space="preserve">
+    <value>Rename Collection</value>
+    <comment>Rename Collection</comment>
+  </data>
+  <data name="s_2b358e144df7b2ca" xml:space="preserve">
+    <value>Rename Saved View</value>
+    <comment>Rename Saved View</comment>
+  </data>
+  <data name="s_f8875a6336de5883" xml:space="preserve">
+    <value>Restore Library…</value>
+    <comment>Restore Library…</comment>
+  </data>
+  <data name="s_21f77cc9e67d11ab" xml:space="preserve">
+    <value>Restore Window</value>
+    <comment>Restore Window</comment>
+  </data>
+  <data name="s_58c5714e609ed4f2" xml:space="preserve">
+    <value>Resume on Tubi</value>
+    <comment>Resume on Tubi</comment>
+  </data>
+  <data name="s_d3acfcb937dd2986" xml:space="preserve">
+    <value>Retry Resume</value>
+    <comment>Retry Resume</comment>
+  </data>
+  <data name="s_6564ea3cb31262e5" xml:space="preserve">
+    <value>Retry to open this film on Tubi and resume from your saved position.</value>
+    <comment>Retry to open this film on Tubi and resume from your saved position.</comment>
+  </data>
+  <data name="s_1509f561f2416598" xml:space="preserve">
+    <value>Save</value>
+    <comment>Save</comment>
+  </data>
+  <data name="s_25eaa700bd423156" xml:space="preserve">
+    <value>Save Current View…</value>
+    <comment>Save Current View…</comment>
+  </data>
+  <data name="s_e4c28109ea16143d" xml:space="preserve">
+    <value>Save and Add to Watch Next</value>
+    <comment>Save and Add to Watch Next</comment>
+  </data>
+  <data name="s_edc47cfbced35fc7" xml:space="preserve">
+    <value>Saved View</value>
+    <comment>Saved View</comment>
+  </data>
+  <data name="s_8b4b9a23dfb5e991" xml:space="preserve">
+    <value>Saved Views</value>
+    <comment>Saved Views</comment>
+  </data>
+  <data name="s_2702328976c7f45f" xml:space="preserve">
+    <value>Saved Views {0} added, {1} updated</value>
+    <comment>Saved Views {0} added, {1} updated</comment>
+  </data>
+  <data name="s_9498e181bcff80d1" xml:space="preserve">
+    <value>Sci-Fi Thrillers</value>
+    <comment>Sci-Fi Thrillers</comment>
+  </data>
+  <data name="s_49c266baaaa70981" xml:space="preserve">
+    <value>Search</value>
+    <comment>Search</comment>
+  </data>
+  <data name="s_1a67fd6c3b586eca" xml:space="preserve">
+    <value>Search Titles, Collections and Saved Views</value>
+    <comment>Search Titles, Collections and Saved Views</comment>
+  </data>
+  <data name="s_a85f1fb37c067ca2" xml:space="preserve">
+    <value>Search Tubi</value>
+    <comment>Search Tubi</comment>
+  </data>
+  <data name="s_74a883a037bc227f" xml:space="preserve">
+    <value>Settings</value>
+    <comment>Settings</comment>
+  </data>
+  <data name="s_ae47ec9cad567f84" xml:space="preserve">
+    <value>Shortest First</value>
+    <comment>Shortest First</comment>
+  </data>
+  <data name="s_c9129025bd3ff652" xml:space="preserve">
+    <value>Sort by</value>
+    <comment>Sort by</comment>
+  </data>
+  <data name="s_6725e7bbcd28f3a8" xml:space="preserve">
+    <value>System</value>
+    <comment>System</comment>
+  </data>
+  <data name="s_151f17fb023d45cb" xml:space="preserve">
+    <value>System Language</value>
+    <comment>System Language</comment>
+  </data>
+  <data name="s_d48b09a78b6dfb05" xml:space="preserve">
+    <value>TMDB</value>
+    <comment>TMDB</comment>
+  </data>
+  <data name="s_07e880877dd0fca6" xml:space="preserve">
+    <value>TMDB API Read Access Token</value>
+    <comment>TMDB API Read Access Token</comment>
+  </data>
+  <data name="s_9a86324004829a30" xml:space="preserve">
+    <value>TMDB Score</value>
+    <comment>TMDB Score</comment>
+  </data>
+  <data name="s_4392017dddefa5ac" xml:space="preserve">
+    <value>TMDB could not be reached. Try again later.</value>
+    <comment>TMDB could not be reached. Try again later.</comment>
+  </data>
+  <data name="s_ece11f11bbf18ec5" xml:space="preserve">
+    <value>TMDB is connected.</value>
+    <comment>TMDB is connected.</comment>
+  </data>
+  <data name="s_040a1fb3a4910d54" xml:space="preserve">
+    <value>TMDB is disconnected.</value>
+    <comment>TMDB is disconnected.</comment>
+  </data>
+  <data name="s_f30a9111464c4d11" xml:space="preserve">
+    <value>TMDB rejected this token. Check the API read access token in your TMDB account.</value>
+    <comment>TMDB rejected this token. Check the API read access token in your TMDB account.</comment>
+  </data>
+  <data name="s_615739a2eb70eaa0" xml:space="preserve">
+    <value>TMDB {0:0.0}</value>
+    <comment>TMDB {0:0.0}</comment>
+  </data>
+  <data name="s_3de9f61311b1b21e" xml:space="preserve">
+    <value>TV Series</value>
+    <comment>TV Series</comment>
+  </data>
+  <data name="s_6adcc6960b8626cb" xml:space="preserve">
+    <value>TV Shows</value>
+    <comment>TV Shows</comment>
+  </data>
+  <data name="s_34f4844ae0c605aa" xml:space="preserve">
+    <value>The Microsoft Edge WebView2 Evergreen Runtime is required.</value>
+    <comment>The Microsoft Edge WebView2 Evergreen Runtime is required.</comment>
+  </data>
+  <data name="s_2504d9c7417d81d6" xml:space="preserve">
+    <value>The action could not be completed. Try again.</value>
+    <comment>The action could not be completed. Try again.</comment>
+  </data>
+  <data name="s_ea19e7917180302a" xml:space="preserve">
+    <value>The local library is unavailable.</value>
+    <comment>The local library is unavailable.</comment>
+  </data>
+  <data name="s_0f1009f09759fa1e" xml:space="preserve">
+    <value>The web player stopped responding. Reload the page to continue.</value>
+    <comment>The web player stopped responding. Reload the page to continue.</comment>
+  </data>
+  <data name="s_f8bea6ecd02e3c8c" xml:space="preserve">
+    <value>Theater Mode</value>
+    <comment>Theatre Mode</comment>
+  </data>
+  <data name="s_0b6cf40a4d0ee4b8" xml:space="preserve">
+    <value>There is no newer stable Windows package for this device.</value>
+    <comment>There is no newer stable Windows package for this device.</comment>
+  </data>
+  <data name="s_e422df3caf4fb4f6" xml:space="preserve">
+    <value>This Tubi page redirected outside the web player.</value>
+    <comment>This Tubi page redirected outside the web player.</comment>
+  </data>
+  <data name="s_4262157545cdc9d2" xml:space="preserve">
+    <value>This backup adds no changes to your library.</value>
+    <comment>This backup adds no changes to your library.</comment>
+  </data>
+  <data name="s_69782b86bbff7665" xml:space="preserve">
+    <value>This backup format is not supported by this version of Tubi Desk.</value>
+    <comment>This backup format is not supported by this version of Tubi Desk.</comment>
+  </data>
+  <data name="s_870471d82d822514" xml:space="preserve">
+    <value>This file is not a valid Tubi Desk library backup.</value>
+    <comment>This file is not a valid Tubi Desk library backup.</comment>
+  </data>
+  <data name="s_195e23c88b05d61d" xml:space="preserve">
+    <value>This link opens in your browser.</value>
+    <comment>This link opens in your browser.</comment>
+  </data>
+  <data name="s_f6267c86b6be4a9a" xml:space="preserve">
+    <value>This product uses the TMDB API but is not endorsed or certified by TMDB.</value>
+    <comment>This product uses the TMDB API but is not endorsed or certified by TMDB.</comment>
+  </data>
+  <data name="s_5f8b09e09b751f80" xml:space="preserve">
+    <value>Thrillers</value>
+    <comment>Thrillers</comment>
+  </data>
+  <data name="s_7e8cd2056da73a7f" xml:space="preserve">
+    <value>Title</value>
+    <comment>Title</comment>
+  </data>
+  <data name="s_a033df7239935f7a" xml:space="preserve">
+    <value>Title Details</value>
+    <comment>Title Details</comment>
+  </data>
+  <data name="s_0574c47500f7940c" xml:space="preserve">
+    <value>Title Type</value>
+    <comment>Title Type</comment>
+  </data>
+  <data name="s_8d78e94f9650c243" xml:space="preserve">
+    <value>Titles without an IMDb score are hidden.</value>
+    <comment>Titles without an IMDb score are hidden.</comment>
+  </data>
+  <data name="s_f5f1698ffea4fcd1" xml:space="preserve">
+    <value>Total Time in Minutes</value>
+    <comment>Total Time in Minutes</comment>
+  </data>
+  <data name="s_6a7b20d1da8aeaa4" xml:space="preserve">
+    <value>Trailer</value>
+    <comment>Trailer</comment>
+  </data>
+  <data name="s_2a24334d2e24ffe7" xml:space="preserve">
+    <value>Try again in a moment, or check the GitHub releases page.</value>
+    <comment>Try again in a moment, or check the GitHub releases page.</comment>
+  </data>
+  <data name="s_0c6ff5f2f1906eda" xml:space="preserve">
+    <value>Tubi Account</value>
+    <comment>Tubi Account</comment>
+  </data>
+  <data name="s_b7050f079192ce13" xml:space="preserve">
+    <value>Tubi Desk</value>
+    <comment>Tubi Desk</comment>
+  </data>
+  <data name="s_ea662bbbac380a07" xml:space="preserve">
+    <value>Tubi Desk Library</value>
+    <comment>Tubi Desk Library</comment>
+  </data>
+  <data name="s_8debc6c07c770299" xml:space="preserve">
+    <value>Tubi Desk Library Backup</value>
+    <comment>Tubi Desk Library Backup</comment>
+  </data>
+  <data name="s_c27434e8402890f3" xml:space="preserve">
+    <value>Tubi Desk library backups must be 16 MB or smaller.</value>
+    <comment>Tubi Desk library backups must be 16 MB or smaller.</comment>
+  </data>
+  <data name="s_49c004c7c27507d5" xml:space="preserve">
+    <value>Tubi Desk {0} is available on GitHub.</value>
+    <comment>Tubi Desk {0} is available on GitHub.</comment>
+  </data>
+  <data name="s_e6894bd479d159d3" xml:space="preserve">
+    <value>Tubi Link</value>
+    <comment>Tubi Link</comment>
+  </data>
+  <data name="s_4c8296320b5b308a" xml:space="preserve">
+    <value>Tubi List &amp; History</value>
+    <comment>Tubi List &amp; History</comment>
+  </data>
+  <data name="s_3a2a54bef86c09fe" xml:space="preserve">
+    <value>Tubi provides the catalog, player and account services.</value>
+    <comment>Tubi provides the catalogue, player and account services.</comment>
+  </data>
+  <data name="s_45e303f257a4f534" xml:space="preserve">
+    <value>Tubi’s category list couldn’t load.</value>
+    <comment>Tubi’s category list couldn’t load.</comment>
+  </data>
+  <data name="s_480bf1b43ebdfda8" xml:space="preserve">
+    <value>Undo Completion</value>
+    <comment>Undo Completion</comment>
+  </data>
+  <data name="s_783ac8c257fb96f5" xml:space="preserve">
+    <value>Undo Removal</value>
+    <comment>Undo Removal</comment>
+  </data>
+  <data name="s_1882a46bf17dd228" xml:space="preserve">
+    <value>Unpin from Sidebar</value>
+    <comment>Unpin from Sidebar</comment>
+  </data>
+  <data name="s_27cc4cc483c47ad4" xml:space="preserve">
+    <value>Unwatched Only</value>
+    <comment>Unwatched Only</comment>
+  </data>
+  <data name="s_5ae200f91c64da48" xml:space="preserve">
+    <value>Update Available</value>
+    <comment>Update Available</comment>
+  </data>
+  <data name="s_6f5132ae666f86fa" xml:space="preserve">
+    <value>Update from Current Filters</value>
+    <comment>Update from Current Filters</comment>
+  </data>
+  <data name="s_22e2bada8f1c65cd" xml:space="preserve">
+    <value>Updates</value>
+    <comment>Updates</comment>
+  </data>
+  <data name="s_3d8c77c1e3d5f7ff" xml:space="preserve">
+    <value>Use the Picture in Picture control in Tubi’s player when available, or choose Floating Player.</value>
+    <comment>Use the Picture in Picture control in Tubi’s player when available, or choose Floating Player.</comment>
+  </data>
+  <data name="s_9699394c50806fce" xml:space="preserve">
+    <value>Version {0}</value>
+    <comment>Version {0}</comment>
+  </data>
+  <data name="s_20672423d7169088" xml:space="preserve">
+    <value>View on GitHub</value>
+    <comment>View on GitHub</comment>
+  </data>
+  <data name="s_83901c91cf109a1a" xml:space="preserve">
+    <value>Viewing Date</value>
+    <comment>Viewing Date</comment>
+  </data>
+  <data name="s_6bcf39cb52a16db0" xml:space="preserve">
+    <value>Viewing Diary</value>
+    <comment>Viewing Diary</comment>
+  </data>
+  <data name="s_ce0cf1d200f2f44e" xml:space="preserve">
+    <value>Viewing Diary {0} added</value>
+    <comment>Viewing Diary {0} added</comment>
+  </data>
+  <data name="s_ad0d1e29a00863be" xml:space="preserve">
+    <value>Viewing Time</value>
+    <comment>Viewing Time</comment>
+  </data>
+  <data name="s_9ec613abf4cd619b" xml:space="preserve">
+    <value>Watch Next</value>
+    <comment>Watch Next</comment>
+  </data>
+  <data name="s_386c86fae172fae8" xml:space="preserve">
+    <value>Watch Next {0} appended, {1} already queued</value>
+    <comment>Watch Next {0} appended, {1} already queued</comment>
+  </data>
+  <data name="s_1ca8c1c0de6fce0f" xml:space="preserve">
+    <value>Watched</value>
+    <comment>Watched</comment>
+  </data>
+  <data name="s_eff2ec588be1b857" xml:space="preserve">
+    <value>Watchlist</value>
+    <comment>Watchlist</comment>
+  </data>
+  <data name="s_e0d9f78a9951008c" xml:space="preserve">
+    <value>Watchlist {0} added, {1} updated</value>
+    <comment>Watchlist {0} added, {1} updated</comment>
+  </data>
+  <data name="s_7b498285963b130d" xml:space="preserve">
+    <value>Your library changed. Preview the backup again before importing.</value>
+    <comment>Your library changed. Preview the backup again before importing.</comment>
+  </data>
+  <data name="s_3380fc463715424e" xml:space="preserve">
+    <value>{0:N0} results</value>
+    <comment>{0:N0} results</comment>
+  </data>
+  <data name="s_96d15cf84b61a585" xml:space="preserve">
+    <value>{0} min</value>
+    <comment>{0} min</comment>
+  </data>
+  <data name="s_dc8d32fc49e1e099" xml:space="preserve">
+    <value>{0} remaining</value>
+    <comment>{0} remaining</comment>
+  </data>
+  <data name="s_9fba157e4f0803c6" xml:space="preserve">
+    <value>{0} remaining · {1:P0} watched</value>
+    <comment>{0} remaining · {1:P0} watched</comment>
+  </data>
+  <data name="s_e11c30e964b9543d" xml:space="preserve">
+    <value>{0}/10</value>
+    <comment>{0}/10</comment>
+  </data>
+  <data name="s_c4c041f888329c4f" xml:space="preserve">
+    <value>{0}s</value>
+    <comment>{0}s</comment>
+  </data>
+  <data name="s_ad5ece1f58ff8e0e" xml:space="preserve">
+    <value>Tubi Website</value>
+    <comment>Tubi Website</comment>
+  </data>
+  <data name="s_651da27c22c8b75d" xml:space="preserve">
+    <value>On This PC</value>
+    <comment>On This PC</comment>
+  </data>
+  <data name="s_9772a3605dda3d4f" xml:space="preserve">
+    <value>Pinned Views</value>
+    <comment>Pinned Views</comment>
+  </data>
+  <data name="s_7105c13420334e2e" xml:space="preserve">
+    <value>This trailer is currently unavailable on Tubi.</value>
+    <comment>This trailer is currently unavailable on Tubi.</comment>
+  </data>
+</root>

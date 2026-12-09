@@ -8,7 +8,7 @@ struct GitHubUpdatesTests {
         let available = try GitHubRelease.available(in: response(tag: "v1.10.0"), installedVersion: "1.9.9")
         let release = try #require(available)
         #expect(release.version == "1.10.0")
-        #expect(release.page.absoluteString == "https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.10.0")
+        #expect(release.page.absoluteString == "https://github.com/wwessex/Tubi-Desk/releases/tag/v1.10.0")
     }
 
     @Test(arguments: ["v1.4.0", "v1.3.12", "v1.0.0"])
@@ -42,16 +42,16 @@ struct GitHubUpdatesTests {
 
         if installedVersion == "1.11.0" {
             #expect(release?.version == "1.11.1")
-            #expect(release?.page.absoluteString == "https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.11.1")
+            #expect(release?.page.absoluteString == "https://github.com/wwessex/Tubi-Desk/releases/tag/v1.11.1")
         } else {
             #expect(release == nil)
         }
     }
 
     @Test(arguments: [
-        "https://github.com/wwessex/Tubi-Desk-macOS/releases/latest",
+        "https://github.com/wwessex/Tubi-Desk/releases/latest",
         "https://github.com/other/Tubi-Desk-macOS/releases/tag/v1.11.1",
-        "http://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.11.1",
+        "http://github.com/wwessex/Tubi-Desk/releases/tag/v1.11.1",
     ])
     func rejectsUnexpectedPublicReleasePages(address: String) throws {
         let url = try #require(URL(string: address))
@@ -73,11 +73,11 @@ struct GitHubUpdatesTests {
         override func startLoading() {
             let response: HTTPURLResponse
             switch (request.httpMethod, request.url?.absoluteString) {
-            case ("GET", "https://api.github.com/repos/wwessex/Tubi-Desk-macOS/releases/latest"):
+            case ("GET", "https://api.github.com/repos/wwessex/Tubi-Desk/releases/latest"):
                 response = HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil,
                                            headerFields: ["X-RateLimit-Remaining": "0"])!
-            case ("HEAD", "https://github.com/wwessex/Tubi-Desk-macOS/releases/latest"):
-                let releasePage = URL(string: "https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.11.1")!
+            case ("HEAD", "https://github.com/wwessex/Tubi-Desk/releases/latest"):
+                let releasePage = URL(string: "https://github.com/wwessex/Tubi-Desk/releases/tag/v1.11.1")!
                 response = HTTPURLResponse(url: releasePage, statusCode: 200, httpVersion: nil, headerFields: nil)!
             default:
                 client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))

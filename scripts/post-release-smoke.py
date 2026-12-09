@@ -16,7 +16,7 @@ from pathlib import Path
 from smoke_guest import GuestSmokeTest, SmokeFailure, numeric_version, package_version, require
 
 
-RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 NOTICES = ("Update Available", "Tubi Desk Is Up to Date", "Could Not Check for Updates")
 CHECKS = ("Test build", "Update Available", "View on GitHub", "Guest library restoration")

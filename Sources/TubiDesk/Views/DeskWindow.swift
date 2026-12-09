@@ -476,7 +476,7 @@ struct DeskWindow: View {
                     if catalogueDetails?.id == page.id,
                        case .available(let id) = catalogueDetails?.details.trailer,
                        let url = page.trailerURL(id: id) {
-                        Button { openSite(url) } label: {
+                        Button { openSite(url, isTrailer: true) } label: {
                             Label("Trailer", systemImage: "play.rectangle")
                         }
                         .help("Open this title’s trailer on Tubi")
@@ -661,7 +661,7 @@ struct DeskWindow: View {
         }
         if resumePage == nil, TubiSite.isTubiURL(page) { resumePage = page }
         if destination == .website {
-            browser.open(resumePage ?? TubiSite.home)
+            browser.open(resumePage ?? TubiSite.home, isTrailer: previous.trailerPage?.url == page)
             resumePage = nil
         }
     }
@@ -776,9 +776,13 @@ struct DeskWindow: View {
     }
 
     private func openSite(_ url: URL) {
+        openSite(url, isTrailer: false)
+    }
+
+    private func openSite(_ url: URL, isTrailer: Bool) {
         searchIsPresented = false
         resumePage = nil
-        browser.open(url)
+        browser.open(url, isTrailer: isTrailer)
         destination = .website
     }
 

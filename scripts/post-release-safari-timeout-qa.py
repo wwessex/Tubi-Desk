@@ -17,7 +17,7 @@ import time
 from smoke_guest import BUNDLE, GuestSmokeTest, SmokeFailure, require
 
 
-RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
 CLI = Path(__file__).resolve().with_name("post-release-smoke.py")
 TIMEOUT = 25
 

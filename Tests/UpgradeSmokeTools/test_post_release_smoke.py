@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 
 CLI = Path(__file__).resolve().parents[2] / "scripts" / "post-release-smoke.py"
-RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
 EXPECTED_URL = RELEASES + "/tag/v1.5.0"
 
 

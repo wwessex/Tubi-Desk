@@ -68,6 +68,7 @@
 "Open this Tubi page in your default browser" = "Ouvrir cette page Tubi dans votre navigateur par défaut";
 "Loading Tubi" = "Chargement de Tubi";
 "Tubi Couldn’t Load" = "Impossible de charger Tubi";
+"This trailer is currently unavailable on Tubi." = "Cette bande-annonce est actuellement indisponible sur Tubi.";
 "This video disables Picture in Picture." = "Le mode image dans l’image est désactivé pour cette vidéo.";
 "Open a Tubi video to use Picture in Picture." = "Ouvrez une vidéo Tubi pour utiliser le mode image dans l’image.";
 "Exit full screen to use the Floating Player in this window." = "Quittez le plein écran pour utiliser le lecteur flottant dans cette fenêtre.";

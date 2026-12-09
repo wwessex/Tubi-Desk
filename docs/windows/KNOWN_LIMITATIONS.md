@@ -1,0 +1,8 @@
+# Windows limitations
+
+- Apple silicon can run the .NET library and test projects. The Microsoft XAML compiler is a Windows executable. The Debug build and desktop UI Automation fixture passed on both architectures in Windows 11. Live playback and signed MSIX results are tracked in the [feature parity matrix](FEATURE_PARITY.md).
+- Protected playback, region-specific sign-in, client-side navigation races with the live player, actual seek accuracy, autoplay, adverts, captions, HD/HDR, hardware acceleration and Chromium PiP require live Windows verification. If Chromium cannot enter PiP from the native command, the app points to Tubi’s player control and Floating Player.
+- Theatre mode, native full screen, the always-on-top CompactOverlay presenter, renderer recovery and audio behaviour during minimise or sleep require Windows runtime testing. Media commands and content are owned by the website player. Windows system media integration remains unverified.
+- Checking for updates is manual. Automatic installation requires a trusted production publisher and a signed update distribution mechanism. No Windows MSIX has been signed for public release.
+- The title artwork cache stores approved Tubi artwork URLs locally. Windows handles image decoding and network caching. The portable library data format carries no artwork or score cache.
+- Narrator passed the native trailer warning and playback cases in the isolated ARM64 guest. Exact locale behaviour, broader screen-reader coverage, keyboard focus through WebView2, high contrast, touch, Snap, multiple displays and DPI transitions still need interactive checks. The [parity matrix](FEATURE_PARITY.md) records guest playback and startup timings. Native x64 hardware performance remains unverified.

@@ -10,7 +10,7 @@ from unittest.mock import Mock, call, patch
 
 
 CLI = Path(__file__).resolve().parents[2] / "scripts" / "post-release-safari-timeout-qa.py"
-RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
 TAG = "v1.12.1"
 
 

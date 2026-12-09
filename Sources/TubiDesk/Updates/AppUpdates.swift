@@ -89,7 +89,7 @@ final class AppUpdates {
                 notice = Notice(
                     title: String(localized: "Could Not Check for Updates"),
                     message: String(localized: "Try again in a moment, or check the GitHub releases page."),
-                    releasePage: URL(string: "https://github.com/wwessex/Tubi-Desk-macOS/releases")
+                    releasePage: URL(string: "https://github.com/wwessex/Tubi-Desk/releases")
                 )
             }
         }

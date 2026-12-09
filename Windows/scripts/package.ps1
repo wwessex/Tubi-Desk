@@ -26,6 +26,14 @@ $version = ([Version]$identity.Package.Identity.Version).ToString(3)
 $base = "Tubi-Desk-$version-windows-$Architecture"
 $platform = if ($Architecture -eq 'arm64') { 'ARM64' } else { 'x64' }
 
+function Assert-DependencyNotices([System.IO.Compression.ZipArchive]$Archive) {
+    foreach ($path in 'dotnet/LICENSE.txt', 'dotnet/THIRD-PARTY-NOTICES.txt', 'WebView2/LICENSE.txt',
+        'WebView2/NOTICE.txt', 'WindowsAppSDK/LICENSE.txt', 'WindowsAppSDK/NOTICE.txt') {
+        $entry = $Archive.GetEntry("ThirdPartyNotices/$path")
+        if (!$entry -or $entry.Length -eq 0) { throw "The archive is missing the dependency notice ThirdPartyNotices/$path." }
+    }
+}
+
 if ($Format -eq 'PortableZip') {
     if ($CertificateThumbprint) { throw 'CertificateThumbprint applies to MSIX signing.' }
     $published = Join-Path $OutputDirectory 'publish'
@@ -46,6 +54,8 @@ if ($Format -eq 'PortableZip') {
     }
     $archivePath = Join-Path $OutputDirectory "$base.zip"
     [System.IO.Compression.ZipFile]::CreateFromDirectory($published, $archivePath)
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+    try { Assert-DependencyNotices $archive } finally { $archive.Dispose() }
     $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $base.zip" | Set-Content -Encoding ascii (Join-Path $OutputDirectory "$base.zip.sha256")
     Write-Host "Portable archive and checksum written to $OutputDirectory."
@@ -80,6 +90,7 @@ $package = Join-Path $OutputDirectory "$base.msix"
 Copy-Item $files[0].FullName $package
 $archive = [System.IO.Compression.ZipFile]::OpenRead($package)
 try {
+    Assert-DependencyNotices $archive
     $entry = $archive.GetEntry('AppxManifest.xml')
     if (!$entry -or !$archive.GetEntry('AppxBlockMap.xml') -or !$archive.GetEntry('TubiDesk.Windows.exe') -or
         !$archive.GetEntry('LICENSE.txt') -or !$archive.GetEntry('THIRD-PARTY-NOTICES.txt') -or

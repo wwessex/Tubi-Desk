@@ -30,6 +30,20 @@ public sealed class LibraryContractTests
     }
 
     [Fact]
+    public void RetainsUnicodeTitleRoutesWhenImportingAndReExporting()
+    {
+        var backup = Fixture("macos-unicode-v3");
+        Assert.Equal("https://tubitv.com/en-gb/movies/12345/cafe%CC%81", backup.Titles[0].Url);
+        Assert.Equal("https://tubitv.com/series/23456/%F0%90%90%80", backup.Titles[1].Url);
+        Assert.Equal("फिल्म", Assert.Single(backup.Snapshot.Diary).Name);
+
+        var imported = LibraryBackup.Preview(LibrarySnapshot.Empty, backup).Result;
+        var roundTrip = LibraryBackup.Decode(LibraryBackup.Encode(imported)).Snapshot;
+        Assert.Equal(backup.Titles.ToArray(), roundTrip.Titles.ToArray());
+        Assert.Equal(backup.Snapshot.Diary.ToArray(), roundTrip.Diary.ToArray());
+    }
+
+    [Fact]
     public void ExportRoundTripAndSwiftImportFixture()
     {
         var original = Fixture("macos-v3").Snapshot;

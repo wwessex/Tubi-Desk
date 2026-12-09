@@ -49,6 +49,7 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored private var floatingWindowState: FloatingWindowState?
     @ObservationIgnored private var pendingFilmResume: PendingFilmResume?
     private var trailerID: String?
+    private var unavailableTrailerRevision: Int?
     @ObservationIgnored private(set) var isChangingFloatingWindowStyle = false
 
     private(set) var currentURL: URL?
@@ -86,6 +87,10 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var trailerPage: TubiSite.TitlePage? {
         guard let page = titlePage, page.id == trailerID else { return nil }
         return page
+    }
+
+    var showsUnavailableTrailer: Bool {
+        trailerPage != nil && unavailableTrailerRevision == documentRevision
     }
 
     private static let trailerAvailabilityScript = TubiResources.bundle
@@ -148,19 +153,24 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func open(_ url: URL, isTrailer: Bool = false) {
         pendingFilmResume = nil
         guard TubiSite.isTubiURL(url) else { return }
-        trailerID = isTrailer ? TubiSite.titlePage(for: url)?.id : nil
+        let selectedTrailerID = isTrailer ? TubiSite.titlePage(for: url)?.id : nil
+        if selectedTrailerID != trailerID { unavailableTrailerRevision = nil }
+        trailerID = selectedTrailerID
         if failure == nil, (isLoading ? requestedURL : currentURL) == url { return }
         load(URLRequest(url: url))
     }
 
-    func trailerIsUnavailable(_ page: TubiSite.TitlePage) async -> Bool {
-        guard trailerPage == page, let script = Self.trailerAvailabilityScript,
-              let titleID = page.id.split(separator: "/").last else { return false }
-        let revision = documentRevision
+    // The browser outlives BrowserPane when the user visits another sidebar destination.
+    func checkTrailerAvailability(_ page: TubiSite.TitlePage, revision: Int) async -> Bool {
+        guard trailerPage == page, documentRevision == revision, !showsUnavailableTrailer,
+              let script = Self.trailerAvailabilityScript, let titleID = page.id.split(separator: "/").last else { return false }
         let unavailable = try? await webView.callAsyncJavaScript(
             "return \(script)(titleID);", arguments: ["titleID": String(titleID)], in: nil, contentWorld: .defaultClient
         ) as? Bool
-        return unavailable == true && !Task.isCancelled && trailerPage == page && documentRevision == revision
+        guard unavailable == true, !Task.isCancelled, trailerPage == page, documentRevision == revision,
+              !showsUnavailableTrailer else { return false }
+        unavailableTrailerRevision = revision
+        return true
     }
 
     func resumeFilm(_ film: FilmPlaybackPosition, allowsPageRetry: Bool = false) {
@@ -487,6 +497,9 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         lastObservedTitle = title
         currentURL = url
+        if unavailableTrailerRevision != nil, url.flatMap(TubiSite.titlePage(for:))?.id != trailerID {
+            unavailableTrailerRevision = nil
+        }
         if activeNavigation == nil, requestedURL == nil, !webView.isLoading,
            let url, let resume = pendingFilmResume, resume.allowsPageRetry,
            resume.errorRedirect == nil {

@@ -26,12 +26,17 @@ THE SOFTWARE.
 Microsoft Windows App SDK and WinUI
 https://github.com/microsoft/WindowsAppSDK
 https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.7.0
+Licence and notices: ThirdPartyNotices/WindowsAppSDK/
 
 Microsoft Edge WebView2
 https://www.microsoft.com/en-us/edge/business/webview2
+SDK licence and notices: ThirdPartyNotices/WebView2/
 
 Microsoft .NET
-https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+Licence and notices: ThirdPartyNotices/dotnet/
+
+Microsoft Windows SDK for .NET
+https://aka.ms/WinSDKLicenseURL
 
 IMDb
 IMDb ratings are downloaded from IMDb's non-commercial datasets at runtime.

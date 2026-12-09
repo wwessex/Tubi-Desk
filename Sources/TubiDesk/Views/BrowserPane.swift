@@ -9,7 +9,6 @@ struct BrowserPane: View {
 
     let browser: TubiBrowser
     let openInBrowser: (URL) -> Void
-    @State private var unavailableTrailer: TrailerRequest?
 
     private var trailerRequest: TrailerRequest? {
         browser.trailerPage.map { TrailerRequest(browser: ObjectIdentifier(browser), page: $0,
@@ -55,24 +54,21 @@ struct BrowserPane: View {
         }
         .background(DeskTheme.background)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let request, unavailableTrailer == request {
+            if browser.showsUnavailableTrailer {
                 Label("This trailer is currently unavailable on Tubi.", systemImage: "exclamationmark.circle")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(DeskTheme.surface)
-                    .onAppear {
-                        AccessibilityNotification.Announcement(
-                            String(localized: "This trailer is currently unavailable on Tubi.")
-                        ).post()
-                    }
             }
         }
         .task(id: request) {
             guard let request else { return }
-            while !Task.isCancelled {
-                if await browser.trailerIsUnavailable(request.page) {
-                    unavailableTrailer = request
+            while !Task.isCancelled && !browser.showsUnavailableTrailer {
+                if await browser.checkTrailerAvailability(request.page, revision: request.revision) {
+                    AccessibilityNotification.Announcement(
+                        String(localized: "This trailer is currently unavailable on Tubi.")
+                    ).post()
                     return
                 }
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }

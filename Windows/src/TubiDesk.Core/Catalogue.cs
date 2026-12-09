@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace TubiDesk.Core;
@@ -79,7 +80,7 @@ public static partial class Catalogue
         if (segments.Length - offset == 3)
         {
             string slug = Uri.UnescapeDataString(segments[^1]);
-            if (!SlugPattern().IsMatch(slug))
+            if (slug.Length == 0 || !slug.EnumerateRunes().All(IsSlugCharacter))
                 return null;
             var words = slug.Split(['-', '_'], StringSplitOptions.RemoveEmptyEntries);
             if (words.Length > 0)
@@ -88,13 +89,17 @@ public static partial class Catalogue
         return new($"{segments[offset]}/{id}", Home + string.Join('/', segments), kind.Value, name);
     }
 
+    // Match Foundation’s alphanumerics, including combining marks and supplementary letters.
+    private static bool IsSlugCharacter(Rune value) =>
+        value.Value is '-' or '_' || Rune.IsLetter(value) || Rune.IsNumber(value)
+        || Rune.GetUnicodeCategory(value) is UnicodeCategory.NonSpacingMark
+            or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+
     public static bool IsErrorPage(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && IsTubi(uri) && ErrorPattern().IsMatch(uri.AbsolutePath);
 
     [GeneratedRegex(@"\A[a-z]{2}-[a-z]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex LocalePattern();
-    [GeneratedRegex(@"\A[\p{L}\p{Nd}\p{Nl}\p{No}_-]+\z", RegexOptions.CultureInvariant)]
-    private static partial Regex SlugPattern();
     [GeneratedRegex(@"\A/static/web500(?:_[a-z]{2}-[A-Za-z]{2})?\.html\z", RegexOptions.CultureInvariant)]
     private static partial Regex ErrorPattern();
 }

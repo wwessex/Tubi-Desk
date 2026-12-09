@@ -32,6 +32,18 @@ struct SharedBackupFixturesTests {
         }
     }
 
+    @Test func roundTripsUnicodeTitleRoutes() throws {
+        let backup = try LibraryBackup.read(from: Self.fixtures.appending(path: "macos-unicode-v3.json"))
+        #expect(backup.titles.map { $0.url.absoluteString } == [
+            "https://tubitv.com/en-gb/movies/12345/cafe%CC%81",
+            "https://tubitv.com/series/23456/%F0%90%90%80"
+        ])
+        #expect(backup.viewingDiary?.first?.name == "फिल्म")
+        let roundTrip = try LibraryBackup.decode(backup.encoded())
+        #expect(roundTrip.titles == backup.titles)
+        #expect(roundTrip.viewingDiary == backup.viewingDiary)
+    }
+
     private static func writeMacFixtures(to directory: URL) throws {
         let date = Date(timeIntervalSinceReferenceDate: 812_345_678.125)
         let title = LibraryBackup.Title(id: "movies/12345", url: URL(string: "https://tubitv.com/en-gb/movies/12345/fixture-film")!,

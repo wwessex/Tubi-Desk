@@ -1,14 +1,38 @@
 # Tubi Desk
 
-Tubi Desk is an unofficial native macOS companion for Tubi. It wraps Tubi’s public website in a SwiftUI window for catalogue browsing, search, account access and playback. Tubi’s embedded web player handles video, subtitles and advertising.
+Tubi Desk is an unofficial native desktop companion for Tubi. The macOS app uses SwiftUI and WebKit. The Windows 11 implementation uses WinUI 3 and Microsoft Edge WebView2. Tubi’s website provides the catalogue, account features, playback, subtitles and advertising.
 
-In version 1.17.1, **Retry Resume** appears if Tubi shows an error while you resume a film from Watchlist or Watch Next. Select it to reopen the same film at your saved position. You can try again if the error returns. Your Watch Next order stays intact, and playback follows your **Autoplay** setting.
+## Downloads
 
-The standard GitHub ZIP is signed with **Developer ID** and notarised by Apple. On first launch after download, macOS may ask you to confirm opening Tubi Desk.
+| Platform | Download from GitHub Releases |
+| --- | --- |
+| macOS 15 or later, Apple silicon | [Developer ID-signed and notarised macOS ZIP](https://github.com/wwessex/Tubi-Desk/releases/latest). Extract the ZIP and drag **Tubi Desk.app** into **Applications**. |
+| Windows 11 x64 | [Windows x64 portable preview](https://github.com/wwessex/Tubi-Desk/releases/latest). Choose the asset ending in `-windows-x64.zip`. |
+| Windows 11 ARM64 | [Windows ARM64 portable preview](https://github.com/wwessex/Tubi-Desk/releases/latest). Choose the asset ending in `-windows-arm64.zip`. |
 
-Press **Command–K** to open **Quick Open** and search saved titles, Collections and Saved Views together. Include a release year to distinguish same-name titles, or open a Saved View to apply its search, filters and sort order.
+### Run the Windows preview
 
-## Screenshots
+1. Check **Settings → System → About → System type** for your architecture, then download the matching ZIP and SHA-256 file.
+2. Compare `Get-FileHash .\Tubi-Desk-1.18.0-windows-x64.zip -Algorithm SHA256` with the published checksum. Substitute the ARM64 filename if applicable.
+3. Extract the entire ZIP into a writable folder and run **TubiDesk.Windows.exe** from that folder.
+
+The Windows previews are unsigned portable builds. They include the .NET and Windows App SDK runtimes. Microsoft Edge WebView2 Evergreen must be available on the PC. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download)
+
+Use **Ctrl+K** for Quick Open, **Ctrl+L** to open a Tubi link, **Ctrl+F** to search Tubi, **Ctrl+R** to reload and **F11** for Full Screen Video. For release coverage, supported workflows and packaging instructions, see the [parity matrix](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/FEATURE_PARITY.md), [Windows build guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/BUILD.md) and [Windows packaging guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/RELEASE.md).
+
+## What’s new in 1.18.0
+
+- The first Windows previews bring native Discover, Watchlist, Watch Next, Viewing Diary and Continue Watching to Windows 11 on x64 and ARM64.
+- Windows and macOS show a native warning when Tubi reports that the selected trailer is unavailable. The warning clears when you navigate to another title.
+- Use **File → Back Up Library…** to export saved titles, collections and diary entries between Windows and macOS. Saved playback positions stay with each device.
+
+## Windows screenshots
+
+![Tubi Desk Discover on Windows 11 with the native sidebar, browse shortcuts and film night artwork](docs/screenshots/windows-discover.jpg)
+
+![Tubi Desk on Windows 11 showing the native warning for an unavailable Tubi trailer](docs/screenshots/windows-trailer.jpg)
+
+## macOS screenshots
 
 ![Discover with the film night banner and genre shortcuts](docs/screenshots/discover.jpg)
 
@@ -52,6 +76,8 @@ Press **Command–K** to open **Quick Open** and search saved titles, Collection
 ![Floating Player showing Tubi’s content rating notice, playback controls and Restore Window](docs/screenshots/floating-player.jpg)
 
 </details>
+
+The guide below uses macOS controls and terminology. The Windows preview uses the same library formats and offers the Windows shortcuts and workflows described above.
 
 ## Watch and organise
 
@@ -148,7 +174,7 @@ Scores appear in the title-page toolbar and in local library rows for films, ser
 
 ## App updates
 
-The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose **Tubi Desk → Check for Updates…**. When a newer stable release is available, choose **View on GitHub** to open its release page. From 1.11.2 onwards, the app falls back to GitHub’s public release page when its API rate limit is reached. For a first install or an upgrade from 1.4.0, start on GitHub. [Tubi Desk releases](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest)
+The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose **Tubi Desk → Check for Updates…**. When a newer stable release is available, choose **View on GitHub** to open its release page. From 1.11.2 onwards, the app falls back to GitHub’s public release page when its API rate limit is reached. For a first install or an upgrade from 1.4.0, start on GitHub. [Tubi Desk releases](https://github.com/wwessex/Tubi-Desk/releases/latest)
 
 ### Install or update from the ZIP
 
@@ -177,8 +203,8 @@ Home, Films, TV Shows and genre shortcuts use region-neutral Tubi routes. Tubi c
 Build with Xcode 26 or later. Tubi Desk targets macOS 15 or later and builds for the architecture of the development Mac. The project guards macOS 26-only interface APIs with runtime availability checks.
 
 ```sh
-git clone https://github.com/wwessex/Tubi-Desk-macOS.git
-cd Tubi-Desk-macOS
+git clone https://github.com/wwessex/Tubi-Desk.git
+cd Tubi-Desk
 make test
 make app
 ```
@@ -304,7 +330,7 @@ After signing and any notarisation, place the final ZIP in an appcast staging di
 
 ### Pre-release checklist
 
-- [ ] Open the [Upgrade smoke test tools workflow](https://github.com/wwessex/Tubi-Desk-macOS/actions/workflows/upgrade-smoke-tools.yml) and confirm the run for the release commit passed. On that run’s **Summary** page, check the test count and runtime under **Offline smoke tests**, **Release ZIP verification** and **Player presentation tests**.
+- [ ] Open the [Upgrade smoke test tools workflow](https://github.com/wwessex/Tubi-Desk/actions/workflows/upgrade-smoke-tools.yml) and confirm the run for the release commit passed. On that run’s **Summary** page, check the test count and runtime under **Offline smoke tests**, **Release ZIP verification** and **Player presentation tests**.
 - [ ] Build the candidate with `make release-zip` or follow the [Developer ID signing and notarisation steps](#sign-and-notarise-the-standard-release-zip). Verify the final candidate with `make verify-release-zip ZIP="/path/to/candidate.zip"`, confirm its architecture and use that ZIP and its SHA-256 for the guest checks.
 - [ ] Run the [upgrade smoke test](#pre-release-upgrade-smoke-test) in the isolated macOS guest with the previous published ZIP and this exact candidate ZIP. Confirm saved titles, Favourites, Collections and watched status survive a relaunch.
 - [ ] Run the [Watchlist filter smoke test](#pre-release-watchlist-filter-smoke-test) against this exact candidate ZIP. Confirm Release Decade and Minimum IMDb Score work together and the pinned view restores both filters after an app restart.
@@ -393,7 +419,7 @@ The runner prints a report directory with `report.json` and accessibility snapsh
 
 ### Post-release smoke test
 
-After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. To test v1.13.0, download `Tubi-Desk-1.12.2-macOS-arm64.zip` and its matching `.zip.sha256` file from the published v1.12.2 release. [Latest release](https://github.com/wwessex/Tubi-Desk-macOS/releases/latest) · [Published v1.12.2 release and assets](https://github.com/wwessex/Tubi-Desk-macOS/releases/tag/v1.12.2)
+After publishing, confirm the expected stable tag is listed as **Latest** on GitHub. Verify the older test ZIP against its matching SHA-256 file. Use a ZIP with **Check for Updates…** enabled for the manual GitHub update flow. To test v1.13.0, download `Tubi-Desk-1.12.2-macOS-arm64.zip` and its matching `.zip.sha256` file from the published v1.12.2 release. [Latest release](https://github.com/wwessex/Tubi-Desk/releases/latest) · [Published v1.12.2 release and assets](https://github.com/wwessex/Tubi-Desk/releases/tag/v1.12.2)
 
 Use `--preflight-only` to check the ZIP on the host without starting the guest or mounting a shared directory. This validates the archive and its app metadata, including the Tubi Desk bundle identifier, manual update configuration and version relative to the expected release. It prints the version, build number and SHA-256, and exits non-zero if validation fails.
 

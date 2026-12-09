@@ -18,7 +18,7 @@
     <PublishReadyToRun Condition="'$(BuildMsix)' == 'true' And '$(Configuration)' == 'Release' And '$(RuntimeIdentifier)' == 'win-x64'">true</PublishReadyToRun>
     <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
     <AppxBundle>Never</AppxBundle>
-    <Version>1.18.0</Version>
+    <Version>1.18.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DefaultLanguage>en-GB</DefaultLanguage>
   </PropertyGroup>

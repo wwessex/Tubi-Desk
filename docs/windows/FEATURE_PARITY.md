@@ -193,7 +193,7 @@ Both final Windows ZIPs were built in the isolated ARM64 guest. Each archive mat
 
 In the ARM64 portable build, the native warning appeared for unavailable trailer `480927` and disappeared when the next film opened. Trailer `600016981` played without a warning. WebView2 reported the 90.09 s video advancing from 0.14 s to 4.17 s, with 96 additional frames and zero dropped frames in that interval.
 
-The x64 portable build reached Tubi’s **Content Unavailable** page for trailer `480927`. The WebView2 diagnostic timed out before completing that live check. The signed x64 build’s completed trailer checks are listed above.
+The x64 portable build confirmed both trailer cases on a repeat run after the first WebView2 diagnostic timed out. The native warning appeared for trailer `480927` and cleared on navigation. Trailer `600016981` played without a warning, advancing from 6.35 s to 13.54 s of the 90.09 s clip. WebView2 counted 173 additional video frames, including 61 dropped frames in software emulation.
 
 The public Windows downloads are unsigned portable ZIPs. The signed MSIX results, Narrator and VoiceOver results above used development builds. The [Windows screenshots](../../README.md#windows-screenshots) show the 1.18.0 release build.
 

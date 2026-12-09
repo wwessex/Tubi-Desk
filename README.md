@@ -18,7 +18,7 @@ Tubi Desk is an unofficial native desktop companion for Tubi. The macOS app uses
 
 The Windows previews are unsigned portable builds. They include the .NET and Windows App SDK runtimes. Microsoft Edge WebView2 Evergreen must be available on the PC. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download)
 
-Use **Ctrl+K** for Quick Open, **Ctrl+L** to open a Tubi link, **Ctrl+F** to search Tubi, **Ctrl+R** to reload and **F11** for Full Screen Video. For release coverage, supported workflows and packaging instructions, see the [parity matrix](docs/windows/FEATURE_PARITY.md), [Windows build guide](docs/windows/BUILD.md) and [Windows packaging guide](docs/windows/RELEASE.md).
+Use **Ctrl+K** for Quick Open, **Ctrl+L** to open a Tubi link, **Ctrl+F** to search Tubi, **Ctrl+R** to reload and **F11** for Full Screen Video. For release coverage, supported workflows and packaging instructions, see the [parity matrix](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/FEATURE_PARITY.md), [Windows build guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/BUILD.md) and [Windows packaging guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/RELEASE.md).
 
 ## What’s new in 1.18.0
 

@@ -445,13 +445,13 @@ Both modes accept the optional `--sha256-file` with a single SHA-256 entry and e
 
 The command checks that **Update Available** names the expected version and that **View on GitHub** opens the exact tagged release in the guest browser. It first opens the repository’s releases list so an already-open release page cannot satisfy the check. It uses a disposable library and restores the original on exit. If interrupted forcibly, use the same [guest restoration procedure](#pre-release-upgrade-smoke-test) with the report directory printed by this run.
 
-The command prints separate results for both controls and writes `report.json` with the input build and SHA-256, expected tag and URL, and the URL observed in the browser. Any failed or incomplete check exits non-zero. Use `--guest-share` if the guest mount differs from `/Volumes/My Shared Files/QA`.
+The command prints separate results for both controls and writes `report.json` with the input build and SHA-256, expected tag and URL, the URL observed in the browser and the elapsed browser wait. Any failed or incomplete check exits non-zero. Use `--guest-share` if the guest mount differs from `/Volumes/My Shared Files/QA`.
 
 If **View on GitHub** times out after 25 seconds, the report includes `safariDiagnostics` with Safari’s selected address and whether another accessible Safari tab matches the expected release. A `matchSource` of `tabTitle` indicates a match based on the title exposed by Safari. The check still requires the exact release URL in the active browser page within the timeout.
 
 #### Controlled Safari background-tab check
 
-Use the same isolated guest, read-only share and rebuilt guest helpers as the standard smoke test. Set Safari as the guest’s default browser, use an English desktop session and quit Tubi Desk in the guest before starting. Close any Safari tabs already showing the expected release. If Safari reports a matching tab before **View on GitHub** is clicked, the run stops and asks you to close it. The command sends the real **View on GitHub** click and keeps the existing releases-list tab selected while the tagged release is in another tab. Run it when you need to exercise the timeout diagnostics.
+Use the same isolated guest, read-only share and rebuilt guest helpers as the standard smoke test. Set Safari as the guest’s default browser, use an English desktop session and quit Tubi Desk in the guest before starting. Close any Safari tabs already showing the expected release. If Safari reports a matching tab before **View on GitHub** is clicked, the run stops and asks you to close it. The command simulates a rejected accessibility press, forwards the smoke test’s real guest click and keeps the releases list selected while the tagged release is in another tab. The smoke-test process measures the browser wait.
 
 ```sh
 python3 -B scripts/post-release-safari-timeout-qa.py \
@@ -465,7 +465,7 @@ The QA command exits successfully when the standard smoke test fails at **View o
 
 Add `--check-guard` to the same command to exercise both cases in one run. Start with the expected release closed in the guest and Safari set to open pages in tabs. The runner opens the release in a test tab, selects the releases list and verifies that the guard blocks the click. It closes the test tab, repeats the smoke test, and verifies the 25-second timeout. The runner also closes the tagged tab created by the second run so the check can be repeated.
 
-The printed **Safari guard check report** links to each case’s evidence and records the number of **View on GitHub** presses, the smoke-test exit status and the library fingerprints before and after each run. Both cases must restore the library. If either case fails, inspect its smoke log and the guard report before retrying.
+The printed **Safari guard check report** links to each case’s evidence and records the **View on GitHub** press attempts and guest clicks, the smoke-test exit status and the library fingerprints before and after each run. It also records the elapsed browser wait for the controlled timeout. Both cases must restore the library. If either case fails, inspect its smoke log and the guard report before retrying.
 
 ## Live service checks
 

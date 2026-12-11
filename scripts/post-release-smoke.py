@@ -13,7 +13,9 @@ import tempfile
 import time
 from pathlib import Path
 
-from smoke_guest import GuestSmokeTest, SmokeFailure, numeric_version, package_version, require
+from smoke_guest import (
+    AX_ACTION_FAILED, GuestCommandFailure, GuestSmokeTest, SmokeFailure, numeric_version, package_version, require,
+)
 
 
 RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
@@ -132,8 +134,23 @@ class PostReleaseSmokeTest(GuestSmokeTest):
         checks[self.checkpoint] = "PASS"
 
         self.checkpoint = "View on GitHub"
-        self.press("AXButton", "View on GitHub")
+        self.report["viewOnGitHubMethod"] = "accessibility press"
+        try:
+            self.press("AXButton", "View on GitHub")
+        except GuestCommandFailure as failure:
+            if failure.returncode != AX_ACTION_FAILED:
+                raise
+            print(f"{failure} Trying a guest click for View on GitHub.", flush=True)
+            try:
+                self.click("AXButton", "View on GitHub")
+            except SmokeFailure as click_failure:
+                # AXPress can report an error after the app has already opened the browser.
+                print(f"{click_failure} Checking the guest browser for the release.", flush=True)
+            else:
+                self.report["viewOnGitHubMethod"] = "guest click"
+        wait_started = time.monotonic()
         browser, url = self.wait_for_browser(self.report["expectedURL"])
+        self.report["browserWaitSeconds"] = time.monotonic() - wait_started
         self.report["browser"] = browser
         self.report["observedURL"] = url
         if url != self.report["expectedURL"]:

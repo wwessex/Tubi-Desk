@@ -583,7 +583,8 @@ public sealed partial class MainWindow : Window
         var page = browser.Page;
         TitleCommands.PrimaryCommands.Clear();
         TitleCommands.SecondaryCommands.Clear();
-        TitleCommands.Visibility = page is null ? Visibility.Collapsed : Visibility.Visible;
+        TitleCommands.Visibility = page is not null && presentation == Presentation.Standard
+            ? Visibility.Visible : Visibility.Collapsed;
         if (page is null)
             return;
         var data = details;

@@ -156,20 +156,23 @@ public sealed partial class MainWindow
         RestartRatings();
     }
 
-    private void RestartRatings()
+    private void RestartRatings(TimeSpan delay = default)
     {
         if (closing.IsCancellationRequested) return;
         ratingWork?.Cancel();
         ratingWork = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
         long revision = ++ratingRevision;
-        _ = UpdateRatingsAsync(revision, ratingWork);
+        _ = UpdateRatingsAsync(revision, ratingWork, delay);
     }
 
-    private async Task UpdateRatingsAsync(long revision, CancellationTokenSource source)
+    private async Task UpdateRatingsAsync(long revision, CancellationTokenSource source, TimeSpan delay)
     {
         var cancellation = source.Token;
         try
         {
+            if (delay > TimeSpan.Zero)
+                await Task.Delay(delay, cancellation);
+
             var snapshot = services.Library.Snapshot;
             var lookup = new List<(string Id, RatingTitle Title)>();
             if (current == Page.Browser && browser.Page is { } page && details is { } title)

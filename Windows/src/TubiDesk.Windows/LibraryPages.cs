@@ -30,7 +30,12 @@ public sealed partial class MainWindow
         if (current == Page.Watchlist || current == Page.Favourites)
         {
             var field = Input("Filter Titles", search);
-            field.TextChanged += (_, _) => { search = field.Text; RefreshRows(); };
+            field.TextChanged += (_, _) =>
+            {
+                search = field.Text;
+                RefreshRows();
+                RestartRatings(TimeSpan.FromMilliseconds(250));
+            };
             actions.Children.Add(field);
             var options = new StackPanel { Spacing = 6 };
             var settingsPane = new Expander

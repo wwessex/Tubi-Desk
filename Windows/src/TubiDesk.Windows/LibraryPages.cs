@@ -475,10 +475,13 @@ public sealed partial class MainWindow
     {
         if (!await ConfirmAsync(T("Delete Collection"), F("Delete the collection {0}?", collection.Name))) return;
         await services.Library.DeleteCollectionAsync(collection.Id);
-        if (filters.CollectionId == collection.Id) filters = filters with { CollectionId = null };
+        bool clearedCollectionFilter = filters.CollectionId == collection.Id;
+        if (clearedCollectionFilter) filters = filters with { CollectionId = null };
         if (sidebarCollection == collection.Id) sidebarCollection = null;
         BuildNavigation();
         if (current != Page.Browser) RenderPage();
+        if (clearedCollectionFilter && current is (Page.Watchlist or Page.Favourites))
+            RestartRatings();
     }
 
     private async Task SaveViewAsync()

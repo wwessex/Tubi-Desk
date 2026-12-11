@@ -13,7 +13,7 @@ struct GitHubRelease: Decodable, Equatable, Sendable {
     var version: String { String(tag.dropFirst()) }
 
     var page: URL {
-        URL(string: "https://github.com/wwessex/Tubi-Desk-macOS/releases/tag")!
+        URL(string: "https://github.com/wwessex/Tubi-Desk/releases/tag")!
             .appending(path: tag, directoryHint: .notDirectory)
     }
 
@@ -54,8 +54,8 @@ enum GitHubUpdateError: Error, Equatable {
 }
 
 struct GitHubUpdates {
-    private static let latestRelease = URL(string: "https://api.github.com/repos/wwessex/Tubi-Desk-macOS/releases/latest")!
-    private static let latestReleasePage = URL(string: "https://github.com/wwessex/Tubi-Desk-macOS/releases/latest")!
+    private static let latestRelease = URL(string: "https://api.github.com/repos/wwessex/Tubi-Desk/releases/latest")!
+    private static let latestReleasePage = URL(string: "https://github.com/wwessex/Tubi-Desk/releases/latest")!
 
     let session: URLSession
 

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tubi Desk portable library backup",
+  "type": "object",
+  "required": ["format", "version", "titles", "collections", "savedViews"],
+  "properties": {
+    "format": { "const": "tubi-desk-library" },
+    "version": { "enum": [1, 2, 3] },
+    "titles": { "type": "array", "items": { "$ref": "#/$defs/title" } },
+    "collections": { "type": "array", "items": { "$ref": "#/$defs/collection" } },
+    "savedViews": { "type": "array", "items": { "$ref": "#/$defs/view" } },
+    "watchNextTitleIDs": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/titleID" } },
+    "viewingDiary": { "type": "array", "items": { "$ref": "#/$defs/viewing" } }
+  },
+  "allOf": [
+    { "if": { "properties": { "version": { "enum": [2, 3] } } }, "then": { "required": ["watchNextTitleIDs"] } },
+    { "if": { "properties": { "version": { "const": 3 } } }, "then": { "required": ["viewingDiary"] } }
+  ],
+  "$defs": {
+    "titleID": { "type": "string", "pattern": "^(movies|series|tv-shows)/[0-9]+$" },
+    "url": { "type": "string", "format": "uri" },
+    "name": { "type": "string", "pattern": "\\S" },
+    "id": { "type": "string", "format": "uuid" },
+    "year": { "type": ["integer", "null"], "minimum": 1, "maximum": 9999 },
+    "date": { "type": "number", "description": "Seconds relative to 2001-01-01T00:00:00Z" },
+    "title": {
+      "type": "object",
+      "required": ["id", "url", "name", "dateAdded", "isFavourite", "isWatched"],
+      "properties": {
+        "id": { "$ref": "#/$defs/titleID" },
+        "url": { "$ref": "#/$defs/url" },
+        "name": { "$ref": "#/$defs/name" },
+        "dateAdded": { "$ref": "#/$defs/date" },
+        "isFavourite": { "type": "boolean" },
+        "isWatched": { "type": "boolean" },
+        "releaseYear": { "$ref": "#/$defs/year" },
+        "imdbID": { "type": ["string", "null"], "pattern": "^tt[0-9]{7,}$" },
+        "runtimeSeconds": { "type": ["integer", "null"], "minimum": 1, "maximum": 86400 }
+      }
+    },
+    "collection": {
+      "type": "object",
+      "required": ["id", "name", "titleIDs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "titleIDs": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/titleID" } }
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": ["id", "name", "search", "options", "isPinned"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "search": { "type": "string" },
+        "isPinned": { "type": "boolean" },
+        "options": {
+          "type": "object",
+          "required": ["unwatchedOnly", "sort"],
+          "properties": {
+            "unwatchedOnly": { "type": "boolean" },
+            "sort": { "enum": ["dateAdded", "releaseYear", "shortestFirst", "imdbScore", "tmdbScore"] },
+            "kind": { "enum": ["film", "series", "episode", null] },
+            "releaseDecade": { "type": ["integer", "null"], "minimum": 0, "maximum": 9990, "multipleOf": 10 },
+            "minimumIMDbScore": { "type": ["integer", "null"], "minimum": 1, "maximum": 10 },
+            "maximumRuntimeMinutes": { "type": ["integer", "null"], "minimum": 1, "maximum": 1440 },
+            "collectionID": { "type": ["string", "null"], "format": "uuid" }
+          }
+        }
+      }
+    },
+    "viewing": {
+      "type": "object",
+      "required": ["id", "titleID", "name", "url", "watchedOn"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "titleID": { "$ref": "#/$defs/titleID" },
+        "name": { "$ref": "#/$defs/name" },
+        "url": { "$ref": "#/$defs/url" },
+        "watchedOn": { "$ref": "#/$defs/date" },
+        "releaseYear": { "$ref": "#/$defs/year" }
+      }
+    }
+  }
+}

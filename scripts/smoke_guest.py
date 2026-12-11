@@ -13,10 +13,17 @@ from zipfile import BadZipFile, ZipFile
 
 
 BUNDLE = "com.williamwessex.tubidesk"
+AX_ACTION_FAILED = 7  # Exit status from guest-ax-autoplay for a rejected accessibility action.
 
 
 class SmokeFailure(RuntimeError):
     pass
+
+
+class GuestCommandFailure(SmokeFailure):
+    def __init__(self, returncode, details):
+        self.returncode = returncode
+        super().__init__(f"Guest command failed ({returncode}). {details}")
 
 
 def require(condition, message):
@@ -74,7 +81,7 @@ class GuestSmokeTest:
         )
         if check and process.returncode:
             details = (process.stderr or process.stdout).strip()
-            raise SmokeFailure(f"Guest command failed ({process.returncode}). {details}")
+            raise GuestCommandFailure(process.returncode, details)
         return process.stdout.rstrip("\n")
 
     def stage_command(self, action):

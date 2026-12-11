@@ -1,0 +1,49 @@
+# Windows testing
+
+## Offline checks
+
+Run `Windows/scripts/test.ps1 -Audit` from PowerShell. The .NET suites exercise route validation, Smart Watchlist and Quick Open, picking, library persistence, collections and views, queue and diary undo, progress and settings persistence, metadata, ratings, update selection, malformed imports and merge behaviour. Node fixtures exercise timeline identity, ambiguous streams and the autoplay retry. The resource validator checks key coverage and format fields for the five locales.
+
+The files under `Shared/TestFixtures/Library` contain fictional catalogue entries. The Swift tests generate v2 and v3 through the production Swift encoder. The v1 fixture uses the v2 body with the queue field removed. The .NET tests consume all three versions, and Swift reads the v3 file emitted by .NET.
+
+To repeat the live codec exchange from a Mac, use a temporary output path.
+
+```bash
+export TUBI_DESK_WINDOWS_BACKUP_OUTPUT="$(mktemp -t tubi-backup)"
+dotnet test Windows/tests/TubiDesk.Core.Tests
+/usr/bin/swift test --filter SharedBackupFixturesTests
+rm "$TUBI_DESK_WINDOWS_BACKUP_OUTPUT"
+unset TUBI_DESK_WINDOWS_BACKUP_OUTPUT
+```
+
+## Public service checks
+
+Use `TUBI_DESK_LIVE_PUBLIC_SMOKE=1` with `dotnet test Windows/tests/TubiDesk.Integration.Tests --filter Category=Live` to check the public Tubi directory and download and reopen the IMDb dataset. These requests use the current network region and a temporary directory. Account, media, protected playback and optional TMDB credentials are checked separately on Windows.
+
+## Windows desktop checks
+
+On each architecture, build on an isolated Windows 11 desktop. Run the build in PowerShell 7 and the UI Automation script in Windows PowerShell in STA mode. Use a desktop wide enough to display the navigation pane. The smoke script starts the Debug app with a temporary profile, verifies accessible fixture items and sends keyboard input in that desktop.
+
+```powershell
+./script/build_and_run.ps1 verify
+powershell.exe -NoProfile -Sta -File ./Windows/tests/TubiDesk.UI.Tests/Smoke.ps1 -Executable '<debug executable path>' -IsolatedDesktop
+```
+
+Use the same desktop for the MSIX check, with a disposable Windows user and two signed packages for its native architecture. The packages need the same identity and publisher and increasing manifest versions. Windows must already trust the signing certificate. The script installs the baseline and opens a fixture, applies the newer package, checks the library, settings and playback-position files, then opens the upgraded app to verify the accessible fixture again. It removes the test registration at the end.
+
+```powershell
+powershell.exe -NoProfile -Sta -File ./Windows/tests/TubiDesk.UI.Tests/MsixUpgrade.ps1 -BaselinePackage '<baseline.msix>' -UpgradePackage '<upgrade.msix>' -IsolatedDesktop
+```
+
+| Area | Evidence to capture |
+| --- | --- |
+| Native shell | Build XAML and PRI resources. Open Settings and Quick Open. Operate lists, overflow commands, native file pickers, context menus, filters and pinned entries with the keyboard. Record focus and Narrator announcements. |
+| Localisation and layout | Inspect every language, high contrast, system/light/dark, reduced-motion settings, text scaling, touch, Snap and movement between two different DPI monitors. Reopen with a monitor disconnected. |
+| Browser | Check guest access and an authorised account separately. Exercise sign-in/out, My List, History, native search, back/forward and external link confirmation. Restart and check session persistence. |
+| Live playback | Use Tubi in a supported region. Check film, trailer, series/episode, ads, captions, volume, autoplay and manual play. Capture a valid local position, seek from Watchlist and Watch Next, exercise Retry Resume, and verify the position stays unchanged through an intervening advert. |
+| Presentation and recovery | Exercise Theatre, full screen, CompactOverlay and Chromium PiP where available. Watch for timeline restarts when changing mode. Close or minimise, sleep and resume, and exercise WebView2 renderer and browser process recovery. |
+| Ratings | Download the official IMDb dataset, verify refresh and corruption recovery, and use an authorised TMDB token to validate connect, restart, disconnect and failure cases. |
+| Distribution | Install each signed architecture package on Windows 11, create a library and position, upgrade in place, confirm package identity and preserved data, then test uninstall in the disposable profile. |
+| Performance | Time cold launch to interactive Discover and first WebView2 paint. Sample CPU and working set at idle, then measure filter latency and scrolling with a large local library. Record Windows version, hardware, architecture and dataset size. |
+
+Record live results separately from the offline suite. See [Known limitations](KNOWN_LIMITATIONS.md) for the current verification state.

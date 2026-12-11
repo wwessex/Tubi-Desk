@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+**/TestResults/
+**/AppPackages/
+.vs/
+artifacts/
+audit.json

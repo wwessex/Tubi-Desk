@@ -1,0 +1,10 @@
+version = 1
+name = "Tubi Desk Windows"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "Run"
+icon = "run"
+command = "pwsh -NoProfile -ExecutionPolicy Bypass -File ./script/build_and_run.ps1"

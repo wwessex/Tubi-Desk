@@ -14,10 +14,10 @@ import sys
 import tempfile
 import time
 
-from smoke_guest import BUNDLE, GuestSmokeTest, SmokeFailure, require
+from smoke_guest import AX_ACTION_FAILED, BUNDLE, GuestSmokeTest, SmokeFailure, require
 
 
-RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
 CLI = Path(__file__).resolve().with_name("post-release-smoke.py")
 TIMEOUT = 25
 
@@ -41,6 +41,7 @@ class CaseEvidence:
             "smokeReport": str(self.report_path),
             "smokeExitStatus": self.exit_status,
             "viewOnGitHubPresses": count_presses(self.events),
+            "viewOnGitHubGuestClicks": sum(event["event"] == "viewOnGitHubGuestClick" for event in self.events),
             "libraryRestoration": {
                 "result": "PASS" if restored else "FAIL",
                 "smokeCheck": smoke_restoration,
@@ -91,11 +92,16 @@ def verify_timeout(report, events, exit_status, tag, preflight, before, after):
             and diagnostics.get("matchSource") in ("tabTitle", "tabURL"),
             "The timeout report did not identify both the releases list and the background release tab.")
 
-    ready = [event["clock"] for event in events if event["event"] == "controlReady"]
-    diagnostic = [event["clock"] for event in events if event["event"] == "timeoutDiagnostic"]
-    require(count_presses(events) == len(ready) == len(diagnostic) == 1 and diagnostic[0] - ready[0] >= TIMEOUT,
+    require(report.get("viewOnGitHubMethod") == "guest click",
+            "The controlled timeout did not exercise the guest click fallback.")
+    order = [event["event"] for event in events if event["event"] != "reselectedReleasesList"]
+    require(order == ["viewOnGitHubPress", "accessibilityPressRejected", "viewOnGitHubGuestClick",
+                      "controlReady", "timeoutDiagnostic"],
+            "The controlled timeout did not record one rejected press, one guest click and the Safari diagnostics.")
+    elapsed = report.get("browserWaitSeconds")
+    require(isinstance(elapsed, (int, float)) and elapsed >= TIMEOUT,
             "Safari diagnostics were not collected after the real 25-second deadline.")
-    return diagnostic[0] - ready[0]
+    return elapsed
 
 
 def already_open_message(target):
@@ -107,12 +113,13 @@ def controlled_transport(config_path, args):
     guest, helper, target = (config[key] for key in ("guest", "helper", "expectedURL"))
     trace = config_path.with_name("safari-control.jsonl")
     press = [helper, "press", BUNDLE, "AXButton", "View on GitHub"]
+    click = [str(Path(helper).with_name("guest-input")), "click"]
     page = [helper, "browser-page"]
     diagnostic = [helper, "safari-diagnostics", target]
 
     def record(event, **fields):
         with trace.open("a", encoding="utf-8") as output:
-            output.write(json.dumps(dict(event=event, clock=time.monotonic(), **fields)) + "\n")
+            output.write(json.dumps(dict(event=event, **fields)) + "\n")
 
     def native(*arguments, check=True):
         result = subprocess.run([guest, *arguments], capture_output=True, text=True, timeout=3)
@@ -126,8 +133,17 @@ def controlled_transport(config_path, args):
         if before.get("expectedReleaseInAnotherTab") is True:
             record("viewOnGitHubBlocked", before=before)
             raise SmokeFailure(already_open_message(target))
-        record("viewOnGitHubPress")
-        result = native(*press)
+        record("viewOnGitHubPress", before=before)
+        record("accessibilityPressRejected")
+        print("Accessibility action failed.", file=sys.stderr)
+        return AX_ACTION_FAILED  # Exercise the fallback with one real activation.
+    elif len(args) == 4 and args[:2] == click:
+        events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+        require([event["event"] for event in events] == ["viewOnGitHubPress", "accessibilityPressRejected"],
+                "Expected one rejected accessibility press before the guest click.")
+        before = events[0]["before"]
+        result = native(*args)
+        record("viewOnGitHubGuestClick")
         time.sleep(3.5)  # Allow the external Safari activation to settle before selecting a tab.
         snapshot = json.loads(native(*diagnostic).stdout)
         if snapshot.get("selectedURL") == target:

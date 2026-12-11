@@ -79,7 +79,7 @@ if [[ -n "$update_public_key" ]]; then
     install -m 644 Config/Sparkle-LICENSE "$contents/Resources/Sparkle-LICENSE"
     bundle_id="$(plutil -extract CFBundleIdentifier raw "$contents/Info.plist")"
 
-    plutil -insert SUFeedURL -string 'https://github.com/wwessex/Tubi-Desk-macOS/releases/latest/download/appcast.xml' "$contents/Info.plist"
+    plutil -insert SUFeedURL -string 'https://github.com/wwessex/Tubi-Desk/releases/latest/download/appcast.xml' "$contents/Info.plist"
     plutil -insert SUPublicEDKey -string "$update_public_key" "$contents/Info.plist"
     plutil -insert SUEnableInstallerLauncherService -bool YES "$contents/Info.plist"
     plutil -insert SUEnableAutomaticChecks -bool NO "$contents/Info.plist"

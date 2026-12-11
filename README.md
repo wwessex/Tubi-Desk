@@ -4,21 +4,21 @@ Tubi Desk is an unofficial native desktop companion for Tubi. The macOS app uses
 
 ## Downloads
 
-| Platform | Download from GitHub Releases |
-| --- | --- |
-| macOS 15 or later, Apple silicon | [Developer ID-signed and notarised macOS ZIP](https://github.com/wwessex/Tubi-Desk/releases/latest). Extract the ZIP and drag **Tubi Desk.app** into **Applications**. |
-| Windows 11 x64 | [Windows x64 portable preview](https://github.com/wwessex/Tubi-Desk/releases/latest). Choose the asset ending in `-windows-x64.zip`. |
-| Windows 11 ARM64 | [Windows ARM64 portable preview](https://github.com/wwessex/Tubi-Desk/releases/latest). Choose the asset ending in `-windows-arm64.zip`. |
+| Platform | v1.18.1 download | Checksum |
+| --- | --- | --- |
+| macOS 15 or later, Apple silicon | [Developer ID-signed and notarised ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-macOS-arm64.zip) | [macOS SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-macOS-arm64.zip.sha256) |
+| Windows 11 x64 | [x64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-x64.zip) | [Windows x64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-x64.zip.sha256) |
+| Windows 11 ARM64 | [ARM64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-arm64.zip) | [Windows ARM64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-arm64.zip.sha256) |
 
 ### Run the Windows preview
 
-1. Check **Settings → System → About → System type** for your architecture, then download the matching ZIP and SHA-256 file.
-2. Compare `Get-FileHash .\Tubi-Desk-1.18.0-windows-x64.zip -Algorithm SHA256` with the published checksum. Substitute the ARM64 filename if applicable.
+1. Check **Settings → System → About → System type** for your architecture, then save the matching ZIP and SHA-256 file in the same folder.
+2. In PowerShell, go to that folder and run `Get-FileHash .\Tubi-Desk-1.18.1-windows-x64.zip -Algorithm SHA256` for x64 or `Get-FileHash .\Tubi-Desk-1.18.1-windows-arm64.zip -Algorithm SHA256` for ARM64. Compare the reported `Hash` with the first value in the matching `.sha256` file.
 3. Extract the entire ZIP into a writable folder and run **TubiDesk.Windows.exe** from that folder.
 
 The Windows previews are unsigned portable builds. They include the .NET and Windows App SDK runtimes. Microsoft Edge WebView2 Evergreen must be available on the PC. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download)
 
-Use **Ctrl+K** for Quick Open, **Ctrl+L** to open a Tubi link, **Ctrl+F** to search Tubi, **Ctrl+R** to reload and **F11** for Full Screen Video. For release coverage, supported workflows and packaging instructions, see the [parity matrix](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/FEATURE_PARITY.md), [Windows build guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/BUILD.md) and [Windows packaging guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.0/docs/windows/RELEASE.md).
+Use **Ctrl+K** for Quick Open, **Ctrl+L** to open a Tubi link, **Ctrl+F** to search Tubi, **Ctrl+R** to reload and **F11** for Full Screen Video. For feature coverage and setup instructions, see the [parity matrix](https://github.com/wwessex/Tubi-Desk/blob/v1.18.1/docs/windows/FEATURE_PARITY.md), [Windows build guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.1/docs/windows/BUILD.md) and [Windows packaging guide](https://github.com/wwessex/Tubi-Desk/blob/v1.18.1/docs/windows/RELEASE.md).
 
 ## What’s new in 1.18.0
 
@@ -178,8 +178,8 @@ The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose
 
 ### Install or update from the ZIP
 
-1. Under **Assets** on the release page, download the Tubi Desk macOS ZIP ending in `-arm64.zip` for Apple silicon.
-2. To verify the download before installing, save the matching `.sha256` file beside the ZIP. In Terminal, go to that folder and run `shasum -a 256 -c` followed by the checksum filename. The ZIP should report `OK`.
+1. Save the Apple silicon ZIP and its matching checksum in the same folder. Use the [Downloads](#downloads) table for v1.18.1 or the **Assets** for the release you’re installing.
+2. In Terminal, go to that folder and run `shasum -a 256 -c Tubi-Desk-1.18.1-macOS-arm64.zip.sha256`. Use the matching checksum filename if you’re installing a different release. The ZIP should report `OK`.
 3. Quit Tubi Desk if it’s running, then double-click the ZIP in Finder to extract **Tubi Desk.app**.
 4. Drag the app into **Applications**, or into the folder where you keep your existing copy. Choose **Replace** if prompted, then open Tubi Desk.
 
@@ -445,13 +445,13 @@ Both modes accept the optional `--sha256-file` with a single SHA-256 entry and e
 
 The command checks that **Update Available** names the expected version and that **View on GitHub** opens the exact tagged release in the guest browser. It first opens the repository’s releases list so an already-open release page cannot satisfy the check. It uses a disposable library and restores the original on exit. If interrupted forcibly, use the same [guest restoration procedure](#pre-release-upgrade-smoke-test) with the report directory printed by this run.
 
-The command prints separate results for both controls and writes `report.json` with the input build and SHA-256, expected tag and URL, and the URL observed in the browser. Any failed or incomplete check exits non-zero. Use `--guest-share` if the guest mount differs from `/Volumes/My Shared Files/QA`.
+The command prints separate results for both controls and writes `report.json` with the input build and SHA-256, expected tag and URL, the URL observed in the browser and the elapsed browser wait. Any failed or incomplete check exits non-zero. Use `--guest-share` if the guest mount differs from `/Volumes/My Shared Files/QA`.
 
 If **View on GitHub** times out after 25 seconds, the report includes `safariDiagnostics` with Safari’s selected address and whether another accessible Safari tab matches the expected release. A `matchSource` of `tabTitle` indicates a match based on the title exposed by Safari. The check still requires the exact release URL in the active browser page within the timeout.
 
 #### Controlled Safari background-tab check
 
-Use the same isolated guest, read-only share and rebuilt guest helpers as the standard smoke test. Set Safari as the guest’s default browser, use an English desktop session and quit Tubi Desk in the guest before starting. Close any Safari tabs already showing the expected release. If Safari reports a matching tab before **View on GitHub** is clicked, the run stops and asks you to close it. The command sends the real **View on GitHub** click and keeps the existing releases-list tab selected while the tagged release is in another tab. Run it when you need to exercise the timeout diagnostics.
+Use the same isolated guest, read-only share and rebuilt guest helpers as the standard smoke test. Set Safari as the guest’s default browser, use an English desktop session and quit Tubi Desk in the guest before starting. Close any Safari tabs already showing the expected release. If Safari reports a matching tab before **View on GitHub** is clicked, the run stops and asks you to close it. The command simulates a rejected accessibility press, forwards the smoke test’s real guest click and keeps the releases list selected while the tagged release is in another tab. The smoke-test process measures the browser wait.
 
 ```sh
 python3 -B scripts/post-release-safari-timeout-qa.py \
@@ -465,7 +465,7 @@ The QA command exits successfully when the standard smoke test fails at **View o
 
 Add `--check-guard` to the same command to exercise both cases in one run. Start with the expected release closed in the guest and Safari set to open pages in tabs. The runner opens the release in a test tab, selects the releases list and verifies that the guard blocks the click. It closes the test tab, repeats the smoke test, and verifies the 25-second timeout. The runner also closes the tagged tab created by the second run so the check can be repeated.
 
-The printed **Safari guard check report** links to each case’s evidence and records the number of **View on GitHub** presses, the smoke-test exit status and the library fingerprints before and after each run. Both cases must restore the library. If either case fails, inspect its smoke log and the guard report before retrying.
+The printed **Safari guard check report** links to each case’s evidence and records the **View on GitHub** press attempts and guest clicks, the smoke-test exit status and the library fingerprints before and after each run. It also records the elapsed browser wait for the controlled timeout. Both cases must restore the library. If either case fails, inspect its smoke log and the guard report before retrying.
 
 ## Live service checks
 

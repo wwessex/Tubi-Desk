@@ -10,7 +10,7 @@ from unittest.mock import Mock, call, patch
 
 
 CLI = Path(__file__).resolve().parents[2] / "scripts" / "post-release-safari-timeout-qa.py"
-RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
 TAG = "v1.12.1"
 
 
@@ -36,6 +36,8 @@ class SafariTimeoutQATests(unittest.TestCase):
             "expectedURL": f"{RELEASES}/tag/{TAG}",
             "observedURL": RELEASES,
             "browser": "Safari",
+            "viewOnGitHubMethod": "guest click",
+            "browserWaitSeconds": 25.5,
             "checks": {
                 "Test build": "PASS", "Update Available": "PASS", "View on GitHub": "FAIL",
                 "Guest library restoration": "PASS",
@@ -46,9 +48,11 @@ class SafariTimeoutQATests(unittest.TestCase):
             "restore_error": None,
         }
         self.events = [
-            {"event": "viewOnGitHubPress", "clock": 13},
-            {"event": "controlReady", "clock": 17},
-            {"event": "timeoutDiagnostic", "clock": 42.5},
+            {"event": "viewOnGitHubPress"},
+            {"event": "accessibilityPressRejected"},
+            {"event": "viewOnGitHubGuestClick"},
+            {"event": "controlReady"},
+            {"event": "timeoutDiagnostic"},
         ]
 
     def check_result(self, exit_status=1, after="original"):
@@ -67,8 +71,13 @@ class SafariTimeoutQATests(unittest.TestCase):
             self.check_result()
 
     def test_rejects_diagnostics_before_the_deadline(self):
-        self.events[-1]["clock"] = 41
+        self.report["browserWaitSeconds"] = 24
         with self.assertRaisesRegex(self.failure, "real 25-second deadline"):
+            self.check_result()
+
+    def test_rejects_timeout_without_a_guest_click(self):
+        self.events.remove({"event": "viewOnGitHubGuestClick"})
+        with self.assertRaisesRegex(self.failure, "one guest click"):
             self.check_result()
 
     def test_rejects_a_changed_original_library(self):
@@ -77,7 +86,7 @@ class SafariTimeoutQATests(unittest.TestCase):
 
     def blocked_case(self):
         report = {key: value for key, value in self.report.items()
-                  if key not in {"browser", "observedURL", "safariDiagnostics"}}
+                  if key not in {"browser", "observedURL", "safariDiagnostics", "browserWaitSeconds"}}
         report["error"] = f"Close the already-open Safari tab for {report['expectedURL']} and rerun the QA check."
         events = [{"event": "viewOnGitHubBlocked", "before": self.report["safariDiagnostics"]}]
         return self.evidence(Path("blocked"), Path("blocked/report.json"), report, events, 1, "original", "original")
@@ -129,6 +138,7 @@ class SafariTimeoutQATests(unittest.TestCase):
                 summary_path, = args.share.glob("safari-guard-*/report.json")
                 summary = json.loads(summary_path.read_text(encoding="utf-8"))
                 self.assertEqual(summary["cases"]["preExistingTab"]["viewOnGitHubPresses"], 0)
+                self.assertEqual(summary["cases"]["preExistingTab"]["viewOnGitHubGuestClicks"], 0)
                 if restored:
                     self.assertEqual(actions.mock_calls, [
                         call.run_case(args, command, archives), call.close(guest, helper, target),
@@ -136,6 +146,7 @@ class SafariTimeoutQATests(unittest.TestCase):
                     ])
                     self.assertEqual(summary["result"], "PASS")
                     self.assertEqual(summary["cases"]["controlledTimeout"]["viewOnGitHubPresses"], 1)
+                    self.assertEqual(summary["cases"]["controlledTimeout"]["viewOnGitHubGuestClicks"], 1)
                     self.assertEqual(summary["cases"]["controlledTimeout"]["timeoutSeconds"], 25.5)
                     for case in summary["cases"].values():
                         self.assertEqual(case["libraryRestoration"], {
@@ -178,3 +189,33 @@ class SafariTimeoutQATests(unittest.TestCase):
                     event, = events.read_text(encoding="utf-8").splitlines()
                     self.assertEqual(json.loads(event)["event"], "viewOnGitHubBlocked")
                     events.unlink()
+
+    def test_rejects_the_press_and_forwards_one_guest_click_before_selecting_releases(self):
+        target = self.report["expectedURL"]
+        guest = "/stub/guest"
+        helper = "/guest/share/guest-ax-autoplay"
+        press = [helper, "press", self.bundle, "AXButton", "View on GitHub"]
+        click = ["/guest/share/guest-input", "click", "512", "393"]
+        diagnostic = [guest, helper, "safari-diagnostics", target]
+        select = [guest, helper, "safari-select-releases-tab"]
+        before = {"selectedURL": RELEASES, "expectedReleaseInAnotherTab": False}
+        opened = {"selectedURL": target, "expectedReleaseInAnotherTab": False}
+        background = self.report["safariDiagnostics"]
+        responses = [
+            subprocess.CompletedProcess(diagnostic, 0, json.dumps(before), ""),
+            subprocess.CompletedProcess([guest, *click], 0, "", ""),
+            subprocess.CompletedProcess(diagnostic, 0, json.dumps(opened), ""),
+            subprocess.CompletedProcess(select, 0, "", ""),
+            subprocess.CompletedProcess(diagnostic, 0, json.dumps(background), ""),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "control.json"
+            config.write_text(json.dumps({"guest": guest, "helper": helper, "expectedURL": target}), encoding="utf-8")
+            with patch("subprocess.run", side_effect=responses) as native, patch("time.sleep"), patch("sys.stderr"):
+                self.assertEqual(self.transport(config, press), 7)
+                self.assertEqual(self.transport(config, click), 0)
+            self.assertEqual([item.args[0] for item in native.call_args_list],
+                             [diagnostic, [guest, *click], diagnostic, select, diagnostic])
+            events = config.with_name("safari-control.jsonl").read_text(encoding="utf-8").splitlines()
+            self.assertEqual([json.loads(event)["event"] for event in events],
+                             ["viewOnGitHubPress", "accessibilityPressRejected", "viewOnGitHubGuestClick", "controlReady"])

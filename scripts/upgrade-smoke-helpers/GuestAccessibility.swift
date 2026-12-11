@@ -128,23 +128,28 @@ private func activeSafariWindow() -> (NSRunningApplication, AXUIElement) {
     return (safari, window)
 }
 
-private func safariReleasesTab(in window: AXUIElement) -> AXUIElement? {
-    safariTabs(in: window).first {
-        name($0, kAXTitleAttribute) == "Releases · wwessex/Tubi-Desk-macOS · GitHub"
-    }
-}
-
 private func selectSafariReleasesTab() {
     let (_, window) = activeSafariWindow()
-    guard let tab = safariReleasesTab(in: window) else {
-        fail("Could not find the existing Tubi Desk releases tab in Safari’s active window.", code: 6)
+    let releasesURL = "https://github.com/wwessex/Tubi-Desk/releases"
+    if safariAddress(in: window) == releasesURL { return }
+
+    for tab in safariTabs(in: window) {
+        let title = name(tab, kAXTitleAttribute)
+        let matchesTitle = title == "Releases · wwessex/Tubi-Desk · GitHub" || title == "wwessex/Tubi-Desk · GitHub"
+        guard accessibleURL(tab).map({ $0 == releasesURL }) ?? matchesTitle else { continue }
+        _ = AXUIElementPerformAction(tab, kAXPressAction as CFString)
+        // Safari can use the same title for the repository home and releases list.
+        for _ in 0..<5 {
+            if safariAddress(in: window) == releasesURL { return }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
     }
-    checked(AXUIElementPerformAction(tab, kAXPressAction as CFString), action: "Safari tab press")
+    fail("Could not select the Tubi Desk releases list in Safari’s active window.", code: 6)
 }
 
 private func checkedReleaseURL(_ expectedURL: String) -> URL {
     guard let release = URL(string: expectedURL), release.scheme == "https", release.host == "github.com",
-          release.pathComponents.dropLast() == ["/", "wwessex", "Tubi-Desk-macOS", "releases", "tag"] else {
+          release.pathComponents.dropLast() == ["/", "wwessex", "Tubi-Desk", "releases", "tag"] else {
         fail("Supply the expected Tubi Desk release URL.", code: 2)
     }
     return release
@@ -154,9 +159,10 @@ private func releaseTabMatch(_ tab: AXUIElement, release: URL) -> String? {
     if let url = accessibleURL(tab) {
         return url == release.absoluteString ? "tabURL" : nil
     }
-    // Safari can expose an unselected tab's title without its URL.
-    let title = "\(release.lastPathComponent) · wwessex/Tubi-Desk-macOS · GitHub"
-    return name(tab, kAXTitleAttribute) == title ? "tabTitle" : nil
+    // Safari can expose either the short tag or the full release title without a URL.
+    let title = name(tab, kAXTitleAttribute)
+    let tagTitle = "\(release.lastPathComponent) · wwessex/Tubi-Desk · GitHub"
+    return title == tagTitle || title == "Release Tubi Desk \(tagTitle)" ? "tabTitle" : nil
 }
 
 private func safariAddress(in window: AXUIElement) -> String? {

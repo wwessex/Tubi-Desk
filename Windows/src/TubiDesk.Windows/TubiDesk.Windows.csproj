@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType Condition="'$(BuildMsix)' != 'true'">None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun Condition="'$(BuildMsix)' == 'true' And '$(Configuration)' == 'Release' And '$(RuntimeIdentifier)' == 'win-x64'">true</PublishReadyToRun>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <Version>1.18.1</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefaultLanguage>en-GB</DefaultLanguage>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" GeneratePathProperty="true" />
+    <ProjectReference Include="../TubiDesk.Infrastructure/TubiDesk.Infrastructure.csproj" />
+    <Content Update="Assets/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Browser/*.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../packaging/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../Sources/TubiDesk/Resources/*.jpg" Link="Assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../Sources/TubiDesk/Resources/tmdb-logo.png" Link="Assets/tmdb-logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../Sources/TubiDesk/Resources/TrailerAvailability.js" Link="Browser/TrailerAvailability.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="IncludeDependencyNotices" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveFrameworkReferences"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_DotNetRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <_WebView2Loader Include="@(NativeCopyLocalItems)"
+                       Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'Microsoft.Web.WebView2' And '%(NativeCopyLocalItems.Filename)' == 'WebView2Loader'" />
+    </ItemGroup>
+    <GetPackageDirectory Items="@(_WebView2Loader)" PackageFolders="@(AssetsFilePackageFolder)">
+      <Output TaskParameter="Output" ItemName="_WebView2Package" />
+    </GetPackageDirectory>
+    <PropertyGroup>
+      <_DotNetNotices>@(_DotNetRuntimePack->'%(PackageDirectory)')</_DotNetNotices>
+      <_WebView2Notices>@(_WebView2Package->'%(PackageDirectory)')</_WebView2Notices>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DependencyNotice Include="$(_DotNetNotices)/LICENSE.TXT" Link="ThirdPartyNotices/dotnet/LICENSE.txt" />
+      <_DependencyNotice Include="$(_DotNetNotices)/THIRD-PARTY-NOTICES.TXT" Link="ThirdPartyNotices/dotnet/THIRD-PARTY-NOTICES.txt" />
+      <_DependencyNotice Include="$(_WebView2Notices)/LICENSE.txt" Link="ThirdPartyNotices/WebView2/LICENSE.txt" />
+      <_DependencyNotice Include="$(_WebView2Notices)/NOTICE.txt" Link="ThirdPartyNotices/WebView2/NOTICE.txt" />
+      <_DependencyNotice Include="$(PkgMicrosoft_WindowsAppSDK_WinUI)/license.txt" Link="ThirdPartyNotices/WindowsAppSDK/LICENSE.txt" />
+      <_DependencyNotice Include="$(PkgMicrosoft_WindowsAppSDK_WinUI)/NOTICE.txt" Link="ThirdPartyNotices/WindowsAppSDK/NOTICE.txt" />
+      <Content Include="@(_DependencyNotice)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_DependencyNotice.Identity)')" Text="Required dependency notice missing: %(_DependencyNotice.Identity)." />
+  </Target>
+  <!-- Windows App SDK issue 6720: unpackaged publish omits the generated app PRI. -->
+  <Target Name="PublishUnpackagedAppResources" BeforeTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="$(GenerateProjectPriFile)" Condition="'$(WindowsPackageType)' == 'None'">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(ProjectPriFullPath)" Condition="Exists('$(ProjectPriFullPath)')">
+        <RelativePath>$(ProjectPriFileName)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,200 @@
+# Windows feature parity
+
+Reference: `origin/main` at `d646a8836ef2ccd09da811bf5741b60ef3a5be34` (macOS 1.17.1). Paths in the macOS column are relative to `Sources/TubiDesk`. Uncommitted Floating Player and resume diagnostic changes in other checkouts are outside this baseline.
+
+| Behaviour | macOS source and regression coverage | Windows equivalent and acceptance check |
+| --- | --- | --- |
+| Discover artwork, Home, Films, TV Shows, horror, cult classics, thrillers, sci-fi thrillers | `Views/DiscoverView`, `Site/TubiSite`, `TubiResources`; Site and Resources tests | Native Discover page and same region-neutral routes; check images, route and keyboard focus |
+| All Categories, section names, filter, refresh and failure fallback | `Site/TubiCategoryDirectory`, `Views/DiscoverView`; CategoryDirectory tests | Native filterable category index with validated category links; verify in supported markets |
+| Search, Open Tubi Link, Back, Forward, Reload, Open in Browser | `Site/TubiSite`, `Site/TubiBrowser`, `Views/DeskWindow`, `TubiDeskApp`; Site tests | Persistent WebView2 plus native commands; test path encoding, redirects, error recovery and browser hand-off |
+| Account, sign in/out, Tubi List & History, persistent session | `Site/TubiBrowser`, `Views/DeskWindow` | WebView2 user data folder; verify guest and authorised account separately |
+| Tubi film Add to My List makes a local copy | `Site/TubiMyListBridge`, `Views/DeskWindow`; TubiMyList tests | Scoped top-document bridge; verify signed-out prompt, signed-in list and local save |
+| Title identity, title toolbar, year, duration, IMDb ID, trailers | `Site/TubiTitleDetails`, `Site/TubiSite`, `Views/DeskWindow`; TitleDetails and Site tests | Read bounded public page metadata; match identity before applying results; verify navigation races and trailers |
+| Watchlist, Favourites, watched/unwatched, collections, many-to-many membership and removal | `Library/LibraryStore`, `Views/LibraryView`; Library tests | Native lists and context menus backed by atomic library state; verify duplicate IDs and removal side effects |
+| Watchlist title search, unwatched, type, collection, decade, minimum IMDb, maximum runtime | `Library/WatchlistOptions`, `Views/LibraryView`; Library tests and watchlist smoke helper | Composable filters, rounded-up runtime, missing-value exclusions; test combinations |
+| Date Added, Release Year, Shortest First, IMDb, TMDB | `Library/WatchlistOptions`; Library tests | Missing metadata sorts last; date descending then ID breaks ties |
+| Saved View create, rename, update, delete, pin, restore, collection rename/delete | `Library/LibraryStore`, `Views/LibraryView`, `Views/DeskWindow`; Library and LibraryBackup tests | Stable GUIDs, native pin commands and sidebar entries; verify collection deletion clears just that filter |
+| Quick Open, name/year token matching, title/collection/view groups, keyboard bounds | `Library/QuickOpenSearch`, `Views/QuickOpenPanel`; QuickOpenSearch tests | Ctrl+K, native searchable dialogue, arrows, Enter and Escape |
+| Pick for Me, another result, Double Feature time budget, preview and queue both | `Library/WatchlistOptions`, `Library/DoubleFeature`, `Views/DoubleFeaturePicker`; DoubleFeature tests | Native dialogues; reuse current filters; test exact time budgets and exclude watched and unknown-runtime films |
+| Watch Next add/save and add, remove, reorder, total known film runtime, open next, mark watched/remove, undo | `Library/LibraryStore`, `Views/WatchNextView`, `Views/DeskWindow`; Library and LibraryBackup tests | Ordered ID list, single-operation completion with diary record and one-step undo; opening preserves membership |
+| Viewing Diary, month grouping, rewatch, edit, remove, undo, reopen, retain after title deletion | `Library/ViewingDiaryEntry`, `Library/LibraryStore`, `Views/ViewingDiaryView`; ViewingDiary tests | Stable GUID and UTC instant with local presentation; validate gaps/ambiguity at daylight-saving transitions |
+| Continue Watching, remaining time, progress, clear, Watchlist/Watch Next resume, retry after Tubi error | `Library/ContinueWatchingStore`, `Site/TubiBrowser`, `Site/TubiFilmPlayback`, `Views/FilmResumeControls`; ContinueWatching, FilmResumeAutoplay and RetryResume tests | Separate position store; only use verified feature timeline, canonical ID and duration; verify live ad/trailer and redirect paths |
+| Embedded player, autoplay, captions, play/pause, mute, volume | `Site/TubiWebView`, `Site/TubiAutoplayGuard`, `Site/TubiBrowser`; PlaybackPreferences and FilmResumeAutoplay tests | Tubi player in WebView2; confirm actual player behaviour in Windows and resume selection |
+| Theatre, full screen, Picture in Picture, Floating Player, restore | `Site/TubiPlayerPresentation`, `Site/TubiBrowser`, `Views/BrowserPane`; PlayerPresentation tests and guest smoke | Reuse WebView2 across layout and presenter changes; verify CompactOverlay and PiP separately |
+| IMDb title matching, automatic/manual refresh, cache, ratings links, attribution | `Ratings/IMDbRatings`, `Ratings/FilmRatings`, `Views/RatingsSettings`, `Views/TitleRatingLinks`; FilmRatings tests | Download official basics/ratings independently of UI; validate corrupt input and atomic replacement |
+| TMDB film/series/episode matching, cache, validate token, connect/disconnect, attribution | `Ratings/TMDBRatings`, `Ratings/FilmRatings`, `Views/RatingsSettings`; FilmRatings tests | Protect token with Windows user credential protection; verify API errors and cache expiry |
+| Backup export and import preview, legacy versions, merge and repeat imports | `Library/LibraryBackup`, `Library/LibraryStore`, `Views/LibraryBackupPreview`; LibraryBackup tests | Native pickers, shared JSON, preview and atomic commit; exercise actual Swift and .NET codecs both ways |
+| Settings, app menu, credits, theme, window handling | `TubiDeskApp`, `Views/DeskTheme`, `Views/PlaybackSettings`, `Views/RatingsSettings`, `Config/Info.plist` | Native settings, system/light/dark, persisted bounds, keyboard menus and Windows About |
+| French, Spanish, US English, base UK English | `Config/Localizations` and base SwiftUI text | WinUI resources, system/application preference, add Canadian English per brief; check labels and format in each locale |
+| Check for updates, fallback on GitHub rate limits, configurable Sparkle | `Updates/AppUpdates`, `Updates/GitHubUpdates`; GitHubUpdates tests | Check for a stable Windows MSIX or portable ZIP for the running architecture and open the release page. Automatic installation requires authenticated update infrastructure |
+| Release, notices, application identity and QA | `Makefile`, macOS scripts, `.github/workflows`, `Config`; release ZIP and upgrade checks | Separate x64 and ARM64 builds, package inspection, checksums, signed install/upgrade/uninstall evidence |
+| Native accessibility, active keyboard commands, resilient window layout | `TubiDeskApp`, `Views`, guest accessibility helpers | Narrator, high contrast, keyboard, touch, Snap, DPI and monitor checks in Windows |
+
+The macOS audit found no local artwork or numeric score fields in the portable format. TMDB and IMDb scores are resolved through ratings services. The backup persists IMDb title IDs and film runtimes. Continue Watching and account history are separate datasets. The macOS source includes automatic local saving from Tubi's My List action, retries through internal Tubi errors, and queue completion undo that removes its diary record.
+
+## Settings parity
+
+| macOS setting or source | macOS default | Windows mapping | Acceptance check |
+| --- | --- | --- | --- |
+| `autoplayEnabled` | False | Autoplay preference applied to embedded playback | New profile, manual play and persisted toggle |
+| `automaticallyUpdatesIMDb` | True | IMDb automatic refresh setting | Stale and fresh dataset cases |
+| TMDB Keychain item | Empty | User-protected Windows credential | Connect, validate, restart, disconnect |
+| Sparkle `SUEnableAutomaticChecks` / automatic downloads | Conditional on a signed Sparkle build and feed | Manual stable Windows release check; authenticated self-installation remains separate | Wrong platform, architecture, prerelease and rate-limited requests |
+| Preferred system language | OS preference | Windows preference or in-app override | Five resource variants and restart |
+| SwiftUI preferred appearance | Dark | System, Light or Dark | System change and high-contrast mode |
+| Main window and sidebar | 1160 × 780, standard browser mode | Persist standard bounds and selected theme; transient player presentation | Close, reopen, disconnected monitor and DPI change |
+
+## Implementation status
+
+| Area | Windows implementation | Current evidence | Remaining gate |
+| --- | --- | --- | --- |
+| Discover, categories, navigation, account, My List, title commands | WinUI sidebar, menus and title toolbar, HtmlParser directory, single WebView2 profile, scoped bridge | Public category request passed again from macOS. Permitted routes and title metadata fixtures passed. The native x64 Trailer command opened the expected clips and played the available clip | Verify sign-in/out, persisted account sessions and live My List |
+| Trailer unavailable feedback | Native WinUI warning and SwiftUI banner use the same detector for the selected trailer’s Tubi badge | Signed Windows x64 passed both live cases through UI Automation. macOS VoiceOver and Windows ARM64 Narrator each announced the unavailable warning once, cleared the banner on navigation and played the available trailer without a new warning | Narrator on Windows x64 |
+| Watchlist, Favourites, Collections, filters, sorting, Saved Views, Quick Open, Pick and Double Feature | Immutable snapshot, atomic local store and native commands | Offline library and matching tests passed. The probe on each architecture found the Watchlist and its accessible fixture title | Verify native context menus, selection, filters and Saved Views |
+| Watch Next and Diary | Ordered ID list, title/collection invariants, completion and diary edits with undo | Local persistence, atomic failure and undo, rewatches, historical records and backup merge tested. The probe on each architecture found the queued fixture | Verify the native calendar, daylight-saving behaviour and focus |
+| Continue Watching, Autoplay and Retry Resume | Separate position store, verified duration and identity, visible-player sampling and one scoped autoplay retry | Offline position, route and browser fixture tests passed. Both probes found the fixture, and a live film on both architectures recorded and resumed a position through Continue Watching. Live x64 and ARM64 trailer playback preserved the position file and created no trailer entry | Verify ad transitions, Watchlist and Watch Next resume, and Tubi error redirects |
+| Presentation | One WebView2 surface, in-page Theatre, AppWindow FullScreen and CompactOverlay, PiP request where Chromium allows | Managed API type-check and source checks. Live English captions passed in the emulated x64 desktop | Native video continuity, topmost state, PiP, hardware-dependent playback, and captions on ARM64 and hardware-accelerated x64 |
+| IMDb and TMDB | Dataset cache and integrity checks, rating matcher and API cache, Windows user-protected credentials | Live IMDb download/reopen and offline TMDB matching passed | Real credential lifecycle and authenticated TMDB request from Windows |
+| Portable backups | Versions 1–3, native pickers, preview, conflict resolution and atomic merge | Actual Swift-to-.NET and .NET-to-Swift codec tests passed | Native pickers and import preview accessibility |
+| Preferences and localisation | WinUI controls, persisted app settings and five PRI resource variants | Settings round-trip and resource key/format validation passed | Native resource loading, visual language pass, Narrator, multi-monitor and DPI |
+| Release selection, MSIX and CI | Architecture-specific update check, two runner jobs, packaging, signature inspection and checksums | Offline update selection and NuGet audit passed. Both architectures’ development packages passed SignTool and completed the lifecycle in the initial run. The unchanged x64 lifecycle also passed with ReadyToRun packages in the Mac VM using a 1 GiB QEMU translation cache | Verify on x64 hardware and verify production signing |
+
+## Windows 11 execution status
+
+Two private QEMU guests ran headlessly on the Apple silicon development Mac. ARM64 uses Hypervisor Framework acceleration, and x64 uses QEMU software emulation. Both booted Microsoft Windows 11 26H2 installation media with a virtual TPM 2.0. These environments exercise the target CPU and OS architecture. Playback performance and GPU-dependent behaviour need separate hardware verification.
+
+| Check, 7–8 December 2026 | x64 | ARM64 |
+| --- | --- | --- |
+| Windows 11 guest setup | Windows 11 Enterprise Evaluation 26H2, build 26300.9457, booted to the desktop from the guest NVMe disk. | Windows 11 Pro 26H2, build 26300.9457, reached the desktop with Secure Boot firmware and a virtual TPM using UTM’s QEMU build. |
+| Native WinUI compile | Passed the WinUI Debug build with the portable x64 .NET SDK 10.0.402. Zero warnings and errors. | Passed the WinUI Debug build with .NET SDK 10.0.402. Zero warnings and errors. |
+| Desktop UI Automation | Passed Discover, Watchlist, Watch Next and Continue Watching with the fixture profile. | Passed the same fixture. |
+| Tubi video playback | Passed guest film playback and local resume in WebView2. The timeline advanced from 75.0 s to 99.0 s at 854 × 480. The software-emulated session reported 154 additional dropped frames over that interval. Continue Watching saved approximately 105 s, and playback reopened and advanced from the saved position. | Passed guest film playback and local resume in WebView2. The timeline advanced from 30.2 s to 50.4 s at 854 × 480 with zero reported dropped frames. The title recorded a position in Continue Watching and resumed from it. |
+| Signed MSIX installation | Passed. Windows registered signed 1.17.1.0 and launched the accessible fixture. The package was built and signed on ARM64 Windows after the x64 guest restarted during packaging. | Passed. Windows registered the signed development package 1.17.1.0 and launched the accessible fixture. |
+| Signed MSIX upgrade | Passed with a longer window-creation deadline in the emulated guest. Signed 1.17.2.0 upgraded in place, preserved all three saved-data hashes and relaunched the accessible fixture. | Passed. Signed 1.17.2.0 upgraded in place, preserved library, settings and playback-position file hashes, and relaunched the fixture. |
+| Signed MSIX uninstall | Passed. The x64 test package registration was removed. | Passed. The ARM64 test package registration was removed. |
+
+Both architecture pairs passed SignTool trust verification with isolated development certificates. Each upgrade package used the same source with a higher manifest version. The final x64 run allowed 120 seconds for window creation in a guest-only copy of the probe. The final run recorded no forced exits. Earlier runs reported app-close failures and the standard 30-second window-creation timeout. The repository probe retains its standard deadline. See [Progress](PROGRESS.md) for the test totals and [Testing](TESTING.md) for the executable checks.
+
+## Hardware-accelerated Windows 11 x64 retest
+
+The 8 December 2026 retest stayed on the development Mac. The local preflight matched the signed x64 packages to their SHA-256 files and verified the x64 executables, development signer and worktree build inputs. Hardware results still require an isolated Windows 11 x64 desktop on Intel or AMD hardware.
+
+| Check | Status | Evidence to record on the target desktop |
+| --- | --- | --- |
+| Signed MSIX install, upgrade and uninstall | NOT RUN | Run the standard repository probe with versions 1.17.1.0 and 1.17.2.0. Record both accessible launches, preserved data hashes and removal of the test registration. |
+| Live playback performance | NOT RUN | Record the Windows and WebView2 versions, graphics adapter, decode acceleration, playback resolution, and total and dropped frames over a measured interval in the signed-out catalogue. |
+| Live captions | NOT RUN | Select captions on a title with an available track. Verify visible cue text during playback and after a seek, then verify that turning captions off hides the cues. |
+
+## Mac-local x64 retest, 8 December 2026
+
+- **Standard signed MSIX probe.** The Windows 11 26H2 guest confirmed that both probe scripts matched the worktree hashes. Signed 1.17.1.0 registered. The probe ended with its app-close error before the upgrade. After cleanup, Windows reported zero Tubi Desk registrations and the temporary signing certificate was absent. The follow-up below records what happened before the app-close error.
+- **Live playback performance in software emulation.** *Invasion of the Body Snatchers* (1978) played in the signed-out UK catalogue. WebView2 reported 854 × 480 and no media errors. Over 22.7 s of wall time, the film advanced from 55.7 s to 78.1 s and the player counted 216 dropped frames out of 535. The guest used the Microsoft Basic Display Adapter. WebView2 reported Edge major version 152.
+- **Live captions.** The Tubi player offered English and Español. English cues rendered during playback and after seeking with the timeline. Selecting Off hid the cue on the same paused scene. Spanish cue rendering was not checked.
+
+### x64 launch and close diagnosis
+
+A diagnostic copy of the probe exposed the error that preceded cleanup. The packaged process had no main window after the 30-second launch allowance. `CloseMainWindow()` returned false, and the five-second wait failed because the process had received no close message. The cleanup exception replaced the launch exception in the standard probe. With a window present, the original and instrumented packages closed in 2.6 s and 2.0 s respectively. The instrumented app completed its managed cleanup in about 0.12 s. Windows also logged an access violation in a separate PowerShell probe process in the earlier emulation configuration.
+
+A second run used the original signed packages and the verified repository probe on QEMU 11.1.4 with four Haswell-v2 vCPUs and a 256 MiB translation cache. It returned the same app-close error before the upgrade completed. The probe retained its 30-second window-creation deadline and five-second close deadline.
+
+A separately signed diagnostic build on QEMU 11.1.4 reached the app constructor 33.6 s after process creation and exposed a main window after 54.3 s. The window XAML initialised in 2.1 s. After the accessible fixture completed, the process closed normally in 3.25 s. This run timed startup separately and does not count as a pass of the standard lifecycle.
+
+The Microsoft Defender performance recording showed a 124.4 s file scan of the newly staged diagnostic MSIX. The scan overlapped the entire 54.3 s launch. The recording also showed Defender scans of installed runtime and app assemblies during startup, including a 7.0 s trust check of `Microsoft.Windows.SDK.NET.dll`. These measurements describe the Mac VM.
+
+Reusing the checksum-verified archives and waiting for Defender activity to settle before invoking the unchanged probe also returned the app-close error. Defender real-time protection stayed active. Cleanup confirmed zero package registrations, zero app processes and removal of the temporary signing certificate.
+
+A comparison used temporary Defender exclusions for the two verified Tubi QA package installation folders in the disposable guest. The unchanged probe still returned the app-close error. Both exclusions were removed and real-time protection was confirmed active after the comparison.
+
+The original pair and unchanged probe also failed after rebooting the guest at normal macOS scheduling priority. The preflight measured 5.95 s of Defender CPU time over 6.04 s at launch of the probe. That retest ended in **FAIL**. The earlier pass with the longer window-creation allowance is recorded separately.
+
+### Startup changes and x64 retest
+
+The native shell defers creation of the WebView2 control until the first browser visit and creates the shared HTTP client on first use. The package takes the WinUI component of Windows App SDK 2.7.0. The signed x64 baseline shrank from 93.7 MiB to 68.1 MiB and still carried the WinUI and .NET binaries. The ARM64 Release MSIX build and archive inspection also passed. The packaging environment lacks the optional symbol package tool.
+
+Two runs of the unchanged x64 probe still reported the close error with the smaller package, even after Defender activity subsided. Separate measurements with the follow-up signed baseline found first-window times of 62.19 s while the ARM64 build guest was active and 43.60 s on a repeat. The repeat reached accessible Discover after 80.50 s. Both window measurements exceed the probe’s 30 s window-creation allowance.
+
+The repeated diagnostic opened Browse Tubi and the public page rendered in the deferred WebView2 control. The document locator in the diagnostic did not return a matching UI Automation element. This is visual navigation evidence.
+
+ReadyToRun precompiles the app, WinUI and Windows SDK managed assemblies for x64 Release MSIX builds. SignTool verified both x64 packages and the guest verified both archive and probe checksums. The unchanged lifecycle still failed on the 256 MiB translation cache. QEMU reported 22 additional translation-cache flushes over a 73 s interval during that run. Cleanup removed both the package registration and the temporary certificate.
+
+#### Standard x64 lifecycle result
+
+**PASS** on 8 December 2026. Windows 11 26H2 build 26300.9457 ran in QEMU 11.1.4 with four Haswell-v2 vCPUs and a 1 GiB translation cache. The same ReadyToRun package pair and probe hashes matched the earlier 256 MiB run. Defender real-time protection stayed active. The cache telemetry recorded eight flushes across the 160 s sample spanning the passing lifecycle.
+
+| Check | Result |
+| --- | --- |
+| Signed install | 1.17.1.0 registered and opened the accessible test fixture within the standard launch allowance. |
+| Signed upgrade | 1.17.2.0 upgraded in place. The library, settings and playback-position file hashes matched and the accessible fixture relaunched. |
+| Normal close | Both app exits satisfied the unchanged probe’s five-second check. |
+| Signed uninstall and cleanup | The probe reported `Uninstall passed`. Windows confirmed zero app registrations, zero app processes and removal of the temporary signing certificate. |
+
+The passing configuration is the software-emulated x64 guest on the Mac. Physical x64 launch and GPU-dependent performance remain pending.
+
+#### Five cold launches of signed x64 1.17.1.0, 8–9 December 2026
+
+All five launches used the same ReadyToRun baseline as the passing lifecycle. The installed MSIX matched SHA-256 `8ec6131a6741413b514bdc5f525cbdd8f99887748157f5268a94a410376a006f`. Each run started with a clean Windows shutdown and a new QEMU process, retaining the package installation and fixture profile. The Mac ran QEMU 11.1.4 with four Haswell-v2 vCPUs, a 1 GiB translation cache and Windows 11 26H2 build 26300.9457. Microsoft Defender real-time protection was enabled for every run. Each launch began after Defender used less than one quarter of a CPU core over six seconds.
+
+The first window is the signed process’s first visible main window handle. Accessible Discover is the point at which Windows UI Automation found the visible, enabled **Browse Tubi** button and the visible **Film Night** pinned collection. Shell-to-window and shell-to-Discover include the time Windows spent starting the registered package.
+
+| Run | Guest boot (UTC) | Process to first window | Process to accessible Discover | Shell to first window | Shell to accessible Discover |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | 8 Dec 23:43:28 | 26.86 s | 39.01 s | 35.68 s | 47.83 s |
+| 2 | 8 Dec 23:48:00 | 8.96 s | 17.86 s | 15.22 s | 24.11 s |
+| 3 | 8 Dec 23:52:38 | 8.25 s | 19.33 s | 15.35 s | 26.43 s |
+| 4 | 8 Dec 23:57:10 | 8.63 s | 18.80 s | 15.70 s | 25.88 s |
+| 5 | 9 Dec 00:01:41 | 7.09 s | 17.65 s | 14.17 s | 24.73 s |
+| Median | | **8.63 s** | **18.80 s** | **15.35 s** | **25.88 s** |
+
+All five launches reached accessible Discover and closed normally. Run 1 had the longest times, with 35.68 s to the first window from the shell request and 26.86 s from process creation. These results describe the software-emulated x64 guest. The standard MSIX lifecycle result is recorded above.
+
+#### Native Trailer command on signed x64 1.17.1.0
+
+After the five timed launches, Windows UI Automation found and invoked the native **Trailer** button on the same installed package. The signed-out UK session opened each film through **Open Tubi Link**. A temporary guest-only WebView2 diagnostic verified the resulting Tubi page and sampled playback.
+
+| Film | Trailer result |
+| --- | --- |
+| *Wynonna Earp: Vengeance* (2024) | **PASS.** The native button opened Tubi trailer `600016981`. With autoplay off, pressing the player’s **Play** control started the 90.09 s clip. Playback advanced from 5.55 s to 13.01 s with no media error. The player counted 179 additional frames, including 61 dropped frames in software emulation. The Continue Watching file hash stayed the same and there was no trailer entry. |
+| *Invasion of the Body Snatchers* (1978) | **Navigation passed. Playback unavailable.** The native button opened Tubi trailer `480927`. Tubi displayed **Content Unavailable** and the page exposed no video element. |
+
+#### Native unavailable-trailer feedback, 9 December 2026
+
+Windows and macOS display **This trailer is currently unavailable on Tubi.** when the selected clip’s page shows Tubi’s unavailable badge. The shared detector confirms the trailer ID against the current and canonical URLs before reading the badge. The warning clears when navigating to another title.
+
+Windows tests used a newly built and development-signed x64 ReadyToRun MSIX, version 1.17.1.0, SHA-256 `9d9adf6f1ba5b2c1111321c5c77d5e598e852310cc7ece429115a9a42380a8ed`. SignTool verified the package and the Mac guest verified its checksum before installation. The Windows 11 26H2 guest (build 26300.9457) used the 1 GiB QEMU translation cache with Defender active.
+
+| Case | Signed Windows x64 result |
+| --- | --- |
+| *Invasion of the Body Snatchers* trailer `480927` | **PASS.** The native Trailer command opened the clip. Tubi reported **Content Unavailable** and exposed no video. Windows UI Automation read the native warning text. The warning cleared on opening the next film. |
+| *Wynonna Earp: Vengeance* trailer `600016981` | **PASS.** The native Trailer command opened the playable 90.09 s clip. With autoplay off, manual Play advanced it from 4.09 s to 9.65 s, with video frames advancing and no media error. The native warning stayed absent. The Continue Watching file hash stayed the same. |
+
+The ad-hoc signed macOS release bundle passed signature and resource verification. The Swift suite passed 124 tests, including both headless WebKit fixture cases and ordinary navigation to the same URL. The shared browser fixture suite passed seven tests, including the English, French and Spanish badge text.
+
+#### Live macOS VoiceOver verification, 9 December 2026
+
+The ad-hoc signed macOS 1.17.1 build 41 ran in an isolated ARM64 Tart clone on macOS 26.6.2 (25G83). Both films were opened in the app’s signed-out UK Tubi session and tested through its native **Trailer** button with VoiceOver active. The guest’s VoiceOver caption panel provided the announcement evidence.
+
+| Case | macOS result |
+| --- | --- |
+| *Invasion of the Body Snatchers* trailer `480927` | **PASS.** The app banner displayed **This trailer is currently unavailable on Tubi.** The caption panel showed one warning sequence, first visible 2.66 s after selecting **Trailer**. The native banner cleared on **Back**. The caption panel retained the last spoken line until the next focus announcement. The trace captured 142 samples over 34.36 s. |
+| *Wynonna Earp: Vengeance* trailer `600016981` | **PASS.** VoiceOver announced the trailer page. After pressing **Play**, the timeline advanced from 00:02 to 00:10 of the 01:30 clip. The native warning stayed absent and none of the 196 caption samples across 48.95 s contained the warning. |
+
+#### Live Windows ARM64 Narrator verification, 9 December 2026
+
+Windows 11 26H2 build 26300.9457 ran in the isolated ARM64 QEMU guest on the Mac with Defender real-time protection active. SignTool verified the development-signed ARM64 MSIX, version 1.17.1.0, SHA-256 `bde9ce45b2458b34c0485332159508a6e3e875c935663e54f5324ad7135435d6`. Both cases used the app’s native **Trailer** button and the signed-out UK Tubi catalogue. Narrator’s Speech Recap contained zero copies of the warning at baseline.
+
+| Case | Signed Windows ARM64 result |
+| --- | --- |
+| *Invasion of the Body Snatchers* trailer `480927` | **PASS.** Tubi displayed **Content Unavailable** and exposed no video. Windows UI Automation read the native **This trailer is currently unavailable on Tubi.** warning. Speech Recap gained exactly one copy of that warning. The warning bar cleared when the next film opened. |
+| *Wynonna Earp: Vengeance* trailer `600016981` | **PASS.** With autoplay off, pressing **Play** advanced the 90.09 s clip from 0.48 s to 6.54 s. WebView2 counted 146 additional video frames with zero dropped frames in that interval. The native warning stayed absent, Speech Recap gained no further copy of the warning through navigation and playback, and the Continue Watching hash matched. |
+
+## Version 1.18.0 release verification, 9 December 2026
+
+Both final Windows ZIPs were built in the isolated ARM64 guest. Each archive matched its published SHA-256 and contained a native executable for its architecture. Each matching Windows 11 26H2 guest (build 26300.9457) launched the app directly from the verified ZIP extraction. Windows UI Automation found **Browse Tubi** and the fixture’s pinned **Film Night** view on both architectures. The x64 guest used software emulation on the Mac.
+
+In the ARM64 portable build, the native warning appeared for unavailable trailer `480927` and disappeared when the next film opened. Trailer `600016981` played without a warning. WebView2 reported the 90.09 s video advancing from 0.14 s to 4.17 s, with 96 additional frames and zero dropped frames in that interval.
+
+The x64 portable build confirmed both trailer cases on a repeat run after the first WebView2 diagnostic timed out. The native warning appeared for trailer `480927` and cleared on navigation. Trailer `600016981` played without a warning, advancing from 6.35 s to 13.54 s of the 90.09 s clip. WebView2 counted 173 additional video frames, including 61 dropped frames in software emulation.
+
+The public Windows downloads are unsigned portable ZIPs. The signed MSIX results, Narrator and VoiceOver results above used development builds. The [Windows screenshots](../../README.md#windows-screenshots) show the 1.18.0 release build.
+
+The final Developer ID-signed, notarised macOS ZIP passed Gatekeeper, ticket and packaged-resource verification. The isolated macOS 26.6.2 guest upgraded from the published 1.17.1 ZIP to 1.18.0 (build 42). It preserved saved titles, Favourites, Collections and watched status across upgrade and relaunch. The test restored the original guest library.

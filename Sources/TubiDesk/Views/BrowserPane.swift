@@ -1,10 +1,22 @@
 import SwiftUI
 
 struct BrowserPane: View {
+    private struct TrailerRequest: Equatable {
+        let browser: ObjectIdentifier
+        let page: TubiSite.TitlePage
+        let revision: Int
+    }
+
     let browser: TubiBrowser
     let openInBrowser: (URL) -> Void
 
+    private var trailerRequest: TrailerRequest? {
+        browser.trailerPage.map { TrailerRequest(browser: ObjectIdentifier(browser), page: $0,
+                                                  revision: browser.documentRevision) }
+    }
+
     var body: some View {
+        let request = trailerRequest
         ZStack(alignment: .top) {
             TubiWebView(browser: browser)
                 .opacity(browser.failure == nil ? 1 : 0)
@@ -41,6 +53,27 @@ struct BrowserPane: View {
             }
         }
         .background(DeskTheme.background)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if browser.showsUnavailableTrailer {
+                Label("This trailer is currently unavailable on Tubi.", systemImage: "exclamationmark.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(DeskTheme.surface)
+            }
+        }
+        .task(id: request) {
+            guard let request else { return }
+            while !Task.isCancelled && !browser.showsUnavailableTrailer {
+                if await browser.checkTrailerAvailability(request.page, revision: request.revision) {
+                    AccessibilityNotification.Announcement(
+                        String(localized: "This trailer is currently unavailable on Tubi.")
+                    ).post()
+                    return
+                }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            }
+        }
         .overlay(alignment: .top) {
             if browser.playerLayout == .floating {
                 Color.clear

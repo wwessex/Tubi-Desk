@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 
 CLI = Path(__file__).resolve().parents[2] / "scripts" / "post-release-smoke.py"
-RELEASES = "https://github.com/wwessex/Tubi-Desk-macOS/releases"
+RELEASES = "https://github.com/wwessex/Tubi-Desk/releases"
 EXPECTED_URL = RELEASES + "/tag/v1.5.0"
 
 
@@ -205,7 +205,8 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
 
         self.sha256 = hashlib.sha256(self.archive.read_bytes()).hexdigest()
 
-    def run_cli(self, browser_url, *, advance_browser_clock=False, checksum_contents=None, safari_diagnostics=None):
+    def run_cli(self, browser_url, *, advance_browser_clock=False, checksum_contents=None,
+                safari_diagnostics=None, press_status=0, press_opens_release=False):
         workspace = self.workspace
         checksum_args = []
         if checksum_contents is not None:
@@ -268,9 +269,28 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
                             test "$4" = 'AXButton'
                             test "$5" = 'View on GitHub'
                             printf '%s\\n' "$5" >> "$0.calls"
+                            if [ '{press_status}' -ne 0 ]; then
+                                if [ '{int(press_opens_release)}' -eq 1 ]; then touch "$0.clicked"; fi
+                                printf '%s\\n' 'Stub accessibility press failed.' >&2
+                                exit '{press_status}'
+                            fi
                             touch "$0.clicked" ;;
+                        front)
+                            if [ -f "$0.clicked" ]; then
+                                printf '%s\\n' 'Safari'
+                            else
+                                printf '%s\\n' 'Tubi Desk'
+                            fi ;;
+                        point)
+                            test "$4" = 'AXButton'
+                            test "$5" = 'View on GitHub'
+                            printf '%s\\n' '100 200' ;;
                         *) exit 2 ;;
                     esac ;;
+                guest-input)
+                    test "$2 $3 $4" = 'click 100 200'
+                    printf '%s\\n' 'guest click' >> "$0.calls"
+                    touch "$0.clicked" ;;
                 *) exit 2 ;;
             esac
             """), encoding="utf-8")
@@ -425,6 +445,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(report["expectedURL"], EXPECTED_URL)
         self.assertEqual(report["observedURL"], EXPECTED_URL)
+        self.assertEqual(report["viewOnGitHubMethod"], "accessibility press")
         self.assertNotIn("safariDiagnostics", report)
         self.assertEqual(report["checks"], {
             "Test build": "PASS",
@@ -440,6 +461,44 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         )
         self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
         self.assertFalse(self.guest.with_suffix(".backup").exists())
+
+    def test_rejected_accessibility_press_clicks_the_button_and_verifies_the_release(self):
+        result, report_path = self.run_cli(EXPECTED_URL, press_status=7)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["viewOnGitHubMethod"], "guest click")
+        self.assertEqual(report["observedURL"], EXPECTED_URL)
+        self.assertEqual(report["checks"]["View on GitHub"], "PASS")
+        self.assertEqual(report["checks"]["Guest library restoration"], "PASS")
+        self.assertEqual(
+            self.guest.with_suffix(".calls").read_text(encoding="utf-8").splitlines(),
+            ["prepare-update", "launch", "View on GitHub", "guest click", "restore"],
+        )
+
+    def test_accessibility_error_after_navigation_verifies_the_release_without_a_second_click(self):
+        result, report_path = self.run_cli(EXPECTED_URL, press_status=7, press_opens_release=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["viewOnGitHubMethod"], "accessibility press")
+        self.assertEqual(report["observedURL"], EXPECTED_URL)
+        self.assertEqual(report["checks"]["View on GitHub"], "PASS")
+        self.assertEqual(report["checks"]["Guest library restoration"], "PASS")
+        self.assertEqual(
+            self.guest.with_suffix(".calls").read_text(encoding="utf-8").splitlines(),
+            ["prepare-update", "launch", "View on GitHub", "restore"],
+        )
+
+    def test_unavailable_accessibility_control_fails_without_clicking(self):
+        result, report_path = self.run_cli(EXPECTED_URL, press_status=6)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["error"], "Guest command failed (6). Stub accessibility press failed.")
+        self.assertEqual(report["checks"]["View on GitHub"], "FAIL")
+        self.assertEqual(report["checks"]["Guest library restoration"], "PASS")
+        self.assertEqual(
+            self.guest.with_suffix(".calls").read_text(encoding="utf-8").splitlines(),
+            ["prepare-update", "launch", "View on GitHub", "restore"],
+        )
 
     def test_matching_checksum_allows_guest_checks(self):
         result, report_path = self.run_cli(
@@ -495,6 +554,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.assertEqual(report["expectedTag"], "v1.5.0")
         self.assertEqual(report["expectedURL"], EXPECTED_URL)
         self.assertEqual(report["observedURL"], wrong_url)
+        self.assertEqual(report["browserWaitSeconds"], 25)
         self.assertEqual(report["browser"], "Safari")
         self.assertEqual(report["safariDiagnostics"], diagnostics)
         self.assertEqual(report["checks"], {

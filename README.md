@@ -4,16 +4,16 @@ Tubi Desk is an unofficial native desktop companion for Tubi. The macOS app uses
 
 ## Downloads
 
-| Platform | v1.18.1 download | Checksum |
+| Platform | v1.18.2 download | Checksum |
 | --- | --- | --- |
-| macOS 15 or later, Apple silicon | [Developer ID-signed and notarised ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-macOS-arm64.zip) | [macOS SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-macOS-arm64.zip.sha256) |
-| Windows 11 x64 | [x64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-x64.zip) | [Windows x64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-x64.zip.sha256) |
-| Windows 11 ARM64 | [ARM64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-arm64.zip) | [Windows ARM64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.1/Tubi-Desk-1.18.1-windows-arm64.zip.sha256) |
+| macOS 15 or later, Apple silicon | [Developer ID-signed and notarised ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.2/Tubi-Desk-1.18.2-macOS-arm64.zip) | [macOS SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.2/Tubi-Desk-1.18.2-macOS-arm64.zip.sha256) |
+| Windows 11 x64 | [x64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.2/Tubi-Desk-1.18.2-windows-x64.zip) | [Windows x64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.2/Tubi-Desk-1.18.2-windows-x64.zip.sha256) |
+| Windows 11 ARM64 | [ARM64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.2/Tubi-Desk-1.18.2-windows-arm64.zip) | [Windows ARM64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.18.2/Tubi-Desk-1.18.2-windows-arm64.zip.sha256) |
 
 ### Run the Windows preview
 
 1. Check **Settings → System → About → System type** for your architecture, then save the matching ZIP and SHA-256 file in the same folder.
-2. In PowerShell, go to that folder and run `Get-FileHash .\Tubi-Desk-1.18.1-windows-x64.zip -Algorithm SHA256` for x64 or `Get-FileHash .\Tubi-Desk-1.18.1-windows-arm64.zip -Algorithm SHA256` for ARM64. Compare the reported `Hash` with the first value in the matching `.sha256` file.
+2. In PowerShell, go to that folder and run `Get-FileHash .\Tubi-Desk-1.18.2-windows-x64.zip -Algorithm SHA256` for x64 or `Get-FileHash .\Tubi-Desk-1.18.2-windows-arm64.zip -Algorithm SHA256` for ARM64. Compare the reported `Hash` with the first value in the matching `.sha256` file.
 3. Extract the entire ZIP into a writable folder and run **TubiDesk.Windows.exe** from that folder.
 
 The Windows previews are unsigned portable builds. They include the .NET and Windows App SDK runtimes. Microsoft Edge WebView2 Evergreen must be available on the PC. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download)
@@ -178,8 +178,8 @@ The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose
 
 ### Install or update from the ZIP
 
-1. Save the Apple silicon ZIP and its matching checksum in the same folder. Use the [Downloads](#downloads) table for v1.18.1 or the **Assets** for the release you’re installing.
-2. In Terminal, go to that folder and run `shasum -a 256 -c Tubi-Desk-1.18.1-macOS-arm64.zip.sha256`. Use the matching checksum filename if you’re installing a different release. The ZIP should report `OK`.
+1. Save the Apple silicon ZIP and its matching checksum in the same folder. Use the [Downloads](#downloads) table for v1.18.2 or the **Assets** for the release you’re installing.
+2. In Terminal, go to that folder and run `shasum -a 256 -c Tubi-Desk-1.18.2-macOS-arm64.zip.sha256`. Use the matching checksum filename if you’re installing a different release. The ZIP should report `OK`.
 3. Quit Tubi Desk if it’s running, then double-click the ZIP in Finder to extract **Tubi Desk.app**.
 4. Drag the app into **Applications**, or into the folder where you keep your existing copy. Choose **Replace** if prompted, then open Tubi Desk.
 

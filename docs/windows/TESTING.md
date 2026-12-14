@@ -47,3 +47,35 @@ powershell.exe -NoProfile -Sta -File ./Windows/tests/TubiDesk.UI.Tests/MsixUpgra
 | Performance | Time cold launch to interactive Discover and first WebView2 paint. Sample CPU and working set at idle, then measure filter latency and scrolling with a large local library. Record Windows version, hardware, architecture and dataset size. |
 
 Record live results separately from the offline suite. See [Known limitations](KNOWN_LIMITATIONS.md) for the current verification state.
+
+### Verify a published update
+
+Run the post-release smoke check in each isolated Windows 11 x64 and ARM64 guest. Close Tubi Desk and start with the target release page closed in the guest browser so the check can observe it open from **View on GitHub**. Use Windows PowerShell in STA mode.
+
+```powershell
+powershell.exe -NoProfile -Sta -File ./Windows/tests/TubiDesk.UI.Tests/PostReleaseSmoke.ps1 -BaselineTag v1.18.1 -ExpectedTag v1.18.2 -IsolatedDesktop
+```
+
+The script runs **Help → Check for Updates…** from the published baseline. It checks the offered version, then waits for the exact release URL and the visible release tag in the foreground browser's active document. Both the baseline and update ZIP must match their published SHA-256 files and contain one root-level Tubi Desk executable of the expected version and native guest architecture. The script launches only the baseline. Supply `-BaselineSHA256` and `-ExpectedSHA256` to also check against independently approved hashes.
+
+The script prints its local report directory and saves the JSON results, downloaded ZIPs and screenshots there. It temporarily swaps out the guest's normal portable profile at `%LOCALAPPDATA%\TubiDesk`. On exit it restores the original profile and checks the library, settings and Continue Watching hashes.
+
+#### Recover an interrupted Windows run
+
+Confirm that the smoke-test PowerShell process has exited, then close Tubi Desk in the guest. Read `%LOCALAPPDATA%\TubiDeskPostReleaseSmoke\profile.lock` to find the run directory. Keep that lock in place while recovering so another run cannot start a profile swap.
+
+| State on disk | Recovery |
+| --- | --- |
+| The lock is empty or incomplete | The script writes the run path before moving the profile. Check the printed report directory or the run directories under `TubiDeskPostReleaseSmoke`. If you find a backup or marker for the interrupted run, use its row below. If the interruption occurred before either was created, leave the live profile as it is. If the run cannot be identified and the state is unclear, preserve the lock and all folders. |
+| The run contains `original-profile` | The original profile is in that backup. If `%LOCALAPPDATA%\TubiDesk` exists, move it to an unused path inside the run directory to preserve the temporary data. Then move `original-profile` back to `%LOCALAPPDATA%\TubiDesk`. If `test-profile` already exists, keep it and use a different unused path for any temporary profile still in place. |
+| The run contains `no-original-profile` and no backup | The guest had no portable profile. If `%LOCALAPPDATA%\TubiDesk` exists, move it to an unused path inside the run directory. If the live path is already absent, the original state is already restored. |
+| The run has no backup or marker and the live profile exists | The interruption occurred before the original was moved or after it was moved back. Leave the live profile in place. If `test-profile` exists, keep that snapshot of the temporary profile. |
+| The live profile, backup and marker are all absent | If the run had yet to swap the profile, leave the live path absent. If evidence shows that a swap occurred, keep the lock and run directory for diagnosis. |
+
+Verify the resulting live profile or its intended absence before removing `profile.lock`. Retain the run directory if any move fails or the live state remains unclear.
+
+Run the offline checksum, executable and profile-recovery tests in the guest with Tubi Desk closed.
+
+```powershell
+powershell.exe -NoProfile -File ./Windows/tests/TubiDesk.UI.Tests/PostReleaseSupport.Tests.ps1
+```

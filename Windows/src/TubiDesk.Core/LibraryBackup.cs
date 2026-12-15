@@ -14,7 +14,8 @@ public sealed record BackupDocument(
     string Format, int Version, ImmutableArray<SavedTitle> Titles,
     ImmutableArray<Collection> Collections, ImmutableArray<SavedView> SavedViews,
     [property: JsonPropertyName("watchNextTitleIDs")] ImmutableArray<string>? Queue,
-    [property: JsonPropertyName("viewingDiary")] ImmutableArray<Viewing>? Diary)
+    [property: JsonPropertyName("viewingDiary")] ImmutableArray<Viewing>? Diary,
+    ImmutableArray<ContinueWatchingBackupEntry>? ContinueWatching = null)
 {
     [JsonIgnore] public LibrarySnapshot Snapshot => new(Titles, Collections, SavedViews, Queue ?? [], Diary ?? []);
 }
@@ -44,7 +45,8 @@ public static class LibraryBackup
             RespectRequiredConstructorParameters = true,
             AllowDuplicateProperties = false,
             WriteIndented = true,
-            Converters = { new SwiftDateConverter(), new BackupEnumConverter<TitleKind>(), new BackupEnumConverter<WatchlistSort>() }
+            Converters = { new SwiftDateConverter(), new BackupEnumConverter<TitleKind>(),
+                new BackupEnumConverter<WatchlistSort>(), new BackupEnumConverter<BackupPlaybackState>() }
         };
         return options;
     }
@@ -78,12 +80,19 @@ public static class LibraryBackup
             if (root.GetProperty("format").GetString() != Format)
                 throw new BackupException(BackupFailure.Invalid);
             int version = root.GetProperty("version").GetInt32();
-            if (version is < 1 or > 3)
+            if (version is < 1 or > 4)
                 throw new BackupException(BackupFailure.Unsupported);
-            ImmutableArray<T> Read<T>(string key) => root.GetProperty(key).Deserialize<ImmutableArray<T>>(Json);
+            ImmutableArray<T> Read<T>(string key)
+            {
+                var array = root.GetProperty(key);
+                return array.ValueKind == JsonValueKind.Array ? array.Deserialize<ImmutableArray<T>>(Json)
+                    : throw new BackupException(BackupFailure.Invalid);
+            }
             var backup = new BackupDocument(Format, version, Read<SavedTitle>("titles"), Read<Collection>("collections"),
                 Read<SavedView>("savedViews"), version >= 2 ? Read<string>("watchNextTitleIDs") : null,
-                version == 3 ? Read<Viewing>("viewingDiary") : null);
+                version >= 3 ? Read<Viewing>("viewingDiary") : null,
+                version == 4 ? ContinueWatchingBackupEntry.Positions(Read<ContinueWatchingBackupEntry>("continueWatching"))
+                    .Select(ContinueWatchingBackupEntry.FromPosition).ToImmutableArray() : null);
             Validate(backup.Snapshot);
             return backup;
         }
@@ -94,11 +103,21 @@ public static class LibraryBackup
         }
     }
 
-    public static byte[] Encode(LibrarySnapshot library)
+    public static byte[] Encode(LibrarySnapshot library, ImmutableArray<PlaybackPosition>? continueWatching = null)
     {
         Validate(library);
-        var backup = new BackupDocument(Format, library.Diary.IsEmpty ? 2 : 3, library.Titles,
-            library.Collections, library.SavedViews, library.Queue, library.Diary.IsEmpty ? null : library.Diary);
+        ImmutableArray<ContinueWatchingBackupEntry>? progress = null;
+        if (continueWatching is { } positions)
+        {
+            if (positions.IsDefault)
+                throw new BackupException(BackupFailure.Invalid);
+            var entries = positions.Select(ContinueWatchingBackupEntry.FromPosition).ToImmutableArray();
+            _ = ContinueWatchingBackupEntry.Positions(entries);
+            progress = entries;
+        }
+        int version = progress is not null ? 4 : (library.Diary.IsEmpty ? 2 : 3);
+        var backup = new BackupDocument(Format, version, library.Titles,
+            library.Collections, library.SavedViews, library.Queue, version >= 3 ? library.Diary : null, progress);
         var data = JsonSerializer.SerializeToUtf8Bytes(backup, Json);
         if (data.Length > MaximumBytes)
             throw new BackupException(BackupFailure.TooLarge);
@@ -142,6 +161,15 @@ public static class LibraryBackup
 
     private static bool ValidReferences(ImmutableArray<string> ids, HashSet<string> known) =>
         !ids.IsDefault && ids.Distinct(StringComparer.Ordinal).Count() == ids.Length && ids.All(known.Contains);
+
+    public static ContinueWatchingMergePlan PreviewContinueWatching(ImmutableArray<PlaybackPosition> local,
+        BackupDocument backup, IReadOnlySet<string>? useBackupPositions = null)
+    {
+        var incoming = backup.Version == 4
+            ? ContinueWatchingBackupEntry.Positions(backup.ContinueWatching ?? throw new BackupException(BackupFailure.Invalid))
+            : [];
+        return new ContinueWatchingMergePlan(local, incoming, useBackupPositions);
+    }
 
     public static MergePreview Preview(LibrarySnapshot local, BackupDocument incoming)
     {

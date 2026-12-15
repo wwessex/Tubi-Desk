@@ -158,7 +158,11 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadOptionalDataAsync()
     {
-        try { await services.Playback.LoadAsync(closing.Token); }
+        try
+        {
+            await services.Playback.LoadAsync(closing.Token);
+            playbackReady = true;
+        }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         { Notify(T("Could not read Continue Watching."), InfoBarSeverity.Warning); }
         try

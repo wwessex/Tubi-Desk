@@ -344,3 +344,27 @@
 "Mark Episode Finished" = "Marquer l’épisode comme terminé";
 "The next episode could not be verified. Your progress is saved." = "Impossible de vérifier l’épisode suivant. Votre progression est enregistrée.";
 "Continue Watching Actions" = "Actions de la reprise";
+
+/* Continue Watching in library backup dialogs */
+"Back Up Library" = "Sauvegarder la bibliothèque";
+"Continue" = "Continuer";
+"Include Continue Watching" = "Inclure Reprendre la lecture";
+"Continue Watching could not be opened." = "Impossible d’ouvrir Reprendre la lecture.";
+"There is no saved Continue Watching progress." = "Aucune progression de lecture enregistrée.";
+"The backup will include saved titles, playback positions and dismissed suggestions when this option is selected." = "Cette option inclut les titres enregistrés, les positions de lecture et les suggestions masquées dans la sauvegarde.";
+"Review checkpoint conflicts" = "Vérifier les conflits de progression";
+"Restore Continue Watching" = "Restaurer Reprendre la lecture";
+"Continue Watching restored." = "Progression de lecture restaurée.";
+"%lld film positions to add. %lld episode positions to add." = "%lld positions de films à ajouter. %lld positions d’épisodes à ajouter.";
+"%lld finished episodes to add. %lld dismissals to apply." = "%lld épisodes terminés à ajouter. %lld suggestions à masquer.";
+"%lld already present. %lld conflicts kept. %lld backup positions chosen." = "%lld déjà présentes. %lld positions locales conservées. %lld positions de la sauvegarde choisies.";
+"On this device · %@" = "Sur cet appareil · %@";
+"In the backup · %@" = "Dans la sauvegarde · %@";
+"Position for %@" = "Position de %@";
+"Keep This Device’s Position (%@)" = "Garder la position de cet appareil (%@)";
+"Use Backup Position (%@)" = "Utiliser la position de la sauvegarde (%@)";
+"Finished" = "Terminé";
+"Suggestion dismissed" = "Suggestion masquée";
+"Your Continue Watching progress changed. Review the updated preview." = "Votre progression a changé. Vérifiez le nouvel aperçu.";
+"There are no library changes to merge." = "Aucune modification à fusionner dans la bibliothèque.";
+"Library backup merged." = "Sauvegarde de la bibliothèque fusionnée.";

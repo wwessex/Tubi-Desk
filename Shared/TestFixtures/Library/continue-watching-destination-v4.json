@@ -1,0 +1,23 @@
+{
+  "format": "tubi-desk-library",
+  "version": 4,
+  "titles": [],
+  "collections": [],
+  "savedViews": [],
+  "watchNextTitleIDs": [],
+  "viewingDiary": [],
+  "continueWatching": [
+    {"titleID":"movies/5100","url":"https://tubitv.com/en-gb/movies/5100/fixture","name":"Local film","positionSeconds":130,"durationSeconds":5400,"state":"inProgress"},
+    {"titleID":"tv-shows/5100","url":"https://tubitv.com/en-gb/tv-shows/5100/fixture","name":"Current rewatch","positionSeconds":70,"durationSeconds":1800,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":1}},
+    {"titleID":"tv-shows/5101","url":"https://tubitv.com/en-gb/tv-shows/5101/fixture","name":"Local finished","positionSeconds":1801,"durationSeconds":1801,"state":"finished","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":2}},
+    {"titleID":"tv-shows/5102","url":"https://tubitv.com/en-gb/tv-shows/5102/fixture","name":"Local dismissal","positionSeconds":1802,"durationSeconds":1802,"state":"dismissed","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":3}},
+    {"titleID":"tv-shows/5103","url":"https://tubitv.com/en-gb/tv-shows/5103/fixture","name":"Local finished with incoming active","positionSeconds":1803,"durationSeconds":1803,"state":"finished","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":4}},
+    {"titleID":"tv-shows/5104","url":"https://tubitv.com/en-gb/tv-shows/5104/fixture","name":"Local dismissal with incoming active","positionSeconds":1804,"durationSeconds":1804,"state":"dismissed","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":5}},
+    {"titleID":"tv-shows/5105","url":"https://tubitv.com/en-gb/tv-shows/5105/fixture","name":"Shared position","positionSeconds":100,"durationSeconds":1805,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":6}},
+    {"titleID":"tv-shows/5106","url":"https://tubitv.com/en-gb/tv-shows/5106/fixture","name":"Shared finish","positionSeconds":1806,"durationSeconds":1806,"state":"finished","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":7}},
+    {"titleID":"tv-shows/5107","url":"https://tubitv.com/en-gb/tv-shows/5107/fixture","name":"Shared dismissal","positionSeconds":1807,"durationSeconds":1807,"state":"dismissed","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":8}},
+    {"titleID":"tv-shows/5108","url":"https://tubitv.com/en-gb/tv-shows/5108/fixture","name":"Another active episode","positionSeconds":160,"durationSeconds":1808,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":9}},
+    {"titleID":"tv-shows/5109","url":"https://tubitv.com/en-gb/tv-shows/5109/fixture","name":"Local episode checkpoint","positionSeconds":800,"durationSeconds":1809,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":10}},
+    {"titleID":"movies/5200","url":"https://tubitv.com/en-gb/movies/5200/fixture","name":"Local-only film","positionSeconds":200,"durationSeconds":5000,"state":"inProgress"}
+  ]
+}

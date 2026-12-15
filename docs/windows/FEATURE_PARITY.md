@@ -223,3 +223,14 @@ The isolated macOS 26.6.2 ARM64 and Windows 11 ARM64 guests used a disposable De
 | Windows 11 ARM64 with Narrator | Tab reached **Actions for Degrassi High**. The arrow keys opened **Other episodes in progress** and reached the alternate episode’s **Resume on Tubi** command. | Focus stayed on **Actions for Degrassi High** when the menu closed and the catalogue updated. A second run kept focus on the primary button across the **Resume on Tubi** to **Open Next Episode** change. Speech Recap recorded the disclosure, the alternate episode and the updated primary action. |
 
 SwiftUI now keeps the primary button’s identity across label changes. WinUI updates the existing Continue Watching list items and action controls when catalogue results arrive.
+
+## Continue Watching library backups, 15 December 2026
+
+Local development builds used the shared backup fixtures and separate guest test data. Tab reached the unchecked export option in both guests, and Space selected it. Each guest wrote a v4 JSON file with three progress records. The restore kept the destination film at 130 seconds and replaced the selected episode’s position and duration with 180 and 1,889 seconds. The finished episode adopted the backup’s dismissed state.
+
+| Guest | Keyboard and screen reader | Restore result |
+| --- | --- | --- |
+| macOS 26.6.2 ARM64, Tart and VoiceOver | Tab reached the conflicts disclosure and the individual episode choice. VoiceOver captions identified the checked export option and spoke **Use Backup Position** with the time. After restore, VoiceOver identified **Done**, which had keyboard focus. | A progress-only backup applied through **Restore Continue Watching**. A separate **Merge Library** run preserved the restored progress. A version 3 file opened the library-only preview. |
+| Windows 11 ARM64 build 26300, QEMU and Narrator | Tab and Space reached the conflicts and the episode choice. Narrator Speech Recap recorded the export option before and after selecting it, both checkpoint choices, and **Continue Watching restored**. | Restoring progress wrote only the progress file and moved focus to **Merge Library**. Merging the library added three titles and moved focus to **Done**. The development app used a dedicated test profile. |
+
+The macOS guest library was restored after verifying its saved file hashes. Both guests were stopped after testing.

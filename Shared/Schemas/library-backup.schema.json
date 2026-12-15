@@ -5,7 +5,7 @@
   "required": ["format", "version", "titles", "collections", "savedViews"],
   "properties": {
     "format": { "const": "tubi-desk-library" },
-    "version": { "enum": [1, 2, 3] },
+    "version": { "enum": [1, 2, 3, 4] },
     "titles": { "type": "array", "items": { "$ref": "#/$defs/title" } },
     "collections": { "type": "array", "items": { "$ref": "#/$defs/collection" } },
     "savedViews": { "type": "array", "items": { "$ref": "#/$defs/view" } },
@@ -13,8 +13,15 @@
     "viewingDiary": { "type": "array", "items": { "$ref": "#/$defs/viewing" } }
   },
   "allOf": [
-    { "if": { "properties": { "version": { "enum": [2, 3] } } }, "then": { "required": ["watchNextTitleIDs"] } },
-    { "if": { "properties": { "version": { "const": 3 } } }, "then": { "required": ["viewingDiary"] } }
+    { "if": { "properties": { "version": { "enum": [2, 3, 4] } } }, "then": { "required": ["watchNextTitleIDs"] } },
+    { "if": { "properties": { "version": { "enum": [3, 4] } } }, "then": { "required": ["viewingDiary"] } },
+    {
+      "if": { "properties": { "version": { "const": 4 } } },
+      "then": {
+        "required": ["continueWatching"],
+        "properties": { "continueWatching": { "type": "array", "items": { "$ref": "#/$defs/progress" } } }
+      }
+    }
   ],
   "$defs": {
     "titleID": { "type": "string", "pattern": "^(movies|series|tv-shows)/[0-9]+$" },
@@ -69,6 +76,38 @@
           }
         }
       }
+    },
+    "progress": {
+      "type": "object",
+      "required": ["titleID", "url", "name", "positionSeconds", "durationSeconds", "state"],
+      "properties": {
+        "titleID": { "type": "string", "pattern": "^(movies|tv-shows)/[0-9]+$" },
+        "url": { "$ref": "#/$defs/url" },
+        "name": { "$ref": "#/$defs/name" },
+        "positionSeconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+        "durationSeconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+        "state": { "enum": ["inProgress", "finished", "dismissed"] },
+        "releaseYear": { "$ref": "#/$defs/year" },
+        "episode": {
+          "type": ["object", "null"],
+          "properties": {
+            "seriesName": { "anyOf": [{ "$ref": "#/$defs/name" }, { "type": "null" }] },
+            "seasonNumber": { "type": ["integer", "null"], "minimum": 0, "maximum": 999 },
+            "episodeNumber": { "type": ["integer", "null"], "minimum": 1, "maximum": 9999 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "titleID": { "pattern": "^movies/" } } },
+          "then": { "properties": { "state": { "const": "inProgress" }, "episode": { "type": "null" } } },
+          "else": { "required": ["episode"], "properties": { "episode": { "type": "object" } } }
+        },
+        {
+          "if": { "properties": { "state": { "const": "inProgress" } } },
+          "then": { "properties": { "positionSeconds": { "minimum": 5 } } }
+        }
+      ]
     },
     "viewing": {
       "type": "object",

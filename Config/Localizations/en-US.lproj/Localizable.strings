@@ -20,3 +20,28 @@
 "Your Watch Next queue stays in its current order." = "Your Watch Next queue stays in its current order.";
 "Your existing Watch Next order stays in place. Missing titles are appended in backup order." = "Your existing Watch Next order stays in place. Missing titles are appended in backup order.";
 "This backup uses an older format. Your current Watch Next queue stays in place." = "This backup uses an older format. Your current Watch Next queue stays in place.";
+
+/* Continue Watching in library backup dialogs */
+"Back Up Library" = "Back Up Library";
+"Continue" = "Continue";
+"Include Continue Watching" = "Include Continue Watching";
+"Continue Watching could not be opened." = "Continue Watching could not be opened.";
+"There is no saved Continue Watching progress." = "There is no saved Continue Watching progress.";
+"The backup will include saved titles, playback positions and dismissed suggestions when this option is selected." = "The backup will include saved titles, playback positions and dismissed suggestions when this option is selected.";
+"Review checkpoint conflicts" = "Review checkpoint conflicts";
+"Restore Continue Watching" = "Restore Continue Watching";
+"Continue Watching restored." = "Continue Watching restored.";
+"%lld film positions to add. %lld episode positions to add." = "%lld film positions to add. %lld episode positions to add.";
+"%lld finished episodes to add. %lld dismissals to apply." = "%lld finished episodes to add. %lld dismissals to apply.";
+"%lld already present. %lld conflicts kept. %lld backup positions chosen." = "%lld already present. %lld conflicts kept. %lld backup positions chosen.";
+"On this device · %@" = "On this device · %@";
+"In the backup · %@" = "In the backup · %@";
+"Position for %@" = "Position for %@";
+"Keep This Device’s Position (%@)" = "Keep This Device’s Position (%@)";
+"Use Backup Position (%@)" = "Use Backup Position (%@)";
+"Finished" = "Finished";
+"Suggestion dismissed" = "Suggestion dismissed";
+"%@ of %@" = "%@ of %@";
+"Your Continue Watching progress changed. Review the updated preview." = "Your Continue Watching progress changed. Review the updated preview.";
+"There are no library changes to merge." = "There are no library changes to merge.";
+"Library backup merged." = "Library backup merged.";

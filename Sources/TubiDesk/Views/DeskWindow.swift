@@ -14,7 +14,8 @@ struct DeskWindow: View {
         case quickOpen
         case newCollection
         case renameCollection(TitleCollection)
-        case restoreLibrary(LibraryBackup, LibraryBackup.MergePlan, filename: String)
+        case backupLibrary
+        case restoreLibrary(LibraryBackup, LibraryBackup.MergePlan, ContinueWatchingMergePlan?, filename: String)
 
         var id: String {
             switch self {
@@ -22,6 +23,7 @@ struct DeskWindow: View {
             case .quickOpen: "quickOpen"
             case .newCollection: "newCollection"
             case .renameCollection(let collection): collection.id.uuidString
+            case .backupLibrary: "backupLibrary"
             case .restoreLibrary: "restoreLibrary"
             }
         }
@@ -57,6 +59,8 @@ struct DeskWindow: View {
     @State private var presentsLibraryExporter = false
     @State private var presentsLibraryImporter = false
     @State private var libraryBackupBusy = false
+    @State private var pendingLibraryExport: Bool?
+    @State private var continueWatchingRestoreRevision = 0
     @State private var pendingCollectionDeletion: TitleCollection?
     @State private var pendingTitleRemoval: SavedTitle?
     @State private var catalogueDetails: (id: String, details: TubiTitleDetails)?
@@ -65,7 +69,7 @@ struct DeskWindow: View {
 
     var body: some View {
         windowWithNavigation
-        .sheet(item: $editor) { item in
+        .sheet(item: $editor, onDismiss: prepareLibraryExporter) { item in
             editorSheet(for: item)
         }
         .fileExporter(
@@ -187,8 +191,17 @@ struct DeskWindow: View {
             if let library {
                 QuickOpenPanel(library: library, open: openLibraryItem)
             }
-        case .restoreLibrary(let backup, let plan, let filename):
-            LibraryBackupPreview(filename: filename, plan: plan) { expected in
+        case .backupLibrary:
+            LibraryBackupOptions(progressAvailable: continueWatching != nil,
+                                 hasProgress: continueWatching?.entries.isEmpty == false) { includeProgress in
+                pendingLibraryExport = includeProgress
+                editor = nil
+            }
+        case .restoreLibrary(let backup, let plan, let progress, let filename):
+            LibraryBackupPreview(filename: filename, plan: plan,
+                                 progressBackup: backup.continueWatching == nil ? nil : backup,
+                                 progressPlan: progress, currentProgress: { continueWatching?.entries },
+                                 restoreProgress: applyProgressRestore) { expected in
                 guard let library else { throw DeskError.libraryUnavailable }
                 return try library.merge(backup, expecting: expected)
             }
@@ -389,7 +402,7 @@ struct DeskWindow: View {
                     browse: { destination = .discover }
                 )
                 .id(ObjectIdentifier(browser))
-                .task {
+                .task(id: continueWatchingRestoreRevision) {
                     await fillMissingSeriesIDs(continueWatching)
                 }
             } else if let continueWatchingLoadError {
@@ -766,13 +779,26 @@ struct DeskWindow: View {
     }
 
     private func exportLibrary() {
-        guard let library else { return }
-        let backup = library.makeBackup()
+        editor = .backupLibrary
+    }
+
+    private func prepareLibraryExporter() {
+        guard let includeProgress = pendingLibraryExport, let library else { return }
+        pendingLibraryExport = nil
+        let snapshot = library.makeBackup()
+        let progress = includeProgress ? continueWatching?.entries : nil
+        if includeProgress && progress == nil {
+            operationError = DeskError.continueWatchingUnavailable.localizedDescription
+            return
+        }
         libraryBackupBusy = true
         Task {
             defer { libraryBackupBusy = false }
             do {
-                let data = try await Task.detached { try backup.encoded() }.value
+                let data = try await Task.detached {
+                    let backup = try progress.map { try snapshot.includingContinueWatching($0) } ?? snapshot
+                    return try backup.encoded()
+                }.value
                 libraryExport = LibraryBackupDocument(data: data)
                 presentsLibraryExporter = true
             } catch {
@@ -790,11 +816,24 @@ struct DeskWindow: View {
                 let url = try result.get()
                 let backup = try await Task.detached { try LibraryBackup.read(from: url) }.value
                 let plan = try library.previewMerge(backup)
-                editor = .restoreLibrary(backup, plan, filename: url.lastPathComponent)
+                let progress = try backup.continueWatching.flatMap { _ in
+                    try continueWatching.map { try backup.planContinueWatching(into: $0.entries) }
+                }
+                editor = .restoreLibrary(backup, plan, progress, filename: url.lastPathComponent)
             } catch {
                 operationError = error.localizedDescription
             }
         }
+    }
+
+    private func applyProgressRestore(_ plan: ContinueWatchingMergePlan) throws -> ContinueWatchingStore.RestoreResult {
+        guard let continueWatching else { throw DeskError.continueWatchingUnavailable }
+        let result = try continueWatching.applyRestore(plan)
+        if result == .applied {
+            nextEpisodeAction?.cancel()
+            continueWatchingRestoreRevision += 1
+        }
+        return result
     }
 
     private func openLibraryItem(_ id: QuickOpenSearch.Entry.ID) {
@@ -881,12 +920,13 @@ struct DeskWindow: View {
 }
 
 private enum DeskError: LocalizedError {
-    case invalidTubiLink, libraryUnavailable, browserUnavailable
+    case invalidTubiLink, libraryUnavailable, continueWatchingUnavailable, browserUnavailable
 
     var errorDescription: String? {
         switch self {
         case .invalidTubiLink: String(localized: "Enter an HTTPS link from tubitv.com.")
         case .libraryUnavailable: String(localized: "Your local library could not be opened.")
+        case .continueWatchingUnavailable: String(localized: "Continue Watching could not be opened.")
         case .browserUnavailable: String(localized: "macOS could not open a browser for this link.")
         }
     }

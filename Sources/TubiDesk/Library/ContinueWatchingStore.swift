@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-struct PlaybackPosition: Codable, Equatable, Identifiable {
-    enum Completion: String, Codable { case finished, dismissed }
+struct PlaybackPosition: Codable, Equatable, Identifiable, Sendable {
+    enum Completion: String, Codable, Sendable { case finished, dismissed }
 
     let url: URL
     let name: String
@@ -23,7 +23,7 @@ struct PlaybackPosition: Codable, Equatable, Identifiable {
         return Duration.seconds(seconds).formatted(.time(pattern: pattern).locale(locale))
     }
 
-    fileprivate var isValid: Bool {
+    var isValid: Bool {
         guard let kind = TubiSite.titlePage(for: url)?.kind,
               (kind == .film && episode == nil) || (kind == .episode && episode != nil),
               !name.isEmpty, (1...86_400).contains(duration) else { return false }
@@ -80,6 +80,8 @@ struct ContinueWatchingRow: Identifiable {
 @MainActor
 @Observable
 final class ContinueWatchingStore {
+    enum RestoreResult: Equatable { case applied, noChanges, previewChanged }
+
     private let fileURL: URL
     private(set) var entries: [PlaybackPosition]
     var positions: [PlaybackPosition] { entries.filter { $0.completion == nil } }
@@ -140,6 +142,14 @@ final class ContinueWatchingStore {
     func remove(id: String) throws {
         let remaining = entries.filter { $0.id != id }
         if remaining.count != entries.count { try save(remaining) }
+    }
+
+    func applyRestore(_ plan: ContinueWatchingMergePlan) throws -> RestoreResult {
+        try Task.checkCancellation()
+        guard entries == plan.baseline else { return .previewChanged }
+        guard plan.hasChanges else { return .noChanges }
+        try save(plan.result)
+        return .applied
     }
 
     private func save(_ updated: [PlaybackPosition]) throws {

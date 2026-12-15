@@ -86,6 +86,13 @@ public sealed class PlaybackStore(string path)
     public Task ClearAsync(string id, CancellationToken cancellation) =>
         EditAsync(positions => positions.RemoveAll(position => position.Page?.Id == id), cancellation);
 
+    public Task ApplyRestoreAsync(ContinueWatchingMergePlan plan, CancellationToken cancellation) => EditAsync(entries =>
+    {
+        if (!entries.SequenceEqual(plan.Baseline))
+            throw new BackupException(BackupFailure.PreviewChanged);
+        return plan.HasChanges ? plan.Result : entries;
+    }, cancellation);
+
     private async Task EditAsync(Func<ImmutableArray<PlaybackPosition>, ImmutableArray<PlaybackPosition>> edit,
         CancellationToken cancellation)
     {

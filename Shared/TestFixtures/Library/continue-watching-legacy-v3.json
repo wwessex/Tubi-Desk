@@ -1,0 +1,12 @@
+{
+  "format": "tubi-desk-library",
+  "version": 3,
+  "titles": [],
+  "collections": [],
+  "savedViews": [],
+  "watchNextTitleIDs": [],
+  "viewingDiary": [],
+  "continueWatching": [
+    {"titleID":"movies/5999","url":"https://tubitv.com/en-gb/movies/5999/fixture","name":"Extra field from an older format","positionSeconds":55,"durationSeconds":5400,"state":"inProgress"}
+  ]
+}

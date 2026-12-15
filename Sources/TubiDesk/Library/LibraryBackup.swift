@@ -52,7 +52,7 @@ struct LibraryBackup: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case format, version, titles, collections, savedViews, watchNextTitleIDs, viewingDiary
+        case format, version, titles, collections, savedViews, watchNextTitleIDs, viewingDiary, continueWatching
     }
 
     private let format: String
@@ -62,18 +62,20 @@ struct LibraryBackup: Codable, Sendable {
     let savedViews: [SavedView]
     let watchNextTitleIDs: [String]?
     let viewingDiary: [ViewingDiaryRecord]?
+    let continueWatching: [ContinueWatchingBackupEntry]?
 
     init(
         titles: [Title], collections: [Collection], savedViews: [SavedView], watchNextTitleIDs: [String],
-        viewingDiary: [ViewingDiaryRecord] = []
+        viewingDiary: [ViewingDiaryRecord] = [], continueWatching: [ContinueWatchingBackupEntry]? = nil
     ) {
         format = Self.formatName
-        version = viewingDiary.isEmpty ? 2 : 3
+        version = continueWatching != nil ? 4 : (viewingDiary.isEmpty ? 2 : 3)
         self.titles = titles
         self.collections = collections
         self.savedViews = savedViews
         self.watchNextTitleIDs = watchNextTitleIDs
-        self.viewingDiary = viewingDiary.isEmpty ? nil : viewingDiary
+        self.viewingDiary = version >= 3 ? viewingDiary : nil
+        self.continueWatching = continueWatching
     }
 
     init(from decoder: any Decoder) throws {
@@ -83,10 +85,16 @@ struct LibraryBackup: Codable, Sendable {
         version = try values.decode(Int.self, forKey: .version)
         switch version {
         case 1: watchNextTitleIDs = nil
-        case 2, 3: watchNextTitleIDs = try values.decode([String].self, forKey: .watchNextTitleIDs)
+        case 2...4: watchNextTitleIDs = try values.decode([String].self, forKey: .watchNextTitleIDs)
         default: throw LibraryBackupError.unsupportedVersion
         }
-        viewingDiary = version == 3 ? try values.decode([ViewingDiaryRecord].self, forKey: .viewingDiary) : nil
+        viewingDiary = version >= 3 ? try values.decode([ViewingDiaryRecord].self, forKey: .viewingDiary) : nil
+        if version == 4 {
+            let entries = try values.decode([ContinueWatchingBackupEntry].self, forKey: .continueWatching)
+            continueWatching = try ContinueWatchingBackupEntry.positions(entries).map(ContinueWatchingBackupEntry.init)
+        } else {
+            continueWatching = nil
+        }
         titles = try values.decode([Title].self, forKey: .titles)
         collections = try values.decode([Collection].self, forKey: .collections)
         savedViews = try values.decode([SavedView].self, forKey: .savedViews)
@@ -119,6 +127,7 @@ struct LibraryBackup: Codable, Sendable {
         let backup: LibraryBackup
         do {
             backup = try JSONDecoder().decode(Self.self, from: data)
+            try BackupJSONKeys.validate(data, includesProgress: backup.version == 4)
         } catch let error as LibraryBackupError {
             throw error
         } catch {
@@ -129,6 +138,9 @@ struct LibraryBackup: Codable, Sendable {
     }
 
     func validate() throws {
+        if let continueWatching {
+            _ = try ContinueWatchingBackupEntry.positions(continueWatching)
+        }
         let titleIDs = Set(titles.map(\.id))
         let collectionIDs = Set(collections.map(\.id))
         guard titleIDs.count == titles.count, collectionIDs.count == collections.count,
@@ -190,6 +202,18 @@ struct LibraryBackup: Codable, Sendable {
 }
 
 extension LibraryBackup {
+    func includingContinueWatching(_ entries: [PlaybackPosition]) throws -> LibraryBackup {
+        LibraryBackup(titles: titles, collections: collections, savedViews: savedViews,
+                      watchNextTitleIDs: watchNextTitleIDs ?? [], viewingDiary: viewingDiary ?? [],
+                      continueWatching: try entries.map(ContinueWatchingBackupEntry.init))
+    }
+
+    func planContinueWatching(into local: [PlaybackPosition],
+                              useBackupPositions: Set<String> = []) throws -> ContinueWatchingMergePlan {
+        let incoming = try ContinueWatchingBackupEntry.positions(continueWatching ?? [])
+        return try ContinueWatchingMergePlan(local: local, incoming: incoming, useBackupPositions: useBackupPositions)
+    }
+
     enum MergeResult: Equatable {
         case applied
         case previewChanged(MergePlan)

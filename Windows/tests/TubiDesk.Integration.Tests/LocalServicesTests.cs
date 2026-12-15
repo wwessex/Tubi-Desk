@@ -12,6 +12,58 @@ public sealed class LocalServicesTests : IDisposable
     private static TitlePage Page(int number) => Catalogue.ParseTitle($"https://tubitv.com/movies/{number}")!;
 
     [Fact]
+    public async Task ProgressRestoreRejectsStalePreviewsAndPersistsDismissedSuggestions()
+    {
+        var path = Path.Combine(temporary, "continue-watching.json");
+        var store = new PlaybackStore(path);
+        BackupDocument Backup(string name) => LibraryBackup.Decode(File.ReadAllBytes(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", name + ".json")));
+        var local = Backup("continue-watching-destination-v4");
+        var source = Backup("continue-watching-v4");
+        await store.ApplyRestoreAsync(LibraryBackup.PreviewContinueWatching(store.Entries, local), TestContext());
+        await store.EnrichEpisodeAsync("tv-shows/5101", new("Fixture Séries", 2, 2, "300001492"), TestContext());
+        Assert.Contains(store.Rows, row => row.Id == "series/300001492");
+        var stale = LibraryBackup.PreviewContinueWatching(store.Entries, source,
+            new HashSet<string>(StringComparer.Ordinal) { "movies/5100" });
+        await store.RecordAsync(store.Entries[0] with { Seconds = 91 }, paused: true, TestContext());
+        byte[] changed = await File.ReadAllBytesAsync(path, TestContext());
+        var error = await Assert.ThrowsAsync<BackupException>(() => store.ApplyRestoreAsync(stale, TestContext()));
+        Assert.Equal(BackupFailure.PreviewChanged, error.Reason);
+        Assert.Equal(changed, await File.ReadAllBytesAsync(path, TestContext()));
+
+        var beforeDismissal = LibraryBackup.PreviewContinueWatching(store.Entries, source);
+        await store.DismissAsync("tv-shows/5106", TestContext());
+        byte[] afterDismissal = await File.ReadAllBytesAsync(path, TestContext());
+        var dismissalError = await Assert.ThrowsAsync<BackupException>(
+            () => store.ApplyRestoreAsync(beforeDismissal, TestContext()));
+        Assert.Equal(BackupFailure.PreviewChanged, dismissalError.Reason);
+        Assert.Equal(afterDismissal, await File.ReadAllBytesAsync(path, TestContext()));
+
+        var plan = LibraryBackup.PreviewContinueWatching(store.Entries, source);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ApplyRestoreAsync(plan, cancelled.Token));
+        Assert.Equal(afterDismissal, await File.ReadAllBytesAsync(path, TestContext()));
+        await store.ApplyRestoreAsync(plan, TestContext());
+
+        var reopened = new PlaybackStore(path);
+        await reopened.LoadAsync(TestContext());
+        Assert.Equal(plan.Result.ToArray(), reopened.Entries.ToArray());
+        Assert.Equal(91, reopened.Entries[0].Seconds);
+        Assert.Equal(EpisodeCompletion.Dismissed, reopened.Entries.Single(entry => entry.Page!.Id == "tv-shows/5101").Completion);
+        Assert.Equal(EpisodeCompletion.Dismissed, reopened.Entries.Single(entry => entry.Page!.Id == "tv-shows/5106").Completion);
+        Assert.DoesNotContain(reopened.Rows, row => row.Id == "series/300001492");
+        Assert.False(LibraryBackup.PreviewContinueWatching(reopened.Entries, local).HasChanges);
+
+        var blockedPath = Directory.CreateDirectory(Path.Combine(temporary, "blocked")).FullName;
+        var blocked = new PlaybackStore(blockedPath);
+        var blockedPlan = LibraryBackup.PreviewContinueWatching(blocked.Entries, source);
+        var failure = await Record.ExceptionAsync(() => blocked.ApplyRestoreAsync(blockedPlan, TestContext()));
+        Assert.True(failure is IOException or UnauthorizedAccessException);
+        Assert.Empty(blocked.Entries);
+    }
+
+    [Fact]
     public async Task WatchNextCompletionIsAtomicAndUndoKeepsRelationships()
     {
         string file = Path.Combine(temporary, "library.json");

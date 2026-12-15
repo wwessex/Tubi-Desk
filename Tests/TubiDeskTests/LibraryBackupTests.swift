@@ -416,7 +416,7 @@ struct LibraryBackupTests {
     @Test
     func rejectsInvalidUnsupportedAndOversizedBackups() throws {
         #expect(throws: LibraryBackupError.invalidBackup) { try LibraryBackup.decode(Data("{}".utf8)) }
-        let unknownVersion = Data(#"{"format":"tubi-desk-library","version":4,"savedViews":[{}]}"#.utf8)
+        let unknownVersion = Data(#"{"format":"tubi-desk-library","version":5,"savedViews":[{}]}"#.utf8)
         #expect(throws: LibraryBackupError.unsupportedVersion) { try LibraryBackup.decode(unknownVersion) }
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

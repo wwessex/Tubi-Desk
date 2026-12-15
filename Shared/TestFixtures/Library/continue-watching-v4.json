@@ -1,0 +1,26 @@
+{
+  "format": "tubi-desk-library",
+  "version": 4,
+  "titles": [],
+  "collections": [],
+  "savedViews": [],
+  "watchNextTitleIDs": [],
+  "viewingDiary": [],
+  "continueWatching": [
+    {"titleID":"tv-shows/5210","url":"https://tubitv.com/en-us/tv-shows/5210/cafe%CC%81","name":"Épisode 新","positionSeconds":210,"durationSeconds":1920,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":11}},
+    {"titleID":"tv-shows/5101","url":"https://tubitv.com/en-gb/tv-shows/5101/fixture","name":"Dismissed on source","positionSeconds":2222,"durationSeconds":2222,"state":"dismissed","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":2}},
+    {"titleID":"tv-shows/5102","url":"https://tubitv.com/en-gb/tv-shows/5102/fixture","name":"An earlier backup of a finished episode","positionSeconds":1802,"durationSeconds":1802,"state":"finished","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":3}},
+    {"titleID":"movies/5100","url":"https://tubitv.com/en-us/movies/5100/backup-film","name":"Backup film","positionSeconds":420,"durationSeconds":5000,"state":"inProgress"},
+    {"titleID":"tv-shows/5100","url":"https://tubitv.com/en-gb/tv-shows/5100/fixture","name":"Finished before the local rewatch","positionSeconds":1800,"durationSeconds":1800,"state":"finished","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":1}},
+    {"titleID":"tv-shows/5103","url":"https://tubitv.com/en-gb/tv-shows/5103/fixture","name":"Source rewatch","positionSeconds":183,"durationSeconds":1803,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":4}},
+    {"titleID":"tv-shows/5104","url":"https://tubitv.com/en-gb/tv-shows/5104/fixture","name":"Source checkpoint","positionSeconds":184,"durationSeconds":1804,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":5}},
+    {"titleID":"tv-shows/5105","url":"https://tubitv.com/en-us/tv-shows/5105/fixture","name":"Same position from another locale","positionSeconds":100,"durationSeconds":1805,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":6}},
+    {"titleID":"tv-shows/5106","url":"https://tubitv.com/en-gb/tv-shows/5106/fixture","name":"Another finished record","positionSeconds":1806,"durationSeconds":1806,"state":"finished","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":7}},
+    {"titleID":"tv-shows/5107","url":"https://tubitv.com/en-gb/tv-shows/5107/fixture","name":"Dismissed on both devices","positionSeconds":1807,"durationSeconds":1807,"state":"dismissed","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":8}},
+    {"titleID":"tv-shows/5108","url":"https://tubitv.com/en-gb/tv-shows/5108/fixture","name":"Dismissed before the local rewatch","positionSeconds":1808,"durationSeconds":1808,"state":"dismissed","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":9}},
+    {"titleID":"tv-shows/5109","url":"https://tubitv.com/en-us/tv-shows/5109/other-label","name":"Backup episode checkpoint","positionSeconds":180,"durationSeconds":1889,"state":"inProgress","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":10}},
+    {"titleID":"tv-shows/5211","url":"https://tubitv.com/en-gb/tv-shows/5211/fixture","name":"New finished anchor","positionSeconds":1921,"durationSeconds":1921,"state":"finished","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":12}},
+    {"titleID":"tv-shows/5212","url":"https://tubitv.com/en-gb/tv-shows/5212/fixture","name":"New dismissed anchor","positionSeconds":1922,"durationSeconds":1922,"state":"dismissed","episode":{"seriesName":"Fixture Séries","seasonNumber":2,"episodeNumber":13}},
+    {"titleID":"movies/5210","url":"https://tubitv.com/en-gb/movies/5210/fixture","name":"New film with a matching episode number","positionSeconds":230,"durationSeconds":5500,"state":"inProgress"}
+  ]
+}

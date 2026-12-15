@@ -352,3 +352,27 @@
 "Mark Episode Finished" = "Marcar el episodio como terminado";
 "The next episode could not be verified. Your progress is saved." = "No se ha podido verificar el siguiente episodio. Se ha guardado tu progreso.";
 "Continue Watching Actions" = "Acciones de Seguir viendo";
+
+/* Continue Watching in library backup dialogs */
+"Back Up Library" = "Hacer una copia de la biblioteca";
+"Continue" = "Continuar";
+"Include Continue Watching" = "Incluir Seguir viendo";
+"Continue Watching could not be opened." = "No se pudo abrir Seguir viendo.";
+"There is no saved Continue Watching progress." = "No hay progreso guardado en Seguir viendo.";
+"The backup will include saved titles, playback positions and dismissed suggestions when this option is selected." = "Esta opción incluye los títulos guardados, las posiciones de reproducción y las sugerencias ocultas en la copia.";
+"Review checkpoint conflicts" = "Revisar conflictos de progreso";
+"Restore Continue Watching" = "Restaurar Seguir viendo";
+"Continue Watching restored." = "Se ha restaurado Seguir viendo.";
+"%lld film positions to add. %lld episode positions to add." = "%lld posiciones de películas por añadir. %lld posiciones de episodios por añadir.";
+"%lld finished episodes to add. %lld dismissals to apply." = "%lld episodios terminados por añadir. %lld sugerencias por ocultar.";
+"%lld already present. %lld conflicts kept. %lld backup positions chosen." = "%lld ya presentes. %lld posiciones locales conservadas. %lld posiciones de la copia elegidas.";
+"On this device · %@" = "En este dispositivo · %@";
+"In the backup · %@" = "En la copia · %@";
+"Position for %@" = "Posición de %@";
+"Keep This Device’s Position (%@)" = "Conservar la posición de este dispositivo (%@)";
+"Use Backup Position (%@)" = "Usar la posición de la copia (%@)";
+"Finished" = "Terminado";
+"Suggestion dismissed" = "Sugerencia oculta";
+"Your Continue Watching progress changed. Review the updated preview." = "Tu progreso ha cambiado. Revisa la vista previa actualizada.";
+"There are no library changes to merge." = "No hay cambios de biblioteca que combinar.";
+"Library backup merged." = "Se ha combinado la copia de la biblioteca.";

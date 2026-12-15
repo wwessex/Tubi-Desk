@@ -996,4 +996,108 @@
     <value>Acciones para {0}</value>
     <comment>Actions for {0}</comment>
   </data>
+  <data name="s_31fbef162594de01" xml:space="preserve">
+    <value>Continuar</value>
+    <comment>Continue</comment>
+  </data>
+  <data name="s_11a6767d5674c7e4" xml:space="preserve">
+    <value>Listo</value>
+    <comment>Done</comment>
+  </data>
+  <data name="s_1e74532f2f55fab5" xml:space="preserve">
+    <value>Incluir Seguir viendo</value>
+    <comment>Include Continue Watching</comment>
+  </data>
+  <data name="s_585d649d81bbab2d" xml:space="preserve">
+    <value>No se pudo abrir Seguir viendo.</value>
+    <comment>Continue Watching could not be opened.</comment>
+  </data>
+  <data name="s_b08d26eb095d2c72" xml:space="preserve">
+    <value>No hay progreso guardado en Seguir viendo.</value>
+    <comment>There is no saved Continue Watching progress.</comment>
+  </data>
+  <data name="s_0de83c25b54694ea" xml:space="preserve">
+    <value>Esta opción incluye los títulos guardados, las posiciones de reproducción y las sugerencias ocultas en la copia.</value>
+    <comment>The backup will include saved titles, playback positions and dismissed suggestions when this option is selected.</comment>
+  </data>
+  <data name="s_6b5ed67b86ee1ec7" xml:space="preserve">
+    <value>Revisar copia de seguridad de la biblioteca</value>
+    <comment>Review Library Backup</comment>
+  </data>
+  <data name="s_5256b69f3e793a67" xml:space="preserve">
+    <value>Revisar conflictos de progreso</value>
+    <comment>Review checkpoint conflicts</comment>
+  </data>
+  <data name="s_e967ee392266c90d" xml:space="preserve">
+    <value>Restaurar Seguir viendo</value>
+    <comment>Restore Continue Watching</comment>
+  </data>
+  <data name="s_c76051b760ba535c" xml:space="preserve">
+    <value>Se ha restaurado Seguir viendo.</value>
+    <comment>Continue Watching restored.</comment>
+  </data>
+  <data name="s_bd18bdcff2033707" xml:space="preserve">
+    <value>{0} posiciones de películas por añadir. {1} posiciones de episodios por añadir.</value>
+    <comment>{0} film positions to add. {1} episode positions to add.</comment>
+  </data>
+  <data name="s_037edecd22e36be1" xml:space="preserve">
+    <value>{0} episodios terminados por añadir. {1} sugerencias por ocultar.</value>
+    <comment>{0} finished episodes to add. {1} dismissals to apply.</comment>
+  </data>
+  <data name="s_0fd85ffe7ea13b5c" xml:space="preserve">
+    <value>{0} ya presentes. {1} posiciones locales conservadas. {2} posiciones de la copia elegidas.</value>
+    <comment>{0} already present. {1} conflicts kept. {2} backup positions chosen.</comment>
+  </data>
+  <data name="s_6e67cb5b7e7c2ae6" xml:space="preserve">
+    <value>En este dispositivo · {0}</value>
+    <comment>On this device · {0}</comment>
+  </data>
+  <data name="s_9751a16c49472e48" xml:space="preserve">
+    <value>En la copia · {0}</value>
+    <comment>In the backup · {0}</comment>
+  </data>
+  <data name="s_a00c38a417b57c22" xml:space="preserve">
+    <value>Posición de {0}</value>
+    <comment>Position for {0}</comment>
+  </data>
+  <data name="s_83cf6834574f7feb" xml:space="preserve">
+    <value>Conservar la posición de este dispositivo ({0})</value>
+    <comment>Keep This Device’s Position ({0})</comment>
+  </data>
+  <data name="s_24e07518d3f6461e" xml:space="preserve">
+    <value>Usar la posición de la copia ({0})</value>
+    <comment>Use Backup Position ({0})</comment>
+  </data>
+  <data name="s_7804f7a79a9eee32" xml:space="preserve">
+    <value>Terminado</value>
+    <comment>Finished</comment>
+  </data>
+  <data name="s_30755e104bc384bd" xml:space="preserve">
+    <value>Sugerencia oculta</value>
+    <comment>Suggestion dismissed</comment>
+  </data>
+  <data name="s_9fea8201753aa74d" xml:space="preserve">
+    <value>{0} de {1}</value>
+    <comment>{0} of {1}</comment>
+  </data>
+  <data name="s_ad079485f43df49a" xml:space="preserve">
+    <value>Tu progreso ha cambiado. Revisa la vista previa actualizada.</value>
+    <comment>Your Continue Watching progress changed. Review the updated preview.</comment>
+  </data>
+  <data name="s_a831a751b89c06d7" xml:space="preserve">
+    <value>Tu biblioteca ha cambiado. Revisa la vista previa actualizada.</value>
+    <comment>Your library changed. Review the updated preview.</comment>
+  </data>
+  <data name="s_ecce942c158fd9a1" xml:space="preserve">
+    <value>La copia se ha combinado con tu biblioteca.</value>
+    <comment>The backup has been merged into your library.</comment>
+  </data>
+  <data name="s_f0443852cf3583ad" xml:space="preserve">
+    <value>No se pudo restaurar Seguir viendo.</value>
+    <comment>Could not restore Continue Watching.</comment>
+  </data>
+  <data name="s_e0ed89df1d519736" xml:space="preserve">
+    <value>No se pudo combinar la copia de la biblioteca.</value>
+    <comment>Could not merge the library backup.</comment>
+  </data>
 </root>

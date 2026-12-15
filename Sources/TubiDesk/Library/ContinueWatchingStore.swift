@@ -124,6 +124,16 @@ final class ContinueWatchingStore {
         try save([finished] + entries.filter { $0.id != finished.id })
     }
 
+    func enrichMissingSeriesIDs(using lookup: (TubiSite.TitlePage) async throws -> EpisodeDetails?) async throws {
+        for position in entries where position.episode != nil && position.episode?.seriesID == nil {
+            try Task.checkCancellation()
+            guard let page = TubiSite.titlePage(for: position.url) else { continue }
+            let episode = try await lookup(page)
+            try Task.checkCancellation()
+            if let episode { try enrichEpisode(id: page.id, episode: episode) }
+        }
+    }
+
     func enrichEpisode(id: String, episode: EpisodeDetails) throws {
         guard episode.seriesID != nil, let index = entries.firstIndex(where: { $0.id == id }),
               let details = entries[index].episode, details.seriesID == nil else { return }

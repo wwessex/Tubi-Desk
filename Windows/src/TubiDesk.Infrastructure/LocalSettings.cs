@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using TubiDesk.Core;
 
@@ -64,6 +65,29 @@ public sealed class PlaybackStore(string path)
         var finished = PreserveSeriesId(position, previous) with { Seconds = position.Duration, Completion = EpisodeCompletion.Finished };
         return finished.IsValid ? entries.RemoveAll(old => old.Page?.Id == page.Id).Insert(0, finished) : entries;
     }, cancellation);
+
+    public async IAsyncEnumerable<int> EnrichMissingSeriesIdsAsync(
+        Func<TitlePage, CancellationToken, Task<EpisodeDetails?>> lookup, [EnumeratorCancellation] CancellationToken cancellation)
+    {
+        var missing = Entries.Where(position => position.Episode is { SeriesId: null })
+            .Select(position => position.Page).OfType<TitlePage>();
+        foreach (var batch in missing.Chunk(3))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var details = await Task.WhenAll(batch.Select(async page =>
+                (Page: page, Episode: await lookup(page, cancellation).ConfigureAwait(false)))).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            int resolved = 0;
+            foreach (var (page, episode) in details)
+            {
+                if (episode is not { SeriesId: not null }) continue;
+                await EnrichEpisodeAsync(page.Id, episode, cancellation).ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                resolved++;
+            }
+            yield return resolved;
+        }
+    }
 
     public Task EnrichEpisodeAsync(string id, EpisodeDetails episode, CancellationToken cancellation) => EditAsync(entries =>
     {

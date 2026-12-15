@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Net;
 using System.Text.Json;
 using TubiDesk.Core;
@@ -8,6 +9,53 @@ namespace TubiDesk.Integration.Tests;
 public sealed class SeriesResolverTests
 {
     private static readonly Uri Origin = new("https://tubitv.com");
+
+    [Fact]
+    public async Task RestoredEpisodesJoinTheirSeriesAfterTwelveFailedLookups()
+    {
+        using var captures = LoadFixture("normal-successor");
+        var observation = captures.RootElement.GetProperty("observations")[0].GetProperty("observation");
+        var anchorRecord = observation.GetProperty("anchor");
+        var anchor = Catalogue.ParseTitle(Url(String(anchorRecord, "canonical_path")))!;
+        var successor = Catalogue.ParseTitle(Url(String(observation.GetProperty("successor"), "canonical_path")))!;
+        var seriesId = String(anchorRecord, "series_id");
+        var unavailable = Enumerable.Range(1, 12).Select(id => new PlaybackPosition(
+            Url($"/en-gb/tv-shows/{id}/unavailable-episode"), $"Episode {id}", null, 20 + id, 1200, new(null, null, null)));
+        var details = new EpisodeDetails(null, null, null, seriesId);
+        var positions = unavailable.Concat([
+            new PlaybackPosition(anchor.Url, anchor.DefaultName, null, 1200, 1200, details, EpisodeCompletion.Finished),
+            new PlaybackPosition(successor.Url, successor.DefaultName, null, 77, 1200, details)
+        ]).ToImmutableArray();
+        var backup = LibraryBackup.Decode(LibraryBackup.Encode(LibrarySnapshot.Empty, positions));
+        using var handler = new CatalogueHandler(observation);
+        using var client = new HttpClient(handler);
+        var lookup = new PublicTitleLookup(client);
+        var cancellation = CancellationToken.None;
+        var directory = Directory.CreateTempSubdirectory("tubi-series-");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "progress.json");
+            var store = new PlaybackStore(file);
+            await store.ApplyRestoreAsync(LibraryBackup.PreviewContinueWatching(store.Entries, backup), cancellation);
+            Assert.All(store.Entries, entry => Assert.Null(entry.Episode!.SeriesId));
+            Assert.DoesNotContain(store.Rows, row => row.Id == $"series/{seriesId}");
+
+            var resolved = new List<int>();
+            await foreach (int count in store.EnrichMissingSeriesIdsAsync(lookup.LoadEpisodeDetailsAsync, cancellation))
+                resolved.Add(count);
+
+            Assert.Equal([0, 0, 0, 0, 2], resolved);
+            Assert.Equal(positions.Select(position => new Uri(position.Url).AbsolutePath), handler.Requested);
+            var reopened = new PlaybackStore(file);
+            await reopened.LoadAsync(cancellation);
+            var row = Assert.Single(reopened.Rows, row => row.Id == $"series/{seriesId}");
+            Assert.Equal([anchor.Id, successor.Id], row.Entries.Select(position => position.Page!.Id));
+            Assert.Equal(anchor.Id, row.Anchor?.Page?.Id);
+            Assert.Equal(77, Assert.Single(row.Checkpoints).Seconds);
+            Assert.Equal(positions.ToArray(), reopened.Entries.ToArray());
+        }
+        finally { directory.Delete(recursive: true); }
+    }
 
     [Theory]
     [InlineData("normal-successor")]

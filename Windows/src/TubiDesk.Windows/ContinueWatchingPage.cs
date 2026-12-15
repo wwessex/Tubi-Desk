@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.UI.Xaml.Controls;
 using TubiDesk.Core;
 
@@ -151,9 +150,10 @@ public sealed partial class MainWindow
         var token = source.Token;
         try
         {
-            var missing = services.Playback.Entries.Where(position => position.Episode is { SeriesId: null }).Take(12).ToArray();
-            await Task.WhenAll(ResolveContinueRowsAsync(token), EnrichAsync(missing));
-            if (missing.Length > 0) await ResolveContinueRowsAsync(token);
+            var successors = ResolveContinueRowsAsync(token);
+            var enrichment = EnrichAsync();
+            await Task.WhenAll(successors, enrichment);
+            if (await enrichment) await ResolveContinueRowsAsync(token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally
@@ -163,30 +163,16 @@ public sealed partial class MainWindow
             source.Dispose();
         }
 
-        async Task EnrichAsync(PlaybackPosition[] missing)
+        async Task<bool> EnrichAsync()
         {
-            foreach (var batch in missing.Chunk(3))
+            bool attempted = false;
+            await foreach (int resolved in services.Playback.EnrichMissingSeriesIdsAsync(services.PublicTitles.LoadEpisodeDetailsAsync, token))
             {
-                var details = await Task.WhenAll(batch.Select(ReadEpisodeParentAsync));
                 token.ThrowIfCancellationRequested();
-                var changed = false;
-                foreach (var (page, episode) in details)
-                {
-                    if (page is null || episode is not { SeriesId: not null }) continue;
-                    await services.Playback.EnrichEpisodeAsync(page.Id, episode, token);
-                    token.ThrowIfCancellationRequested();
-                    changed = true;
-                }
-                if (changed) RefreshRows();
+                attempted = true;
+                if (resolved > 0) RefreshRows();
             }
-        }
-
-        async Task<(TitlePage? Page, EpisodeDetails? Episode)> ReadEpisodeParentAsync(PlaybackPosition position)
-        {
-            if (position.Page is not { } page) return default;
-            try { return (page, (await services.PublicTitles.LoadAsync(page, token))?.Episode); }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested) { return default; }
-            catch (Exception error) when (error is HttpRequestException or IOException or JsonException) { return default; }
+            return attempted;
         }
     }
 

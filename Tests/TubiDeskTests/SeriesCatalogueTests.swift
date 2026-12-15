@@ -9,6 +9,52 @@ struct SeriesCatalogueTests {
         .appending(path: "Shared/TestFixtures/Series")
     private static let origin = URL(string: "https://tubitv.com")!
 
+    @Test @MainActor
+    func restoredEpisodesJoinTheirSeriesAfterTwelveFailedLookups() async throws {
+        let observation = try #require(Self.fixture("normal-successor").first)
+        let successorRecord = try #require(observation.successor)
+        let anchor = try Self.page(observation.anchor)
+        let successor = try Self.page(successorRecord)
+        let anchorDetails = try #require(Self.details(observation.anchor, for: anchor)?.episode)
+        let successorDetails = try #require(Self.details(successorRecord, for: successor)?.episode)
+        let seriesID = try #require(anchorDetails.seriesID)
+        let unavailable = (1...12).map { id in
+            PlaybackPosition(url: Self.url("/en-gb/tv-shows/\(id)/unavailable-episode"), name: "Episode \(id)",
+                             releaseYear: nil, seconds: 20 + id, duration: 1200,
+                             episode: EpisodeDetails(seriesName: nil, seasonNumber: nil, episodeNumber: nil, title: nil))
+        }
+        let positions = unavailable + [
+            PlaybackPosition(url: anchor.url, name: anchor.defaultName, releaseYear: nil,
+                             seconds: 1200, duration: 1200, episode: anchorDetails, completion: .finished),
+            PlaybackPosition(url: successor.url, name: successor.defaultName, releaseYear: nil,
+                             seconds: 77, duration: 1200, episode: successorDetails)
+        ]
+        let source = LibraryBackup(titles: [], collections: [], savedViews: [], watchNextTitleIDs: [])
+        let backup = try LibraryBackup.decode(source.includingContinueWatching(positions).encoded())
+        let directory = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(component: "ContinueWatching.json")
+        let store = try ContinueWatchingStore(fileURL: file)
+        #expect(try store.applyRestore(backup.planContinueWatching(into: store.entries)) == .applied)
+        #expect(store.entries.allSatisfy { $0.episode?.seriesID == nil })
+        #expect(!store.rows.contains { $0.id == "series/\(seriesID)" })
+
+        var requested: [String] = []
+        try await store.enrichMissingSeriesIDs { page in
+            requested.append(page.id)
+            if page == anchor { return anchorDetails }
+            return page == successor ? successorDetails : nil
+        }
+
+        #expect(requested == positions.map(\.id))
+        let reopened = try ContinueWatchingStore(fileURL: file)
+        let row = try #require(reopened.rows.first { $0.id == "series/\(seriesID)" })
+        #expect(row.entries.map(\.id) == [anchor.id, successor.id])
+        #expect(row.anchor?.id == anchor.id)
+        #expect(row.checkpoints.map(\.seconds) == [77])
+        #expect(reopened.entries == positions)
+    }
+
     @Test(arguments: ["normal-successor", "season-rollover", "missing-successor"])
     @MainActor
     func resolvesCapturedCatalogueCases(_ fixtureName: String) async throws {

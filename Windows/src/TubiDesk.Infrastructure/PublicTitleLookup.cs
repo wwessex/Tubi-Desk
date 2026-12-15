@@ -17,6 +17,13 @@ public sealed partial class PublicTitleLookup(HttpClient client)
         return await ParseAsync(stream, page, document.Address, cancellation).ConfigureAwait(false);
     }
 
+    public async Task<EpisodeDetails?> LoadEpisodeDetailsAsync(TitlePage episode, CancellationToken cancellation)
+    {
+        try { return (await LoadAsync(episode, cancellation).ConfigureAwait(false))?.Episode; }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException) { return null; }
+    }
+
     /// Resolve an explicit episode action without opening a player or changing saved progress.
     public Task<TitlePage?> NextEpisodeAsync(PlaybackPosition position, CancellationToken cancellation) =>
         position.Page is { } episode && SeriesCatalogue.SeriesUrl(position.Episode?.SeriesId, episode) is { } seriesUrl

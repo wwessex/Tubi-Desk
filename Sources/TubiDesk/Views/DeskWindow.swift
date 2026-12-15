@@ -875,12 +875,17 @@ struct DeskWindow: View {
 
     private func fillMissingSeriesIDs(_ store: ContinueWatchingStore) async {
         let activeBrowser = browser
-        for position in store.entries.lazy.filter({ $0.episode != nil && $0.episode?.seriesID == nil }).prefix(12) {
-            guard !Task.isCancelled, destination == .continueWatching, browser === activeBrowser else { return }
-            guard let page = TubiSite.titlePage(for: position.url),
-                  let episode = await activeBrowser.seriesDetails(for: page), !Task.isCancelled else { continue }
-            do { try store.enrichEpisode(id: page.id, episode: episode) }
-            catch { operationError = error.localizedDescription; return }
+        do {
+            try await store.enrichMissingSeriesIDs { page in
+                guard destination == .continueWatching, browser === activeBrowser else { throw CancellationError() }
+                let episode = await activeBrowser.seriesDetails(for: page)
+                guard destination == .continueWatching, browser === activeBrowser else { throw CancellationError() }
+                return episode
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            operationError = error.localizedDescription
         }
     }
 

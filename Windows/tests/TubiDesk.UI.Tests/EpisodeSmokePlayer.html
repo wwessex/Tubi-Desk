@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Episode resume smoke test</title>
+<link rel="icon" href="data:,">
+<link rel="canonical">
+<meta property="video:duration">
+<script id="metadata" type="application/ld+json"></script>
+<section>
+    <button type="button">Play</button>
+    <video width="320" height="180"></video>
+</section>
+<script>
+    const metadata = __EPISODE_METADATA__;
+    const duration = Number(metadata.duration.slice(2, -1));
+    document.querySelector('link[rel=canonical]').href = metadata.url;
+    document.querySelector('meta[property="video:duration"]').content = duration;
+    document.querySelector('#metadata').textContent = JSON.stringify(metadata);
+
+    const video = document.querySelector('video');
+    const play = document.querySelector('button');
+    let paused = true;
+    let played = false;
+    let position = 0;
+    let clicks = 0;
+    const seeks = [];
+
+    // Stand in for the site's media timeline while the app runs its real WebView2 scripts.
+    Object.defineProperties(video, {
+        currentSrc: { get: () => 'blob:episode-smoke' },
+        currentTime: { get: () => position, set: value => { position = value; seeks.push(value); } },
+        duration: { get: () => duration },
+        readyState: { get: () => 4 },
+        paused: { get: () => paused },
+        played: { get: () => ({ length: Number(played) }) },
+        seekable: { get: () => ({ length: 1, start: () => 0, end: () => duration }) }
+    });
+    video.pause = () => { paused = true; video.dispatchEvent(new Event('pause')); };
+    video.play = async () => {
+        paused = false;
+        video.dispatchEvent(new Event('play'));
+        if (!paused) {
+            played = true;
+            video.dispatchEvent(new Event('playing'));
+        }
+    };
+    play.addEventListener('click', event => {
+        if (event.isTrusted) clicks++;
+        void video.play();
+    });
+    window.episodeSmoke = {
+        sample() {
+            const bounds = play.getBoundingClientRect();
+            return {
+                url: location.href, autoplay: window.__tubiDeskAutoplay, position, paused,
+                clicks, seeks, playX: bounds.left + bounds.width / 2, playY: bounds.top + bounds.height / 2
+            };
+        }
+    };
+    setInterval(() => { if (!paused) position = Math.min(position + 1, duration - 1); }, 1000);
+    void video.play();
+</script>

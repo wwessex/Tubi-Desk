@@ -18,7 +18,7 @@ Reference: `origin/main` at `d646a8836ef2ccd09da811bf5741b60ef3a5be34` (macOS 1.
 | Pick for Me, another result, Double Feature time budget, preview and queue both | `Library/WatchlistOptions`, `Library/DoubleFeature`, `Views/DoubleFeaturePicker`; DoubleFeature tests | Native dialogues; reuse current filters; test exact time budgets and exclude watched and unknown-runtime films |
 | Watch Next add/save and add, remove, reorder, total known film runtime, open next, mark watched/remove, undo | `Library/LibraryStore`, `Views/WatchNextView`, `Views/DeskWindow`; Library and LibraryBackup tests | Ordered ID list, single-operation completion with diary record and one-step undo; opening preserves membership |
 | Viewing Diary, month grouping, rewatch, edit, remove, undo, reopen, retain after title deletion | `Library/ViewingDiaryEntry`, `Library/LibraryStore`, `Views/ViewingDiaryView`; ViewingDiary tests | Stable GUID and UTC instant with local presentation; validate gaps/ambiguity at daylight-saving transitions |
-| Continue Watching, remaining time, progress, clear, Watchlist/Watch Next resume, retry after Tubi error | `Library/ContinueWatchingStore`, `Site/TubiBrowser`, `Site/TubiFilmPlayback`, `Views/FilmResumeControls`; ContinueWatching, FilmResumeAutoplay and RetryResume tests | Separate position store; only use verified feature timeline, canonical ID and duration; verify live ad/trailer and redirect paths |
+| Continue Watching, remaining time, progress, clear, Watchlist/Watch Next resume, retry after Tubi error | `Library/ContinueWatchingStore`, `Site/TubiBrowser`, `Site/TubiPlayback`, `Views/ResumeControls`; ContinueWatching, FilmResumeAutoplay and RetryResume tests | Separate position store for films and episodes; require a verified timeline, canonical ID and duration; show episode numbers when supplied |
 | Embedded player, autoplay, captions, play/pause, mute, volume | `Site/TubiWebView`, `Site/TubiAutoplayGuard`, `Site/TubiBrowser`; PlaybackPreferences and FilmResumeAutoplay tests | Tubi player in WebView2; confirm actual player behaviour in Windows and resume selection |
 | Theatre, full screen, Picture in Picture, Floating Player, restore | `Site/TubiPlayerPresentation`, `Site/TubiBrowser`, `Views/BrowserPane`; PlayerPresentation tests and guest smoke | Reuse WebView2 across layout and presenter changes; verify CompactOverlay and PiP separately |
 | IMDb title matching, automatic/manual refresh, cache, ratings links, attribution | `Ratings/IMDbRatings`, `Ratings/FilmRatings`, `Views/RatingsSettings`, `Views/TitleRatingLinks`; FilmRatings tests | Download official basics/ratings independently of UI; validate corrupt input and atomic replacement |
@@ -52,7 +52,7 @@ The macOS audit found no local artwork or numeric score fields in the portable f
 | Trailer unavailable feedback | Native WinUI warning and SwiftUI banner use the same detector for the selected trailer’s Tubi badge | Signed Windows x64 passed both live cases through UI Automation. macOS VoiceOver and Windows ARM64 Narrator each announced the unavailable warning once, cleared the banner on navigation and played the available trailer without a new warning | Narrator on Windows x64 |
 | Watchlist, Favourites, Collections, filters, sorting, Saved Views, Quick Open, Pick and Double Feature | Immutable snapshot, atomic local store and native commands | Offline library and matching tests passed. The probe on each architecture found the Watchlist and its accessible fixture title | Verify native context menus, selection, filters and Saved Views |
 | Watch Next and Diary | Ordered ID list, title/collection invariants, completion and diary edits with undo | Local persistence, atomic failure and undo, rewatches, historical records and backup merge tested. The probe on each architecture found the queued fixture | Verify the native calendar, daylight-saving behaviour and focus |
-| Continue Watching, Autoplay and Retry Resume | Separate position store, verified duration and identity, visible-player sampling and one scoped autoplay retry | Offline position, route and browser fixture tests passed. Both probes found the fixture, and a live film on both architectures recorded and resumed a position through Continue Watching. Live x64 and ARM64 trailer playback preserved the position file and created no trailer entry | Verify ad transitions, Watchlist and Watch Next resume, and Tubi error redirects |
+| Continue Watching, Autoplay and Retry Resume | Separate position store for films and episodes, verified duration and identity, visible-player sampling and one scoped autoplay retry | Offline position, route and browser fixture tests passed. Both probes found the fixture, and a live film on both architectures recorded and resumed a position through Continue Watching. Live x64 and ARM64 trailer playback preserved the position file and created no trailer entry | Verify ad transitions, Watchlist and Watch Next resume, and Tubi error redirects |
 | Presentation | One WebView2 surface, in-page Theatre, AppWindow FullScreen and CompactOverlay, PiP request where Chromium allows | Managed API type-check and source checks. Live English captions passed in the emulated x64 desktop | Native video continuity, topmost state, PiP, hardware-dependent playback, and captions on ARM64 and hardware-accelerated x64 |
 | IMDb and TMDB | Dataset cache and integrity checks, rating matcher and API cache, Windows user-protected credentials | Live IMDb download/reopen and offline TMDB matching passed | Real credential lifecycle and authenticated TMDB request from Windows |
 | Portable backups | Versions 1–3, native pickers, preview, conflict resolution and atomic merge | Actual Swift-to-.NET and .NET-to-Swift codec tests passed | Native pickers and import preview accessibility |
@@ -198,3 +198,39 @@ The x64 portable build confirmed both trailer cases on a repeat run after the fi
 The public Windows downloads are unsigned portable ZIPs. The signed MSIX results, Narrator and VoiceOver results above used development builds. The [Windows screenshots](../../README.md#windows-screenshots) show the 1.18.0 release build.
 
 The final Developer ID-signed, notarised macOS ZIP passed Gatekeeper, ticket and packaged-resource verification. The isolated macOS 26.6.2 guest upgraded from the published 1.17.1 ZIP to 1.18.0 (build 42). It preserved saved titles, Favourites, Collections and watched status across upgrade and relaunch. The test restored the original guest library.
+
+## Continue Watching series rows, 15 December 2026
+
+Continue Watching groups episodes by their verified Tubi parent ID. Each episode retains its own position. The newest checkpoint is the default resume action, and other episodes remain selectable within the series row. A completed episode can offer **Open Next Episode** after the catalogue order, link and target have been verified. The action revalidates the target when opened. A successor with saved progress uses its own position. An unavailable listing leaves the existing checkpoints available.
+
+The isolated guests used the UK catalogue and disposable progress fixtures. The completed *Degrassi High* S01:E01 record offered S01:E02 `200028792`. The unavailable *McLeod’s Daughters* listing offered **View Series**. The older Degrassi checkpoint retained its 165-second offset.
+
+| Guest | Autoplay off | Autoplay on |
+| --- | --- | --- |
+| macOS 26.6.2 ARM64, Tart | The live page opened at 00:00. The progress file matched the seed before Play. One guest click on Play advanced the episode and saved 5 seconds. | The live page opened the same episode and saved 5 seconds without pressing Play. |
+| Windows 11 ARM64, QEMU | The native WinUI row opened the verified target in a controlled WebView2 player. One Play click advanced the timeline to 7 seconds with zero seeks. | The same target advanced to 7 seconds with zero Play clicks and zero seeks. |
+| Windows 11 x64, QEMU software emulation | The native WinUI row opened the verified target in a controlled WebView2 player. One Play click advanced the timeline to 7 seconds with zero seeks. | The same target advanced to 7 seconds with zero Play clicks and zero seeks. |
+
+Windows used the live catalogue to verify the successor before the WebView2 test supplied its controlled playback page. macOS exercised live Tubi playback and restored the original guest library and Autoplay preference.
+
+### Screen reader and keyboard verification
+
+The isolated macOS 26.6.2 ARM64 and Windows 11 ARM64 guests used a disposable Degrassi High profile with a saved episode and distinct checkpoints for two other episodes. **Mark Episode Finished** triggered the live lookup for S01:E02. The checks kept the 165-second checkpoint for S02:E17.
+
+| Guest | Keyboard access | Focus and speech |
+| --- | --- | --- |
+| macOS with VoiceOver | Tab reached **Other episodes in progress**, Space expanded it, and Tab reached S02:E17. Shift-Tab returned from that episode to the disclosure. | Keyboard focus stayed on the same series button as its label changed from **Resume** to **Open Next Episode**. VoiceOver captions showed the disclosure, the alternate episode title and the updated action. |
+| Windows 11 ARM64 with Narrator | Tab reached **Actions for Degrassi High**. The arrow keys opened **Other episodes in progress** and reached the alternate episode’s **Resume on Tubi** command. | Focus stayed on **Actions for Degrassi High** when the menu closed and the catalogue updated. A second run kept focus on the primary button across the **Resume on Tubi** to **Open Next Episode** change. Speech Recap recorded the disclosure, the alternate episode and the updated primary action. |
+
+SwiftUI now keeps the primary button’s identity across label changes. WinUI updates the existing Continue Watching list items and action controls when catalogue results arrive.
+
+## Continue Watching library backups, 15 December 2026
+
+Local development builds used the shared backup fixtures and separate guest test data. Tab reached the unchecked export option in both guests, and Space selected it. Each guest wrote a v4 JSON file with three progress records. The restore kept the destination film at 130 seconds and replaced the selected episode’s position and duration with 180 and 1,889 seconds. The finished episode adopted the backup’s dismissed state.
+
+| Guest | Keyboard and screen reader | Restore result |
+| --- | --- | --- |
+| macOS 26.6.2 ARM64, Tart and VoiceOver | Tab reached the conflicts disclosure and the individual episode choice. VoiceOver captions identified the checked export option and spoke **Use Backup Position** with the time. After restore, VoiceOver identified **Done**, which had keyboard focus. | A progress-only backup applied through **Restore Continue Watching**. A separate **Merge Library** run preserved the restored progress. A version 3 file opened the library-only preview. |
+| Windows 11 ARM64 build 26300, QEMU and Narrator | Tab and Space reached the conflicts and the episode choice. Narrator Speech Recap recorded the export option before and after selecting it, both checkpoint choices, and **Continue Watching restored**. | Restoring progress wrote only the progress file and moved focus to **Merge Library**. Merging the library added three titles and moved focus to **Done**. The development app used a dedicated test profile. |
+
+The macOS guest library was restored after verifying its saved file hashes. Both guests were stopped after testing.

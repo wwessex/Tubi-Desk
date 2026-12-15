@@ -155,7 +155,7 @@ struct TitleDetailsTests {
     }
 
     @Test
-    func openGraphRuntimeRequiresTheCanonicalFilmAndValidWholeSeconds() throws {
+    func openGraphRuntimeRequiresTheCanonicalTitleAndValidWholeSeconds() throws {
         let page = try #require(TubiSite.titlePage(for: Self.newerURL))
         let metadata = try Self.document(location: page.url, canonical: page.url, structuredData: "{}", videoDuration: "5400")
         #expect(TubiTitleDetails.read(document: metadata, for: page)?.runtimeSeconds == 5400)
@@ -182,7 +182,9 @@ struct TitleDetailsTests {
         let episodeDocument = try Self.document(
             location: episodeURL, canonical: episodeURL, structuredData: data, videoDuration: "1440"
         )
-        #expect(TubiTitleDetails.read(document: episodeDocument, for: episode)?.runtimeSeconds == nil)
+        let episodeDetails = TubiTitleDetails.read(document: episodeDocument, for: episode)
+        #expect(episodeDetails?.playbackDuration(for: .episode) == 1440)
+        #expect(episodeDetails?.playbackDuration(for: .film) == nil)
     }
 
     @Test(arguments: [("PT90M", 5400), ("PT5400S", 5400), ("PT1H", 3600), ("PT", nil), ("P1D", nil), ("PT90M-1S", nil)])
@@ -257,4 +259,27 @@ struct TitleDetailsTests {
         if let videoDuration { response["videoDuration"] = videoDuration }
         return String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
     }
+
+    @Test
+    func onlyTheCanonicalEpisodeProvidesAPlaybackTimeline() throws {
+        let address = "https://tubitv.com/en-gb/tv-shows/7/s03-e05-second"
+        let title = try #require(TubiSite.titlePage(for: URL(string: address)!))
+        let entry = #"{"@type":"TVEpisode","url":"https://tubitv.com/tv-shows/7/s03-e05-second","name":"S03:E05 - Second","duration":"PT20M"}"#
+        func details(canonical: String, entry: String) throws -> TubiTitleDetails? {
+            let metadata: [String: Any] = [
+                "url": address, "canonical": canonical, "videoDuration": "1200",
+                "structuredData": [entry], "catalogue": ["seriesName": "A Series"]
+            ]
+            return TubiTitleDetails.read(document: String(decoding: try JSONSerialization.data(withJSONObject: metadata),
+                                                         as: UTF8.self), for: title)
+        }
+        let verified = try #require(try details(canonical: address, entry: entry))
+        #expect(verified.playbackDuration(for: .episode) == 1200)
+        #expect(verified.episode?.displayName(for: "S03:E05 - Second") == "A Series · S03:E05 · Second")
+        #expect(try details(canonical: address.replacingOccurrences(of: "/7/", with: "/8/"), entry: entry)?
+                    .playbackDuration(for: .episode) == nil)
+        #expect(try details(canonical: address, entry: entry.replacingOccurrences(of: "/7/", with: "/8/"))?
+                    .playbackDuration(for: .episode) == nil)
+    }
+
 }

@@ -207,9 +207,9 @@ internal sealed class WebSession(ContentControl host, string profile)
         return true;
     }
 
-    public async Task<(PlaybackPosition Film, bool Ended, bool Paused, bool Resumed)?> SampleAsync(TitlePage page, TitleDetails details)
+    public async Task<(PlaybackPosition Position, bool Ended, bool Paused, bool Resumed)?> SampleAsync(TitlePage page, TitleDetails details)
     {
-        if (!visible || details.IsFeature != true || details.Runtime is not int duration || page.Id == trailerId || Page?.Url != page.Url)
+        if (!visible || details.PlaybackDuration(page.Kind) is not int duration || page.Id == trailerId || Page?.Url != page.Url)
             return null;
         var resume = pendingResume;
         int target = resume?.Page?.Id == page.Id && Math.Abs(resume.Duration - duration) <= 5 ? resume.Seconds : 0;
@@ -239,9 +239,9 @@ internal sealed class WebSession(ContentControl host, string profile)
         }
         if (target > 0 && !sample.Resumed)
             return null;
-        var film = new PlaybackPosition(page.Url, details.Name ?? page.DefaultName, details.Year,
-            (int)Math.Floor(sample.Position), duration);
-        return (film, sample.Ended, sample.Paused, sample.Resumed);
+        var position = new PlaybackPosition(page.Url, details.Name ?? page.DefaultName, details.Year,
+            (int)Math.Floor(sample.Position), duration, details.Episode);
+        return (position, sample.Ended, sample.Paused, sample.Resumed);
     }
 
     private sealed record Sample(double Position, double Duration, bool Paused, bool Ended, bool Resumed);

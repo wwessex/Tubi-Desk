@@ -122,35 +122,47 @@ public sealed partial class MainWindow : Window
         {
             settings = await services.Settings.ReadAsync(closing.Token);
         }
+        catch (OperationCanceledException) when (closing.IsCancellationRequested) { return; }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             Notify(T("Could not read settings."), InfoBarSeverity.Warning);
         }
 
+        if (closing.IsCancellationRequested) return;
         SetLanguage(settings.Language);
         ApplyAppearance();
         RestoreBounds();
-        BuildMenus();
-        BuildNavigation();
-        RenderPage();
         try
         {
             await services.Library.LoadAsync(closing.Token);
             ready = true;
-            BuildNavigation();
-            if (current != Page.Browser) RenderPage();
         }
+        catch (OperationCanceledException) when (closing.IsCancellationRequested) { return; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Notify(T("Could not open the local library. Its file has been preserved."), InfoBarSeverity.Error);
         }
 
-        await Task.WhenAll(LoadOptionalDataAsync(), LoadCategoriesAsync(false));
+        if (closing.IsCancellationRequested) return;
+        BuildMenus();
+        BuildNavigation();
+        RenderPage();
+
+        // Let WinUI lay out the initial view before optional data can rebuild it.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
+        {
+            if (!closing.IsCancellationRequested)
+                await Task.WhenAll(LoadOptionalDataAsync(), LoadCategoriesAsync(false));
+        });
     }
 
     private async Task LoadOptionalDataAsync()
     {
-        try { await services.Playback.LoadAsync(closing.Token); }
+        try
+        {
+            await services.Playback.LoadAsync(closing.Token);
+            playbackReady = true;
+        }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         { Notify(T("Could not read Continue Watching."), InfoBarSeverity.Warning); }
         try
@@ -357,8 +369,12 @@ public sealed partial class MainWindow : Window
 
     private Task ShowAsync(Page page) { ShowPage(page); return Task.CompletedTask; }
 
+    private int browserOpenIntent;
+
     private void ShowPage(Page page)
     {
+        if (current == Page.Continue && page != Page.Continue)
+            CancelContinueWatchingLookup();
         if (current == Page.Browser && page != Page.Browser)
         {
             _ = RunAsync(RestoreAsync);
@@ -412,18 +428,24 @@ public sealed partial class MainWindow : Window
         }
         if (current != Page.Browser)
             ShowPage(Page.Browser);
+        int intent = ++browserOpenIntent;
         if (presentation != Presentation.Standard)
             await RestoreAsync();
+        if (current != Page.Browser || intent != browserOpenIntent || closing.IsCancellationRequested)
+            return;
+        var session = browser;
         playerMessage = null;
         outsideAddress = null;
         UpdateBrowserStatus();
         try
         {
-            await browser.InitialiseAsync(settings.Autoplay);
-            if (current != Page.Browser || closing.IsCancellationRequested)
+            await session.InitialiseAsync(settings.Autoplay);
+            if (current != Page.Browser || intent != browserOpenIntent || browser != session || closing.IsCancellationRequested)
                 return;
-            await browser.SetVisibleAsync(true);
-            browser.Open(address, resume, trailer);
+            await session.SetVisibleAsync(true);
+            if (current != Page.Browser || intent != browserOpenIntent || browser != session || closing.IsCancellationRequested)
+                return;
+            session.Open(address, resume, trailer);
             openedBrowser = true;
             tick.Start();
         }
@@ -509,12 +531,14 @@ public sealed partial class MainWindow : Window
                     return;
                 if (!attemptedPublicDetails && (fresh is null || fresh.Year is null
                     || (page.Kind == TitleKind.Film && (fresh.IsFeature is null || fresh.Runtime is null))
-                    || (page.Kind != TitleKind.Episode && fresh.Trailer is null)))
+                    || (page.Kind == TitleKind.Episode
+                        ? fresh.PlaybackDuration(page.Kind) is null || fresh.Episode?.SeriesId is null
+                        : fresh.Trailer is null)))
                 {
                     attemptedPublicDetails = true;
                     _ = FillPublicDetailsAsync(browser, page);
                 }
-                nextDetails = DateTimeOffset.UtcNow.AddSeconds(fresh?.IsFeature == true ? 30 : 5);
+                nextDetails = DateTimeOffset.UtcNow.AddSeconds(fresh?.PlaybackDuration(page.Kind) is not null ? 30 : 5);
                 if (fresh is not null)
                 {
                     details = fresh.FillMissing(publicDetails);
@@ -525,9 +549,18 @@ public sealed partial class MainWindow : Window
             {
                 if (!sample.Paused) playedThisVisit = true;
                 if (sample.Ended)
-                    await services.Playback.ClearAsync(page.Id, closing.Token);
+                {
+                    if (page.Kind == TitleKind.Episode)
+                    {
+                        if (playedThisVisit)
+                            await services.Playback.CompleteAsync(sample.Position, closing.Token);
+                        playedThisVisit = false;
+                    }
+                    else
+                        await services.Playback.ClearAsync(page.Id, closing.Token);
+                }
                 else if (playedThisVisit && !sample.Resumed)
-                    await services.Playback.RecordAsync(sample.Film, sample.Paused, closing.Token);
+                    await services.Playback.RecordAsync(sample.Position, sample.Paused, closing.Token);
             }
         }
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
@@ -557,6 +590,8 @@ public sealed partial class MainWindow : Window
 
     private async Task ApplyMetadataAsync(TitlePage page, TitleDetails fresh)
     {
+        if (fresh.Episode is { SeriesId: not null } episode)
+            await services.Playback.EnrichEpisodeAsync(page.Id, episode, closing.Token);
         if (fresh.Artwork is { } image && artwork.GetValueOrDefault(page.Id) != image && artwork.Count < 4_000)
         {
             artwork[page.Id] = image;
@@ -566,7 +601,7 @@ public sealed partial class MainWindow : Window
         string key = $"{page.Id}/{fresh.Year}/{fresh.ImdbId}/{fresh.Runtime}";
         if (key != metadataKey && ready)
         {
-            await services.Library.UpdateMetadataAsync(page, fresh.Year, fresh.ImdbId, fresh.Runtime);
+            await services.Library.UpdateMetadataAsync(page, fresh.Year, fresh.ImdbId, page.Kind == TitleKind.Film ? fresh.Runtime : null);
             if (browser.Page?.Url != page.Url) return;
             metadataKey = key;
         }
@@ -606,7 +641,7 @@ public sealed partial class MainWindow : Window
             TitleCommands.PrimaryCommands.Add(AppButton("Trailer", Symbol.Play, () => OpenAsync(trailer, trailer: true)));
         if (data?.Year is int year)
             TitleCommands.SecondaryCommands.Add(ValueButton(year.ToString(CultureInfo.CurrentCulture)));
-        if (data?.Runtime is int runtime)
+        if (page.Kind == TitleKind.Film && data?.Runtime is int runtime)
             TitleCommands.SecondaryCommands.Add(ValueButton(TimeText(runtime)));
         AddRatingCommands(page.Id, TitleCommands.SecondaryCommands);
     }
@@ -626,7 +661,8 @@ public sealed partial class MainWindow : Window
     {
         if (!ready)
             return;
-        await services.Library.SaveAsync(page, metadata?.Name, metadata?.Year, metadata?.ImdbId, metadata?.Runtime, enqueue);
+        await services.Library.SaveAsync(page, metadata?.Name, metadata?.Year, metadata?.ImdbId,
+            page.Kind == TitleKind.Film ? metadata?.Runtime : null, enqueue);
         if (current == Page.Browser)
             ShowTitleCommands();
         else
@@ -645,7 +681,9 @@ public sealed partial class MainWindow : Window
             "TrailerUnavailable" => "This trailer is currently unavailable on Tubi.",
             "ExternalPage" => "This link opens in your browser.",
             "ExternalRedirect" => "This Tubi page redirected outside the web player.",
-            "ResumeFailed" => "Retry to open this film on Tubi and resume from your saved position.",
+            "ResumeFailed" => browser.FailedResume?.Page?.Kind == TitleKind.Episode
+                ? "Retry to open this episode on Tubi and resume from your saved position."
+                : "Retry to open this film on Tubi and resume from your saved position.",
             "RuntimeRequired" => "The Microsoft Edge WebView2 Evergreen Runtime is required.",
             "ProgressWriteFailed" => "Could not save playback progress.",
             "PresentationUnavailable" => "Open a Tubi video to use this playback mode.",

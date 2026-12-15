@@ -12,6 +12,58 @@ public sealed class LocalServicesTests : IDisposable
     private static TitlePage Page(int number) => Catalogue.ParseTitle($"https://tubitv.com/movies/{number}")!;
 
     [Fact]
+    public async Task ProgressRestoreRejectsStalePreviewsAndPersistsDismissedSuggestions()
+    {
+        var path = Path.Combine(temporary, "continue-watching.json");
+        var store = new PlaybackStore(path);
+        BackupDocument Backup(string name) => LibraryBackup.Decode(File.ReadAllBytes(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", name + ".json")));
+        var local = Backup("continue-watching-destination-v4");
+        var source = Backup("continue-watching-v4");
+        await store.ApplyRestoreAsync(LibraryBackup.PreviewContinueWatching(store.Entries, local), TestContext());
+        await store.EnrichEpisodeAsync("tv-shows/5101", new("Fixture Séries", 2, 2, "300001492"), TestContext());
+        Assert.Contains(store.Rows, row => row.Id == "series/300001492");
+        var stale = LibraryBackup.PreviewContinueWatching(store.Entries, source,
+            new HashSet<string>(StringComparer.Ordinal) { "movies/5100" });
+        await store.RecordAsync(store.Entries[0] with { Seconds = 91 }, paused: true, TestContext());
+        byte[] changed = await File.ReadAllBytesAsync(path, TestContext());
+        var error = await Assert.ThrowsAsync<BackupException>(() => store.ApplyRestoreAsync(stale, TestContext()));
+        Assert.Equal(BackupFailure.PreviewChanged, error.Reason);
+        Assert.Equal(changed, await File.ReadAllBytesAsync(path, TestContext()));
+
+        var beforeDismissal = LibraryBackup.PreviewContinueWatching(store.Entries, source);
+        await store.DismissAsync("tv-shows/5106", TestContext());
+        byte[] afterDismissal = await File.ReadAllBytesAsync(path, TestContext());
+        var dismissalError = await Assert.ThrowsAsync<BackupException>(
+            () => store.ApplyRestoreAsync(beforeDismissal, TestContext()));
+        Assert.Equal(BackupFailure.PreviewChanged, dismissalError.Reason);
+        Assert.Equal(afterDismissal, await File.ReadAllBytesAsync(path, TestContext()));
+
+        var plan = LibraryBackup.PreviewContinueWatching(store.Entries, source);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ApplyRestoreAsync(plan, cancelled.Token));
+        Assert.Equal(afterDismissal, await File.ReadAllBytesAsync(path, TestContext()));
+        await store.ApplyRestoreAsync(plan, TestContext());
+
+        var reopened = new PlaybackStore(path);
+        await reopened.LoadAsync(TestContext());
+        Assert.Equal(plan.Result.ToArray(), reopened.Entries.ToArray());
+        Assert.Equal(91, reopened.Entries[0].Seconds);
+        Assert.Equal(EpisodeCompletion.Dismissed, reopened.Entries.Single(entry => entry.Page!.Id == "tv-shows/5101").Completion);
+        Assert.Equal(EpisodeCompletion.Dismissed, reopened.Entries.Single(entry => entry.Page!.Id == "tv-shows/5106").Completion);
+        Assert.DoesNotContain(reopened.Rows, row => row.Id == "series/300001492");
+        Assert.False(LibraryBackup.PreviewContinueWatching(reopened.Entries, local).HasChanges);
+
+        var blockedPath = Directory.CreateDirectory(Path.Combine(temporary, "blocked")).FullName;
+        var blocked = new PlaybackStore(blockedPath);
+        var blockedPlan = LibraryBackup.PreviewContinueWatching(blocked.Entries, source);
+        var failure = await Record.ExceptionAsync(() => blocked.ApplyRestoreAsync(blockedPlan, TestContext()));
+        Assert.True(failure is IOException or UnauthorizedAccessException);
+        Assert.Empty(blocked.Entries);
+    }
+
+    [Fact]
     public async Task WatchNextCompletionIsAtomicAndUndoKeepsRelationships()
     {
         string file = Path.Combine(temporary, "library.json");
@@ -107,18 +159,84 @@ public sealed class LocalServicesTests : IDisposable
         var positions = new PlaybackStore(Path.Combine(temporary, "progress.json"));
         var film = new PlaybackPosition(Page(123).Url, "Fixture", 1998, 180, 5000);
         await positions.RecordAsync(film with { Seconds = 4 }, false, TestContext());
-        Assert.Empty(positions.Films);
+        Assert.Empty(positions.Positions);
         await positions.RecordAsync(film, false, TestContext());
         await positions.RecordAsync(film with { Seconds = 181 }, false, TestContext());
-        Assert.Equal(180, Assert.Single(positions.Films).Seconds);
+        Assert.Equal(180, Assert.Single(positions.Positions).Seconds);
         var restored = new PlaybackStore(Path.Combine(temporary, "progress.json"));
         await restored.LoadAsync(TestContext());
-        Assert.Equal(film, Assert.Single(restored.Films));
+        Assert.Equal(film, Assert.Single(restored.Positions));
         var settings = new SettingsStore(Path.Combine(temporary, "settings.json"));
         Assert.Equal(new Preferences(), await settings.ReadAsync(TestContext()));
         var updated = new Preferences(Autoplay: true, Appearance: Appearance.Light, Language: "fr");
         await settings.SaveAsync(updated, TestContext());
         Assert.Equal(updated, await settings.ReadAsync(TestContext()));
+    }
+
+    [Fact]
+    public async Task EpisodeAndLegacyFilmPositionsWithTheSameNumericIdSurviveReload()
+    {
+        var path = Path.Combine(temporary, "progress.json");
+        await File.WriteAllTextAsync(path, """
+            [{"Url":"https://tubitv.com/movies/7/film","Name":"Film","Seconds":20,"Duration":5000}]
+            """, TestContext());
+        var store = new PlaybackStore(path);
+        await store.LoadAsync(TestContext());
+        var episode = new PlaybackPosition("https://tubitv.com/en-gb/tv-shows/7/s01-e02-second",
+            "S01:E02 - Second", null, 48, 1200, new("A Series", 1, 2));
+        await store.RecordAsync(episode, true, TestContext());
+        var reopened = new PlaybackStore(path);
+        await reopened.LoadAsync(TestContext());
+        Assert.Equal(new[] { "tv-shows/7", "movies/7" }, reopened.Positions.Select(item => item.Page!.Id));
+        Assert.Equal(episode, reopened.Find("tv-shows/7"));
+        Assert.Equal("A Series · S01:E02 · Second", reopened.Find("tv-shows/7")!.DisplayName);
+        Assert.Equal(20, reopened.Find("movies/7")!.Seconds);
+        Assert.Null(reopened.Find("movies/7")!.Episode);
+    }
+
+    [Fact]
+    public async Task ContinueWatchingGroupsByVerifiedParentAndPersistsCompletionWithoutLosingOffsets()
+    {
+        var path = Path.Combine(temporary, "series-progress.json");
+        var store = new PlaybackStore(path);
+        PlaybackPosition Episode(string id, int number, int seconds, string? series = "300001492") =>
+            new($"https://tubitv.com/en-gb/tv-shows/{id}/episode", $"Episode {number}", null, seconds, 1400,
+                new("Same Series Name", 1, number, series));
+
+        var older = Episode("200028777", 17, 120);
+        var next = Episode("200028792", 2, 85);
+        var anchor = Episode("200028793", 1, 43);
+        var legacy = Episode("200028791", 3, 97, null);
+        var otherSeries = Episode("21", 1, 87, "337");
+        foreach (var checkpoint in new[] { older, otherSeries, legacy, anchor })
+            await store.RecordAsync(checkpoint, true, TestContext());
+        Assert.Equal(["series/300001492", legacy.Page!.Id, "series/337"], store.Rows.Select(row => row.Id));
+        Assert.Equal([43, 120], store.Rows[0].Checkpoints.Select(checkpoint => checkpoint.Seconds));
+
+        await store.EnrichEpisodeAsync(legacy.Page.Id, anchor.Episode!, TestContext());
+        Assert.Equal([43, 97, 87, 120], store.Entries.Select(checkpoint => checkpoint.Seconds));
+        Assert.Equal([43, 97, 120], store.Rows[0].Checkpoints.Select(checkpoint => checkpoint.Seconds));
+        await store.CompleteAsync(anchor, TestContext());
+        await store.CompleteAsync(anchor, TestContext());
+        var row = store.Rows[0];
+        Assert.Null(store.Find(anchor.Page!.Id));
+        Assert.Equal(anchor.Duration, row.Anchor?.Seconds);
+        Assert.Equal(next.Page, Assert.IsType<ContinueWatchingAction.Next>(row.Action(next.Page, store.Entries)).Episode);
+        Assert.Equal(97, Assert.IsType<ContinueWatchingAction.Resume>(row.Action(null, store.Entries)).Position.Seconds);
+        Assert.Equal(next, Assert.IsType<ContinueWatchingAction.Resume>(
+            row.Action(next.Page, store.Entries.Add(next))).Position);
+        var completedTarget = next with { Seconds = next.Duration, Completion = EpisodeCompletion.Finished };
+        Assert.Equal(97, Assert.IsType<ContinueWatchingAction.Resume>(
+            row.Action(next.Page, store.Entries.Add(completedTarget))).Position.Seconds);
+
+        var reopened = new PlaybackStore(path);
+        await reopened.LoadAsync(TestContext());
+        Assert.Equal(store.Entries.ToArray(), reopened.Entries.ToArray());
+        await reopened.DismissAsync(anchor.Page.Id, TestContext());
+        Assert.Null(reopened.Rows[0].Anchor);
+        Assert.Equal([97, 87, 120], reopened.Positions.Select(checkpoint => checkpoint.Seconds));
+        await reopened.RecordAsync(anchor, true, TestContext());
+        Assert.Equal(anchor, reopened.Find(anchor.Page.Id));
     }
 
     [Fact]

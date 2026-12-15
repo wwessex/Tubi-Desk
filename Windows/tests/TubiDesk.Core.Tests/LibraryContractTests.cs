@@ -168,4 +168,28 @@ public sealed class LibraryContractTests
         Assert.True(result.IsFeature);
         Assert.Null(TitleDetails.Read(doc.RootElement, Catalogue.ParseTitle("https://tubitv.com/movies/9876")!));
     }
+
+    [Theory]
+    [InlineData(7, 7, 1200)]
+    [InlineData(8, 7, null)]
+    [InlineData(7, 8, null)]
+    public void OnlyTheMatchingCanonicalTvEpisodeCanProvidePlaybackDuration(int canonicalId, int entryId, int? duration)
+    {
+        var page = Catalogue.ParseTitle("https://tubitv.com/en-gb/tv-shows/7/s03-e05-second")!;
+        var metadata = JsonSerializer.SerializeToElement(new
+        {
+            url = page.Url, canonical = $"https://tubitv.com/tv-shows/{canonicalId}/s03-e05-second",
+            videoDuration = "1200",
+            structuredData = new[] { $$"""
+                {"@type":"TVEpisode","url":"https://tubitv.com/tv-shows/{{entryId}}/s03-e05-second",
+                 "name":"S03:E05 - Second","duration":"PT20M"}
+                """ },
+            catalogue = new { seriesName = "A Series" }
+        });
+        var details = Assert.IsType<TitleDetails>(TitleDetails.Read(metadata, page));
+        Assert.Equal(duration, details.PlaybackDuration(TitleKind.Episode));
+        if (duration is not null)
+            Assert.Equal("A Series · S03:E05 · Second", details.Episode!.DisplayName(details.Name!));
+    }
+
 }

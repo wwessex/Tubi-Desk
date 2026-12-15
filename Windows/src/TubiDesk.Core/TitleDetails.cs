@@ -5,14 +5,54 @@ using System.Xml;
 
 namespace TubiDesk.Core;
 
+public sealed partial record EpisodeDetails(string? SeriesName, int? SeasonNumber, int? EpisodeNumber, string? SeriesId = null)
+{
+    public static EpisodeDetails Read(string? seriesName, int? season, int? episode, string? title, string? seriesId = null)
+    {
+        var match = NumberedTitle().Match(title ?? "");
+        return new(
+            string.IsNullOrWhiteSpace(seriesName) ? null : seriesName.Trim(),
+            season is >= 0 and <= 999 ? season : Number(match.Groups[1].Value, 0, 999),
+            episode is >= 1 and <= 9_999 ? episode : Number(match.Groups[2].Value, 1, 9_999),
+            SeriesCatalogue.NormaliseSeriesId(seriesId));
+    }
+
+    public string DisplayName(string name)
+    {
+        string number = string.Join(":", new[] {
+            SeasonNumber is int season ? FormattableString.Invariant($"S{season:D2}") : null,
+            EpisodeNumber is int episode ? FormattableString.Invariant($"E{episode:D2}") : null
+        }.OfType<string>());
+        var match = NumberedTitle().Match(name);
+        string title = SeasonNumber is not null && EpisodeNumber is not null && match.Success ? match.Groups[3].Value : name;
+        return string.Join(" · ", new[] { SeriesName == title ? null : SeriesName,
+            number.Length == 0 ? null : number, title }.OfType<string>());
+    }
+
+    private static int? Number(string value, int minimum, int maximum) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+            && number >= minimum && number <= maximum ? number : null;
+
+    [GeneratedRegex(@"\AS([0-9]{1,3}):E([0-9]{1,4})\s*[-–—]\s*(\S.*)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberedTitle();
+}
+
 public sealed partial record TitleDetails(string? Name, int? Year, int? Runtime, string? ImdbId,
-    string? Trailer, bool? IsFeature, string? Artwork)
+    string? Trailer, bool? IsFeature, string? Artwork, EpisodeDetails? Episode = null, bool IsUnavailable = false)
 {
     public TitleDetails FillMissing(TitleDetails? other) => other is null ? this : this with
     {
         Name = Name ?? other.Name, Year = Year ?? other.Year, Runtime = Runtime ?? other.Runtime,
         ImdbId = ImdbId ?? other.ImdbId, Trailer = Trailer ?? other.Trailer, Artwork = Artwork ?? other.Artwork,
-        IsFeature = IsFeature ?? other.IsFeature
+        IsFeature = IsFeature ?? other.IsFeature, IsUnavailable = IsUnavailable || other.IsUnavailable,
+        Episode = Episode is { } episode ? episode with { SeriesId = episode.SeriesId ?? other.Episode?.SeriesId } : other.Episode
+    };
+
+    public int? PlaybackDuration(TitleKind kind) => kind switch
+    {
+        TitleKind.Film when IsFeature == true => Runtime,
+        TitleKind.Episode when Episode is not null => Runtime,
+        _ => null
     };
 
     public static TitleDetails? Read(JsonElement root, TitlePage page)
@@ -74,11 +114,17 @@ public sealed partial record TitleDetails(string? Name, int? Year, int? Runtime,
                 JsonValueKind.True => true, JsonValueKind.False => false, _ => null
             }
             : null;
+        // A series page or a stale episode document cannot authorise playback tracking.
+        var episode = page.Kind == TitleKind.Episode && canonical && matches.Length > 0
+            ? EpisodeDetails.Read(Text(Value(match, "partOfSeries"), "name") ?? Text(catalogue, "seriesName"),
+                Integer(Value(match, "partOfSeason"), "seasonNumber"), Integer(match, "episodeNumber"), title,
+                Text(catalogue, "seriesID"))
+            : null;
         return new(string.IsNullOrWhiteSpace(title) ? null : title, year,
-            page.Kind == TitleKind.Film && durations.Count == 1 ? durations.Single() : null,
+            (page.Kind == TitleKind.Film || episode is not null) && durations.Count == 1 ? durations.Single() : null,
             imdb.Length == 1 ? imdb[0] : LibraryBackup.IsImdbId(catalogueImdb) ? catalogueImdb : null,
             Strings(Value(catalogue, "trailerIDs")).Select(page.Trailer).FirstOrDefault(u => u is not null),
-            feature, image);
+            feature, image, episode, Value(root, "unavailable").ValueKind == JsonValueKind.True);
     }
 
     public static bool AllowedArtwork(string address) => Uri.TryCreate(address, UriKind.Absolute, out var uri)
@@ -113,6 +159,9 @@ public sealed partial record TitleDetails(string? Name, int? Year, int? Runtime,
         node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var value) ? value : default;
     private static string? Text(JsonElement node, string name) =>
         Value(node, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+    private static int? Integer(JsonElement node, string name) =>
+        Value(node, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int number)
+            ? number : null;
     private static IEnumerable<JsonElement> Sequence(JsonElement value) =>
         value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().Take(64) : [];
     private static IEnumerable<string> Strings(JsonElement value) => value.ValueKind == JsonValueKind.String

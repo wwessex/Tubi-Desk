@@ -7,8 +7,8 @@
         <Grid.Resources>
             <DataTemplate x:Key="DeskRowTemplate" x:DataType="local:DeskRow">
                 <StackPanel Spacing="3" Margin="4,8">
-                    <TextBlock Text="{x:Bind Label}" FontWeight="SemiBold" TextWrapping="WrapWholeWords" />
-                    <TextBlock Text="{x:Bind Detail}" TextWrapping="WrapWholeWords"
+                    <TextBlock Text="{x:Bind Label, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="WrapWholeWords" />
+                    <TextBlock Text="{x:Bind Detail, Mode=OneWay}" TextWrapping="WrapWholeWords"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </DataTemplate>

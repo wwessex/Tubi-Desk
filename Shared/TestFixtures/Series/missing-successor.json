@@ -1,0 +1,80 @@
+{
+  "capturedDate": "2026-12-15",
+  "locale": "en-GB",
+  "catalogueCase": "missing",
+  "expectedDecision": "withhold-next",
+  "observations": [
+    {
+      "evidenceFile": "macos-browser.json",
+      "system": "macOS",
+      "browser": "WKWebView",
+      "environment": "26.6.2 build 25G83 (ARM64)",
+      "observation": {
+        "seriesPath": "/en-gb/series/337/mcleods-daughters",
+        "queryKeyPrefix": [
+          "seriesPaginationInfo",
+          "337"
+        ],
+        "sequential": true,
+        "seasons": [],
+        "seriesContentUnavailable": true,
+        "seriesEpisodeAnchorCount": 0,
+        "anchor": {
+          "detailed_type": "episode",
+          "display_episode_number": "1",
+          "episode_number": "1",
+          "id": "233357",
+          "label": {
+            "episode": 1,
+            "season": 2
+          },
+          "series_id": "337",
+          "type": "v",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/233357/s02-e01-the-drover-s-connection",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": true
+        },
+        "successor": null
+      }
+    },
+    {
+      "evidenceFile": "windows-browser.json",
+      "system": "Windows",
+      "browser": "Edge",
+      "environment": "26H2 26300.9457",
+      "observation": {
+        "seriesPath": "/en-gb/series/337/mcleods-daughters",
+        "queryKeyPrefix": [
+          "seriesPaginationInfo",
+          "337"
+        ],
+        "sequential": true,
+        "seasons": [],
+        "seriesContentUnavailable": true,
+        "seriesEpisodeAnchorCount": 0,
+        "anchor": {
+          "id": "233357",
+          "series_id": "337",
+          "episode_number": "1",
+          "display_episode_number": "1",
+          "label": {
+            "season": 2,
+            "episode": 1
+          },
+          "type": "v",
+          "detailed_type": "episode",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/233357/s02-e01-the-drover-s-connection",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": true
+        },
+        "successor": null
+      }
+    }
+  ]
+}

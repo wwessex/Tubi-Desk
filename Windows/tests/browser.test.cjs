@@ -37,9 +37,36 @@ test('ignores absent and hidden badges and stale pages during trailer navigation
     assert.equal(trailerAvailability({ badge, canonical: 'https://example.org/en-gb/movies/480927/trailer' }), false);
 });
 
+test('episode metadata trusts only the matching public record and rejects conflicting parent IDs', () => {
+    const files = path.join(__dirname, '../../Shared/TestFixtures/Series');
+    for (const name of ['normal-successor', 'season-rollover', 'missing-successor']) {
+        const fixture = JSON.parse(fs.readFileSync(path.join(files, name + '.json'), 'utf8'));
+        for (const { observation: { anchor } } of fixture.observations) {
+            const location = new URL(anchor.canonical_path, 'https://tubitv.com');
+            const document = {
+                title: 'Fixture episode', querySelector: () => ({ href: location.href }),
+                querySelectorAll: selector => selector === '.web-attributes__badges > *' && anchor.content_unavailable
+                    ? [{ textContent: 'Content Unavailable' }] : []
+            };
+            const window = { __data: { video: { byId: { [anchor.id]: anchor } } } };
+            const metadata = vm.runInNewContext(load('Metadata'), { window, document, location });
+            const read = () => metadata({ id: anchor.id, kind: 'episode' });
+            assert.equal(read().catalogue.seriesID, anchor.series_id);
+            assert.equal(read().unavailable, anchor.content_unavailable);
+            window.__data.video.byId[anchor.id] = { ...anchor, id: '1' };
+            assert.equal(read().catalogue.seriesID, null);
+            window.__data.video.byId[anchor.id] = anchor;
+            window.__REACT_QUERY_STATE__ = {
+                queries: [{ state: { data: { pages: [{ ...anchor, series_id: '1' }] } } }]
+            };
+            assert.equal(read().catalogue.seriesID, null);
+        }
+    }
+});
+
 function fixture(options = {}) {
     const origin = 'https://tubitv.com';
-    const address = origin + '/en-gb/movies/42/test';
+    const address = options.address ?? origin + '/en-gb/movies/42/test';
     const window = {};
     const activities = new WeakMap();
     window.__tubiDeskResumeMedia = { activity: activities, candidate: null };
@@ -49,11 +76,12 @@ function fixture(options = {}) {
         readyState: 4, seeking: false, paused: false, ended: false,
         seekable: { length: 1, start: () => 0, end: () => 5399 },
         getBoundingClientRect: () => ({ width: 400, height: 300 }),
-        playCalls: 0, play() { this.playCalls++; return Promise.resolve(); }
+        playCalls: 0, play() { this.playCalls++; this.paused = false; return Promise.resolve(); }
     };
     const document = {
         querySelector: () => ({ href: options.canonical ?? address }),
-        querySelectorAll: () => options.videos ? options.videos(film) : [film]
+        querySelectorAll: selector => selector === "section video"
+            ? options.videos ? options.videos(film) : [film] : options.adIndicators ?? []
     };
     const scope = {
         window, document, location: new URL(options.address ?? address), URL,
@@ -106,4 +134,38 @@ test('cancels the autoplay retry after trusted playback activity', () => {
     activities.set(film, { source: film.currentSrc, duration: film.duration });
     assert.equal(read({ target: 100, retry: 'test-retry' }), 'retry-cancelled');
     assert.equal(film.playCalls, 0);
+});
+
+test('episode seek ignores visible ads even at the episode runtime, and rejects a trailer with the same numeric ID', () => {
+    const address = 'https://tubitv.com/en-gb/tv-shows/42/s01-e02-test';
+    const markers = [{ getClientRects: () => [{}], matches: () => false, getAttribute: () => 'Ad 1 of 2' }];
+    const { read, film } = fixture({ address, adIndicators: markers });
+    const episode = { id: 'tv-shows/42', duration: 1200, target: 90 };
+    film.duration = 1200;
+    assert.equal(read(episode), null);
+    assert.equal(film.currentTime, 50);
+    markers.length = 0;
+    film.duration = 30;
+    assert.equal(read(episode), null);
+    film.duration = 1200;
+    assert.equal(read(episode).position, 90);
+    assert.equal(fixture({ address, canonical: 'https://tubitv.com/movies/42/trailer' }).read(episode), null);
+});
+
+test('episode autoplay retry waits for a verified programme, and autoplay off waits for Play', () => {
+    const { read, film, advance } = fixture({ address: 'https://tubitv.com/en-gb/tv-shows/42/s01-e02-test' });
+    const episode = { id: 'tv-shows/42', duration: 1200, target: 90 };
+    film.duration = 1200;
+    film.played.length = 0;
+    film.paused = true;
+    assert.equal(read(episode), null);
+    assert.equal(film.playCalls, 0);
+    const autoplay = { ...episode, retry: 'episode-resume' };
+    assert.equal(read(autoplay), null);
+    advance(2000);
+    assert.equal(read(autoplay), 'retry-ready');
+    assert.equal(read({ ...autoplay, start: true }), null);
+    film.played.length = 1;
+    assert.equal(read(episode).position, 90);
+    assert.equal(film.playCalls, 1);
 });

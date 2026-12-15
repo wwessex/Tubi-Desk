@@ -46,6 +46,25 @@ powershell.exe -NoProfile -Sta -File ./Windows/tests/TubiDesk.UI.Tests/MsixUpgra
 | Distribution | Install each signed architecture package on Windows 11, create a library and position, upgrade in place, confirm package identity and preserved data, then test uninstall in the disposable profile. |
 | Performance | Time cold launch to interactive Discover and first WebView2 paint. Sample CPU and working set at idle, then measure filter latency and scrolling with a large local library. Record Windows version, hardware, architecture and dataset size. |
 
+## Preserved-profile episode resume on x64
+
+Run this smoke test from an interactive session in the dedicated Windows x64 guest. Extract the entire x64 portable build to a writable folder, close any running Tubi Desk window, and use an offline copy of the guest profile that reproduced the startup issue. The preserved directory must be separate from the guest's active `%LOCALAPPDATA%\TubiDesk` folder. It needs `Settings.json`, a WebView2 data directory and an episode checkpoint at least 12 seconds in, with at least 30 seconds remaining.
+
+```powershell
+powershell.exe -NoProfile -Sta -File .\Windows\tests\TubiDesk.UI.Tests\EpisodeResumeSmoke.ps1 `
+    -Executable 'C:\TubiQa\build\TubiDesk.Windows.exe' `
+    -PreservedProfile 'C:\TubiQa\preserved-profile' -EpisodeId 380852 `
+    -GuestComputerName TUBI-X64 -IsolatedDesktop
+```
+
+The runner moves any active guest profile aside, boots the app against a fresh copy and restores the active profile on exit. In the copy, it adjusts language and Autoplay and makes the specified episode the first checkpoint so it becomes its series row’s primary action. Other checkpoints keep their order. A process-local WebView2 setting keeps the copied browser data in a separate run directory, so browser file handles cannot hold the active library folder open.
+
+For an archived profile, use `-WebView2Directory`, `-CheckpointFile` or `-ImdbDatasetFile` if a pre-crash file or folder was saved separately. Each run prints the path to its JSON report under `%LOCALAPPDATA%\TubiDesk-EpisodeSmoke-*`. A failed check returns a non-zero exit status.
+
+If the run is interrupted or a file lock prevents restoration, the guest’s original data stays in the run directory’s `original-profile` folder. Close Tubi Desk, set aside the test profile at `%LOCALAPPDATA%\TubiDesk` and move `original-profile` back to that path before running again.
+
+The native Continue Watching row opens the selected episode in WebView2. A guest-loopback connection supplies a controlled episode page with a simulated timeline. The runner checks that Autoplay on seeks and advances without a Play click, that Autoplay off waits for a user-equivalent Play click before seeking, and that the app saves the advanced position. A final launch with no playback probe checks the remaining time in Continue Watching. Use the live playback checks above for Tubi availability, advertising and protected media.
+
 Record live results separately from the offline suite. See [Known limitations](KNOWN_LIMITATIONS.md) for the current verification state.
 
 ### Verify a published update

@@ -90,11 +90,13 @@ The guide below uses macOS controls and terminology. The Windows preview uses th
 
 ### Continue Watching
 
-Choose **Continue Watching** in the sidebar to find films with progress saved on this Mac. A film appears once Tubi Desk verifies a playback position at least five seconds into the film. Trailers and ads do not contribute progress. Use **Resume on Tubi** to return to the saved position. With **Autoplay** off, select **Play** in Tubi’s player to resume.
+Choose **Continue Watching** in the sidebar to find films and TV episodes with progress saved on this device. A title appears once Tubi Desk verifies a playback position at least five seconds into the programme. Trailers and ads do not contribute progress. Each film has its own row, and episodes with a verified series ID share one row. **Resume on Tubi** returns to the selected title’s saved position. Use **Other episodes in progress** to choose another saved episode in the series.
 
-Films with verified progress also show their time remaining and a **Resume on Tubi** button in Watchlist and Watch Next. If Tubi shows its error page while loading a film from either list, choose **Retry Resume** to reopen the same film at your saved position. The retry follows your **Autoplay** setting.
+After an episode finishes, **Open Next Episode** is available when Tubi Desk verifies a successor with no saved progress. If the successor already has a saved position, the row offers **Resume on Tubi** for that episode. With **Autoplay** off, select **Play** in Tubi’s player to start or resume playback.
 
-Use **Remove from Continue Watching** to clear a saved position. The list is stored separately from your Watchlist, Viewing Diary and portable Library Backup.
+Saved films and episodes with verified progress also show their time remaining and a **Resume on Tubi** button in Watchlist and Watch Next. If Tubi shows its error page while resuming one of those titles, choose **Retry Resume** to reopen it at your saved position. This also works for episodes opened from Continue Watching. The retry follows your **Autoplay** setting.
+
+Use **Remove from Continue Watching** to clear a saved position. To transfer saved positions between devices, select **Include Continue Watching** when making a library backup.
 
 ### Smart Watchlist
 
@@ -139,15 +141,17 @@ Press **Command–K** or choose **File → Quick Open…** to search saved title
 
 Choose **File → Back Up Library…** to save a portable JSON file. It includes your local Watchlist and its saved title details, Favourites, Collections, watched status, Saved Views with their filters and sidebar pins, the titles and order of your Watch Next queue, and Viewing Diary entries. Your Tubi account, viewing history, browser data, settings and credentials are separate from the backup.
 
-On either Mac, choose **File → Restore Library…** and select the backup. Review the counts of items to add or update, then choose **Merge Library** to apply the changes or **Cancel** to leave the library as it is. An empty library receives everything in the backup. A populated library keeps its existing items.
+On macOS or Windows, choose **File → Restore Library…** and select the backup. Review the counts of items to add or update, then choose **Merge Library** to apply the library changes.
+
+Select **Include Continue Watching** at export to add saved film and episode positions, finished episodes and dismissed suggestions. The resulting version 4 file requires a version of Tubi Desk that supports progress backups. In the restore preview, **Restore Continue Watching** applies progress separately from **Merge Library**. Your device’s saved position takes priority. To use the backup position for an individual title, open **Review checkpoint conflicts** and choose **Use Backup Position** for that title.
 
 Titles are matched by their Tubi catalogue ID. A merge fills in missing title details and adds Favourites and watched marks from the backup. Collections with the same ID or name are combined. A Saved View with the same ID keeps its current settings and can regain a sidebar pin from the backup. A separate view with the same name gets a numbered suffix. Reopening the same backup after a merge shows no further changes.
 
 Watch Next keeps the order of the queue on this Mac. The preview lists which missing titles will be appended, in backup order. Restoring into an empty library recreates the backed-up queue in full. An empty backup queue leaves your current queue in place. Importing an older backup can re-add a title you removed from Watch Next if the title is still queued in that backup.
 
-Exports with diary entries use backup format version 3. Restoring them adds missing entries by viewing ID, including rewatches and entries for titles removed from the Watchlist. A merge keeps the local date and time for an existing entry. An older backup can bring back an entry you removed if that backup still contains it.
+Library-only exports with diary entries use backup format version 3. Restoring them adds missing entries by viewing ID, including rewatches and entries for titles removed from the Watchlist. A merge keeps the local date and time for an existing entry. An older backup can bring back an entry you removed if that backup still contains it.
 
-Exports with an empty diary use format version 2 for compatibility with earlier versions. Version 1 backups restore the original library data and leave Watch Next as it is. Version 2 backups also restore Watch Next. Both older formats leave the current diary in place. To restore a version 3 backup, use a version of Tubi Desk that supports Viewing Diary.
+Library-only exports with an empty diary use format version 2 for compatibility with earlier versions. Version 1 backups restore the original library data, and version 2 also restores Watch Next. To restore a version 3 backup, use a version of Tubi Desk that supports Viewing Diary.
 
 ### App language
 

@@ -2,13 +2,22 @@
 (({ id, duration, target, retry, start }) => {
     if (location.protocol !== "https:" || location.port ||
         !["tubitv.com", "www.tubitv.com"].includes(location.hostname) || window.__tubiDeskSuspended) return null;
-    const movie = url => url.origin === location.origin &&
-        url.pathname.match(/^\/(?:[a-z]{2}-[a-z]{2}\/)?(movies\/[0-9]+)(?:\/|$)/)?.[1];
+    const pageID = url => url.origin === location.origin &&
+        url.pathname.match(/^\/(?:[a-z]{2}-[a-z]{2}\/)?((?:movies|tv-shows)\/[0-9]+)(?:\/|$)/)?.[1];
     const canonical = document.querySelector('link[rel="canonical"]')?.href;
-    if (!canonical || movie(new URL(location.href)) !== id || movie(new URL(canonical)) !== id) return null;
+    if (!canonical || pageID(new URL(location.href)) !== id || pageID(new URL(canonical)) !== id) return null;
 
     const media = retry ? window.__tubiDeskResumeMedia : null;
     const reset = () => { if (media) media.candidate = null; };
+    const adIndicator = [...document.querySelectorAll(
+        'section [aria-label], section [role="status"], section [data-testid*="ad-countdown"]'
+    )].some(node => node.getClientRects().length > 0 && (
+        node.matches('[data-testid*="ad-countdown"]') ||
+        /^(?:advertisement\b|ad(?:\s+(?:\d|break\b|remaining\b)|$)|publicité\b|anuncio\b)/i
+            .test((node.getAttribute("aria-label") ?? node.textContent ?? "").trim())
+    ));
+    if (adIndicator) { reset(); return null; }
+
     const visible = Array.from(document.querySelectorAll("section video")).filter(video => {
         const rect = video.getBoundingClientRect();
         return ((rect.width > 0 && rect.height > 0) || document.pictureInPictureElement === video)

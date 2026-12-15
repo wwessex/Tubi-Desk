@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml;
@@ -9,13 +11,33 @@ using global::Windows.System;
 
 namespace TubiDesk.Windows;
 
-public sealed record DeskRow(string Id, string Label, string Detail)
+public sealed class DeskRow(string id, string label, string detail) : INotifyPropertyChanged
 {
+    public string Id { get; } = id;
+    public string Label { get; private set; } = label;
+    public string Detail { get; private set; } = detail;
     public string AutomationLabel => Detail.Length > 0 ? $"{Label}, {Detail}" : Label;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void Update(DeskRow row)
+    {
+        if (Label != row.Label)
+        {
+            Label = row.Label;
+            PropertyChanged?.Invoke(this, new(nameof(Label)));
+        }
+        if (Detail != row.Detail)
+        {
+            Detail = row.Detail;
+            PropertyChanged?.Invoke(this, new(nameof(Detail)));
+        }
+    }
 }
 
 public sealed partial class MainWindow
 {
+    private Action? updateContinueActions;
+
     private void RenderLibrary()
     {
         if (!ready)
@@ -137,6 +159,15 @@ public sealed partial class MainWindow
         actions.Children.Add(librarySummary);
         AutomationProperties.SetLiveSetting(librarySummary, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         var list = BuildList(PageTitle.Text, RowMenu, OpenRowAsync);
+        var primaryAction = current == Page.Continue
+            ? Button("Resume on Tubi", () => list.SelectedItem is DeskRow selected ? OpenRowAsync(selected) : Task.CompletedTask)
+            : null;
+        if (primaryAction is not null)
+        {
+            primaryAction.IsEnabled = false;
+            AutomationProperties.SetAutomationId(primaryAction, "ContinueWatching.Primary");
+            actions.Children.Add(primaryAction);
+        }
         var viewport = new Grid();
         viewport.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         viewport.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -148,20 +179,51 @@ public sealed partial class MainWindow
         };
         Grid.SetColumn(rowActions, 1);
         viewport.Children.Add(rowActions);
-        list.SelectionChanged += (_, _) =>
+        if (primaryAction is not null)
+        {
+            AutomationProperties.SetAutomationId(rowActions, "ContinueWatching.Actions");
+            var flyout = new MenuFlyout();
+            flyout.Opening += (_, _) =>
+            {
+                flyout.Items.Clear();
+                if (list.SelectedItem is DeskRow selected) ContinueMenu(selected.Id, flyout);
+            };
+            rowActions.Flyout = flyout;
+        }
+
+        void UpdateRowActions()
         {
             if (list.SelectedItem is not DeskRow row || row.Id.Length == 0)
             {
                 rowActions.IsEnabled = false;
+                if (primaryAction is not null) primaryAction.IsEnabled = false;
                 return;
             }
             lastFocusedRow = row.Id;
-            rowActions.Flyout = RowMenu(row);
             rowActions.IsEnabled = true;
-        };
+            if (primaryAction is not null)
+            {
+                AutomationProperties.SetName(rowActions, F("Actions for {0}", row.Label));
+                var action = FindContinuingSeries(row.Id) is { } series ? ContinueAction(series) : null;
+                primaryAction.IsEnabled = action is not null;
+                if (action is not null)
+                {
+                    primaryAction.Content = T(ContinueActionLabel(action));
+                    AutomationProperties.SetHelpText(primaryAction, row.Label);
+                }
+            }
+            else rowActions.Flyout = RowMenu(row);
+        }
+        updateContinueActions = primaryAction is null ? null : UpdateRowActions;
+        list.SelectionChanged += (_, _) => UpdateRowActions();
         PageBody.Content = viewport;
         libraryList = list;
         RefreshRows();
+        if (current == Page.Continue)
+        {
+            list.SelectedIndex = list.SelectedIndex < 0 && list.Items.Count > 0 ? 0 : list.SelectedIndex;
+            StartContinueWatchingLookup();
+        }
     }
 
     private void SetFilter(WatchlistOptions options)
@@ -191,9 +253,7 @@ public sealed partial class MainWindow
                 summary = rows.Length > 0 ? F("Known film runtime {0}", TimeText(queued.Sum(t => (long)(t.RuntimeSeconds ?? 0)))) : null;
                 break;
             case Page.Continue:
-                rows = services.Playback.Films.Select(film => new DeskRow(film.Page!.Id,
-                    TitleNames.WithYear(film.Name, film.ReleaseYear),
-                    F("{0} remaining · {1:P0} watched", TimeText(film.Remaining), (double)film.Seconds / film.Duration))).ToArray();
+                rows = services.Playback.Rows.Select(ContinueRow).ToArray();
                 break;
             case Page.Diary:
                 var items = new List<DeskRow>();
@@ -220,16 +280,53 @@ public sealed partial class MainWindow
                 summary = notes.Count == 0 ? null : string.Join(" ", notes);
                 break;
         }
-        libraryList.ItemsSource = rows;
+        if (current == Page.Continue)
+            RefreshContinueRows(libraryList, rows, selected);
+        else
+            libraryList.ItemsSource = rows;
         librarySummary.Text = summary ?? (rows.Length == 0 ? T(current switch
         {
-            Page.Continue => "Films with verified playback progress will appear here.",
+            Page.Continue => "Films and episodes with verified playback progress will appear here.",
             Page.Diary => "Mark a title as watched or log a rewatch to start your diary.",
             Page.Queue => "Add titles to Watch Next to plan what to watch.",
             Page.Favourites => "Add a saved title to Favourites to find it here.", _ => "No titles match this view."
         }) : F("{0:N0} results", rows.Count(row => row.Id.Length > 0)));
-        if (selected is not null)
+        if (selected is not null && current != Page.Continue)
             libraryList.SelectedItem = rows.FirstOrDefault(row => row.Id == selected);
+    }
+
+    private void RefreshContinueRows(ListView list, DeskRow[] rows, string? selected)
+    {
+        if (list.ItemsSource is not ObservableCollection<DeskRow> items)
+        {
+            list.ItemsSource = new ObservableCollection<DeskRow>(rows);
+            return;
+        }
+
+        // Keep the realised item and action controls alive while catalogue results update their labels.
+        var existing = items.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var remaining = rows.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+        for (int index = items.Count - 1; index >= 0; index--)
+            if (!remaining.Contains(items[index].Id)) items.RemoveAt(index);
+
+        for (int index = 0; index < rows.Length; index++)
+        {
+            var row = rows[index];
+            if (!existing.TryGetValue(row.Id, out var item))
+            {
+                items.Insert(index, row);
+                continue;
+            }
+            if (!ReferenceEquals(items[index], item)) items.Move(items.IndexOf(item), index);
+            item.Update(row);
+            if (list.ContainerFromItem(item) is ListViewItem container &&
+                AutomationProperties.GetName(container) != item.AutomationLabel)
+                AutomationProperties.SetName(container, item.AutomationLabel);
+        }
+
+        if (selected is not null && (list.SelectedItem as DeskRow)?.Id != selected)
+            list.SelectedItem = items.FirstOrDefault(row => row.Id == selected);
+        updateContinueActions?.Invoke();
     }
 
     private DeskRow TitleRow(SavedTitle title)
@@ -295,7 +392,7 @@ public sealed partial class MainWindow
 
     private Task OpenRowAsync(DeskRow row) => current switch
     {
-        Page.Continue => services.Playback.Find(row.Id) is { } film ? OpenAsync(film.Url, film) : Task.CompletedTask,
+        Page.Continue => OpenContinueRowAsync(row.Id),
         Page.Diary => services.Library.Snapshot.Diary.FirstOrDefault(v => v.Id.ToString() == row.Id) is { } viewing
             ? OpenAsync(Catalogue.ParseTitle(viewing.Url)!.Url) : Task.CompletedTask,
         _ => OpenSavedAsync(row.Id)
@@ -313,15 +410,7 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         var items = menu.Items;
         if (current == Page.Continue)
-        {
-            AddMenu(items, T("Resume on Tubi"), () => OpenRowAsync(row));
-            AddMenu(items, T("Remove from Continue Watching"), async () =>
-            {
-                await services.Playback.ClearAsync(row.Id, closing.Token);
-                RefreshRows();
-            });
-            return menu;
-        }
+            return ContinueMenu(row.Id, menu);
         if (current == Page.Diary)
         {
             var viewing = library.Diary.FirstOrDefault(v => v.Id.ToString() == row.Id);

@@ -31,7 +31,7 @@ struct BrowserPane: View {
                 } actions: {
                     HStack {
                         Button(action: browser.reload) {
-                            if browser.failedFilmResume != nil {
+                            if browser.failedResume != nil {
                                 Text("Retry Resume")
                             } else {
                                 Text("Try Again")

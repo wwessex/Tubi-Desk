@@ -1,9 +1,9 @@
 import SwiftUI
 
-struct FilmResumeControls: View {
-    let film: FilmPlaybackPosition
+struct ResumeControls: View {
+    let position: PlaybackPosition
     let title: String
-    let resume: (FilmPlaybackPosition) -> Void
+    let resume: (PlaybackPosition) -> Void
 
     @Environment(\.locale) private var locale
 
@@ -21,7 +21,7 @@ struct FilmResumeControls: View {
     }
 
     private var remainingTime: some View {
-        Text("\(FilmPlaybackPosition.timecode(film.remainingSeconds, locale: locale)) remaining")
+        Text("\(PlaybackPosition.timecode(position.remainingSeconds, locale: locale)) remaining")
             .font(.caption)
             .foregroundStyle(.secondary)
             .monospacedDigit()
@@ -29,7 +29,7 @@ struct FilmResumeControls: View {
 
     private var resumeButton: some View {
         Button {
-            resume(film)
+            resume(position)
         } label: {
             Label("Resume on Tubi", systemImage: "play.fill")
         }

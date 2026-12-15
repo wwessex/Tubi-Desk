@@ -15,8 +15,8 @@
 "Watchlist" = "Lista para ver";
 "Continue Watching" = "Seguir viendo";
 "Continue Watching Unavailable" = "Seguir viendo no está disponible";
-"No Films in Progress" = "No hay películas en curso";
-"Films appear here when Tubi Desk can verify their playback progress." = "Las películas aparecen aquí cuando Tubi Desk puede verificar su progreso de reproducción.";
+"Nothing in Progress" = "No hay contenido en curso";
+"Films and episodes appear here when Tubi Desk can verify their playback progress." = "Las películas y los episodios aparecen aquí cuando Tubi Desk puede verificar su progreso de reproducción.";
 "Resume on Tubi" = "Continuar en Tubi";
 "Resume %@ on Tubi" = "Continuar «%@» en Tubi";
 "%@ remaining" = "Tiempo restante: %@";
@@ -93,6 +93,7 @@
 "Try Again" = "Reintentar";
 "Retry Resume" = "Reintentar la reproducción";
 "Retry to open this film on Tubi and resume from your saved position." = "Vuelve a intentar abrir esta película en Tubi para continuar desde la posición guardada.";
+"Retry to open this episode on Tubi and resume from your saved position." = "Vuelve a intentar abrir este episodio en Tubi para continuar desde la posición guardada.";
 "New Collection" = "Nueva colección";
 "Collection name" = "Nombre de la colección";
 "e.g. Late-night horror" = "p. ej., Terror nocturno";
@@ -344,3 +345,34 @@
 "Watched on" = "Visto el";
 "This entry is no longer in your Viewing Diary." = "Esta entrada ya no está en tu diario de visionado.";
 "Enter a valid viewing date and time." = "Introduce una fecha y hora de visionado válidas.";
+"Open Next Episode" = "Abrir el siguiente episodio";
+"View Series" = "Ver la serie";
+"Other episodes in progress" = "Otros episodios en curso";
+"Dismiss Suggestion" = "Ocultar sugerencia";
+"Mark Episode Finished" = "Marcar el episodio como terminado";
+"The next episode could not be verified. Your progress is saved." = "No se ha podido verificar el siguiente episodio. Se ha guardado tu progreso.";
+"Continue Watching Actions" = "Acciones de Seguir viendo";
+
+/* Continue Watching in library backup dialogs */
+"Back Up Library" = "Hacer una copia de la biblioteca";
+"Continue" = "Continuar";
+"Include Continue Watching" = "Incluir Seguir viendo";
+"Continue Watching could not be opened." = "No se pudo abrir Seguir viendo.";
+"There is no saved Continue Watching progress." = "No hay progreso guardado en Seguir viendo.";
+"The backup will include saved titles, playback positions and dismissed suggestions when this option is selected." = "Esta opción incluye los títulos guardados, las posiciones de reproducción y las sugerencias ocultas en la copia.";
+"Review checkpoint conflicts" = "Revisar conflictos de progreso";
+"Restore Continue Watching" = "Restaurar Seguir viendo";
+"Continue Watching restored." = "Se ha restaurado Seguir viendo.";
+"%lld film positions to add. %lld episode positions to add." = "%lld posiciones de películas por añadir. %lld posiciones de episodios por añadir.";
+"%lld finished episodes to add. %lld dismissals to apply." = "%lld episodios terminados por añadir. %lld sugerencias por ocultar.";
+"%lld already present. %lld conflicts kept. %lld backup positions chosen." = "%lld ya presentes. %lld posiciones locales conservadas. %lld posiciones de la copia elegidas.";
+"On this device · %@" = "En este dispositivo · %@";
+"In the backup · %@" = "En la copia · %@";
+"Position for %@" = "Posición de %@";
+"Keep This Device’s Position (%@)" = "Conservar la posición de este dispositivo (%@)";
+"Use Backup Position (%@)" = "Usar la posición de la copia (%@)";
+"Finished" = "Terminado";
+"Suggestion dismissed" = "Sugerencia oculta";
+"Your Continue Watching progress changed. Review the updated preview." = "Tu progreso ha cambiado. Revisa la vista previa actualizada.";
+"There are no library changes to merge." = "No hay cambios de biblioteca que combinar.";
+"Library backup merged." = "Se ha combinado la copia de la biblioteca.";

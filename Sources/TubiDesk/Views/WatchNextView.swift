@@ -4,7 +4,7 @@ struct WatchNextView: View {
     let library: LibraryStore
     let continueWatching: ContinueWatchingStore?
     let open: (URL) -> Void
-    let resume: (FilmPlaybackPosition) -> Void
+    let resume: (PlaybackPosition) -> Void
     let showWatchlist: () -> Void
     let reportError: (any Error) -> Void
 
@@ -119,7 +119,7 @@ struct WatchNextView: View {
                 .help("Open on Tubi")
 
                 if let film = continueWatching?.position(for: title) {
-                    FilmResumeControls(film: film, title: name, resume: resume)
+                    ResumeControls(position: film, title: name, resume: resume)
                 }
             }
 

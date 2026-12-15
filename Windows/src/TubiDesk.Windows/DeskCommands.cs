@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -339,12 +340,27 @@ public sealed partial class MainWindow
     private async Task ExportAsync()
     {
         if (!ready) return;
+        var includeProgress = new CheckBox
+        {
+            Content = T("Include Continue Watching"),
+            IsEnabled = playbackReady && !services.Playback.Entries.IsEmpty
+        };
+        AutomationProperties.SetAutomationId(includeProgress, "LibraryBackup.IncludeProgress");
+        var options = new StackPanel { Spacing = 8 };
+        options.Children.Add(includeProgress);
+        options.Children.Add(Text(T(!playbackReady ? "Continue Watching could not be opened."
+            : services.Playback.Entries.IsEmpty ? "There is no saved Continue Watching progress."
+            : "The backup will include saved titles, playback positions and dismissed suggestions when this option is selected.")));
+        if (await DialogueAsync(T("Back Up Library…"), options, T("Continue")) != ContentDialogResult.Primary)
+            return;
         var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = "Tubi Desk Library" };
         picker.FileTypeChoices.Add(T("Tubi Desk Library Backup"), [".json"]);
         var result = await picker.PickSaveFileAsync();
         if (result is null) return;
         var snapshot = services.Library.Snapshot;
-        var bytes = await Task.Run(() => LibraryBackup.Encode(snapshot), closing.Token);
+        ImmutableArray<PlaybackPosition>? progress =
+            includeProgress.IsChecked == true ? services.Playback.Entries : null;
+        var bytes = await Task.Run(() => LibraryBackup.Encode(snapshot, progress), closing.Token);
         await AtomicFile.WriteAsync(result.Path, bytes, closing.Token);
         Notify(T("Library backup saved."), InfoBarSeverity.Success);
     }
@@ -363,11 +379,25 @@ public sealed partial class MainWindow
         }, closing.Token);
         var baseline = services.Library.Snapshot;
         var preview = await Task.Run(() => LibraryBackup.Preview(baseline, incoming), closing.Token);
+        if (incoming.ContinueWatching is not null)
+        {
+            await ReviewProgressBackupAsync(Path.GetFileName(chosen.Path), incoming, preview);
+            return;
+        }
         if (!preview.HasChanges)
         {
             _ = await DialogueAsync(T("Restore Library…"), Text(T("This backup adds no changes to your library.")));
             return;
         }
+        if (await DialogueAsync(T("Restore Library…"), new ScrollViewer { Content = BuildLibraryBackupPreview(preview), MaxHeight = 430 },
+            T("Merge Library")) != ContentDialogResult.Primary) return;
+        await services.Library.ApplyImportAsync(preview, closing.Token);
+        RefreshAfterLibraryRestore();
+        Notify(T("Library backup merged."), InfoBarSeverity.Success);
+    }
+
+    private StackPanel BuildLibraryBackupPreview(MergePreview preview)
+    {
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(Text(F("Watchlist {0} added, {1} updated", preview.NewTitles, preview.UpdatedTitles)));
         content.Children.Add(Text(F("Collections {0} added, {1} updated", preview.NewCollections, preview.UpdatedCollections)));
@@ -384,13 +414,14 @@ public sealed partial class MainWindow
             content.Children.Add(ordered);
         }
         content.Children.Add(Text(F("Viewing Diary {0} added", preview.NewViewings)));
-        if (await DialogueAsync(T("Restore Library…"), new ScrollViewer { Content = content, MaxHeight = 430 },
-            T("Merge Library")) != ContentDialogResult.Primary) return;
-        await services.Library.ApplyImportAsync(preview, closing.Token);
+        return content;
+    }
+
+    private void RefreshAfterLibraryRestore()
+    {
         BuildNavigation();
         if (current == Page.Browser) ShowTitleCommands(); else RenderPage();
         RestartRatings();
-        Notify(T("Library backup merged."), InfoBarSeverity.Success);
     }
 
     private static string TimeText(long seconds)

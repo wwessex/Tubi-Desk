@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using TubiDesk.Core;
 
@@ -9,16 +10,82 @@ public sealed partial class PublicTitleLookup(HttpClient client)
 {
     public async Task<TitleDetails?> LoadAsync(TitlePage page, CancellationToken cancellation)
     {
+        var result = await FetchAsync(page.Url, next => Catalogue.ParseTitle(next.AbsoluteUri)?.Id == page.Id, cancellation)
+            .ConfigureAwait(false);
+        if (result is not { } document) return null;
+        using var stream = new MemoryStream(document.Bytes, writable: false);
+        return await ParseAsync(stream, page, document.Address, cancellation).ConfigureAwait(false);
+    }
+
+    /// Resolve an explicit episode action without opening a player or changing saved progress.
+    public Task<TitlePage?> NextEpisodeAsync(PlaybackPosition position, CancellationToken cancellation) =>
+        position.Page is { } episode && SeriesCatalogue.SeriesUrl(position.Episode?.SeriesId, episode) is { } seriesUrl
+            ? NextEpisodeAsync(episode, seriesUrl, cancellation) : Task.FromResult<TitlePage?>(null);
+
+    public async Task<TitlePage?> NextEpisodeAsync(TitlePage episode, string seriesUrl, CancellationToken cancellation)
+    {
+        if (episode.Kind != TitleKind.Episode || SeriesCatalogue.Listing.Parse(seriesUrl) is not { Season: null } listing)
+            return null;
+        try
+        {
+            var anchor = await LoadAsync(episode, cancellation).ConfigureAwait(false);
+            if (anchor is null || anchor.IsUnavailable || anchor.Episode?.SeriesId != listing.SeriesId) return null;
+            var catalogue = await ReadSeriesAsync(listing, cancellation).ConfigureAwait(false);
+            if (catalogue?.NextAfter(episode) is not { } successor) return null;
+            var targets = catalogue.LinksTo(successor, catalogue);
+            if (targets.Length == 0)
+            {
+                var season = catalogue.CanonicalListing with
+                {
+                    Season = successor.Season,
+                    Url = FormattableString.Invariant($"{catalogue.CanonicalListing.Url}/season-{successor.Season}")
+                };
+                if (await ReadSeriesAsync(season, cancellation).ConfigureAwait(false) is { } seasonCatalogue)
+                    targets = catalogue.LinksTo(successor, seasonCatalogue);
+            }
+            if (targets is not [var target]) return null;
+            var details = await LoadAsync(target, cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            return details is { IsUnavailable: false } && details.Episode?.SeriesId == listing.SeriesId ? target : null;
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException) { return null; }
+    }
+
+    private async Task<SeriesCatalogue?> ReadSeriesAsync(SeriesCatalogue.Listing listing, CancellationToken cancellation)
+    {
+        var result = await FetchAsync(listing.Url, next => listing.Matches(SeriesCatalogue.Listing.Parse(next.AbsoluteUri)), cancellation)
+            .ConfigureAwait(false);
+        if (result is not { } response) return null;
+        using var stream = new MemoryStream(response.Bytes, writable: false);
+        using var document = await new HtmlParser().ParseDocumentAsync(stream, cancellation).ConfigureAwait(false);
+        var scripts = document.QuerySelectorAll("script:not([src])");
+        var queries = ReadStates(scripts).Where(state => state.Key == "__REACT_QUERY_STATE__")
+            .SelectMany(state => Items(Prop(state.Root, "queries")).Take(129)).Take(129).ToArray();
+        if (queries.Length > 128) return null;
+        var links = document.QuerySelectorAll("a[href]").Select(link => link.GetAttribute("href"))
+            .Select(href => Uri.TryCreate(response.Address, href, out var url) ? url.AbsoluteUri : null)
+            .OfType<string>().Where(url => url.Contains("/tv-shows/", StringComparison.Ordinal)).Take(4097).ToArray();
+        if (links.Length > 4096) return null;
+        var canonical = document.QuerySelector("link[rel='canonical']")?.GetAttribute("href");
+        return SeriesCatalogue.Read(listing, response.Address.AbsoluteUri,
+            !string.IsNullOrWhiteSpace(canonical) && Uri.TryCreate(response.Address, canonical, out var link)
+                ? link.AbsoluteUri : null, queries, links, HasUnavailableBadge(document));
+    }
+
+    private async Task<(byte[] Bytes, Uri Address)?> FetchAsync(string address, Func<Uri, bool> allowsRedirect,
+        CancellationToken cancellation)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
-        var target = new Uri(page.Url);
+        var target = new Uri(address);
         for (int attempt = 0; attempt < 3; attempt++)
         {
             using var response = await client.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
                 .ConfigureAwait(false);
             if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
             {
-                if (!Uri.TryCreate(target, location, out var next) || Catalogue.ParseTitle(next.AbsoluteUri)?.Id != page.Id)
+                if (!Uri.TryCreate(target, location, out var next) || !allowsRedirect(next))
                     return null;
                 target = next;
                 continue;
@@ -26,8 +93,7 @@ public sealed partial class PublicTitleLookup(HttpClient client)
             if (!response.IsSuccessStatusCode)
                 return null;
             var bytes = await HttpBodies.ReadAsync(response.Content, 8 * 1024 * 1024, timeout.Token).ConfigureAwait(false);
-            using var stream = new MemoryStream(bytes, writable: false);
-            return await ParseAsync(stream, page, target, timeout.Token).ConfigureAwait(false);
+            return (bytes, target);
         }
         return null;
     }
@@ -40,41 +106,36 @@ public sealed partial class PublicTitleLookup(HttpClient client)
         string id = page.Id.Split('/')[1];
         string type = page.Kind == TitleKind.Series ? "s" : "v";
         var records = new List<JsonElement>();
-        foreach (var element in scripts.Take(128))
+        foreach (var state in ReadStates(scripts))
         {
-            string text = element.TextContent;
-            var assignment = Assignment().Match(text.Trim());
-            if (!assignment.Success)
-                continue;
-            try
+            if (state.Key == "__data")
             {
-                string json = Undefined().Replace(assignment.Groups[2].Value, match => match.Value == "undefined" ? "null" : match.Value);
-                using var parsed = JsonDocument.Parse(json);
-                if (assignment.Groups[1].Value == "__data")
-                {
-                    var byId = Prop(Prop(parsed.RootElement, "video"), "byId");
-                    Add(Prop(byId, id));
-                    if (id.Length < 10) Add(Prop(byId, id.PadLeft(10, '0')));
-                }
-                else
-                {
-                    foreach (var query in Items(Prop(parsed.RootElement, "queries")).Take(128))
-                        foreach (var entry in Items(Prop(Prop(Prop(query, "state"), "data"), "pages")).Take(16))
-                            Add(entry);
-                }
+                var byId = Prop(Prop(state.Root, "video"), "byId");
+                Add(Prop(byId, id));
+                if (id.Length < 10) Add(Prop(byId, id.PadLeft(10, '0')));
             }
-            catch (JsonException) { }
+            else
+                foreach (var query in Items(Prop(state.Root, "queries")).Take(128))
+                    foreach (var entry in Items(Prop(Prop(Prop(query, "state"), "data"), "pages")).Take(16))
+                        Add(entry);
         }
 
         var ids = records.Select(record => Text(record, "imdb_id")).OfType<string>().Where(LibraryBackup.IsImdbId).Distinct().ToArray();
         var trailers = records.Select(record => Items(Prop(record, "trailers"))
             .Select(item => Scalar(Prop(item, "id"))).OfType<string>().Where(value => page.Trailer(value) is not null)
             .ToHashSet(StringComparer.Ordinal)).Where(set => set.Count > 0).ToArray();
+        var episodes = records.Where(record => Text(record, "detailed_type") == "episode").ToArray();
+        var series = episodes.Select(record => Text(record, "series_title")).OfType<string>()
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToArray();
+        var seriesIds = episodes.Select(record => SeriesCatalogue.NormaliseSeriesId(Scalar(Prop(record, "series_id"))))
+            .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
         var types = records.Where(record => Text(record, "detailed_type") is not null).ToArray();
         var lookup = JsonSerializer.SerializeToElement(new
         {
             url = address.AbsoluteUri,
-            canonical = Uri.TryCreate(address, canonical, out var link) ? link?.AbsoluteUri : null,
+            canonical = !string.IsNullOrWhiteSpace(canonical) && Uri.TryCreate(address, canonical, out var link)
+                ? link.AbsoluteUri : null,
+            unavailable = HasUnavailableBadge(document),
             documentTitle = document.Title,
             videoReleaseDate = document.QuerySelector("meta[property='video:release_date']")?.GetAttribute("content"),
             videoDuration = document.QuerySelector("meta[property='video:duration']")?.GetAttribute("content"),
@@ -83,6 +144,8 @@ public sealed partial class PublicTitleLookup(HttpClient client)
             catalogue = new
             {
                 imdbID = ids.Length == 1 ? ids[0] : null,
+                seriesName = series.Length == 1 ? series[0] : null,
+                seriesID = seriesIds.Length == 1 && types.Length == episodes.Length ? seriesIds[0] : null,
                 trailerIDs = trailers.Length == 0 ? [] : trailers[0].Where(id => trailers.All(set => set.Contains(id))).ToArray(),
                 isFeatureFilm = types.Length == 0 ? (bool?)null : types.All(record => Text(record, "detailed_type") == "movie"
                     && Prop(record, "parent_id").ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
@@ -94,6 +157,27 @@ public sealed partial class PublicTitleLookup(HttpClient client)
         {
             if (Text(record, "type") == type && Scalar(Prop(record, "id")) == id)
                 records.Add(record.Clone());
+        }
+    }
+
+    private static bool HasUnavailableBadge(IDocument document) =>
+        document.QuerySelectorAll(".web-attributes__badges > *").Any(badge => Unavailable().IsMatch(badge.TextContent.Trim()));
+
+    private static IEnumerable<(string Key, JsonElement Root)> ReadStates(IEnumerable<IElement> scripts)
+    {
+        foreach (var element in scripts.Take(128))
+        {
+            var assignment = Assignment().Match(element.TextContent.Trim());
+            if (!assignment.Success) continue;
+            JsonElement root;
+            try
+            {
+                string json = Undefined().Replace(assignment.Groups[2].Value, match => match.Value == "undefined" ? "null" : match.Value);
+                using var parsed = JsonDocument.Parse(json);
+                root = parsed.RootElement.Clone();
+            }
+            catch (JsonException) { continue; }
+            yield return (assignment.Groups[1].Value, root);
         }
     }
 
@@ -110,6 +194,10 @@ public sealed partial class PublicTitleLookup(HttpClient client)
 
     [GeneratedRegex(@"\Awindow\.(__data|__REACT_QUERY_STATE__)\s*=\s*(\{[\s\S]*\})\s*;?\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex Assignment();
+
+    [GeneratedRegex(@"\A(?:content\s+unavailable|contenu\s+indisponible|contenido\s+no\s+disponible)\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Unavailable();
 
     [GeneratedRegex("""
         "(?:[^"\\]|\\[\s\S])*"|\bundefined\b

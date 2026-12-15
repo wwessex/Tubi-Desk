@@ -294,9 +294,8 @@
     <value>Films</value>
     <comment>Films</comment>
   </data>
-  <data name="s_fbdf099102727007" xml:space="preserve">
-    <value>Les films dont la progression est vérifiée s’affichent ici.</value>
-    <comment>Films with verified playback progress will appear here.</comment>
+  <data name="s_3f0454cd270399fb" xml:space="preserve">
+    <value>Les films et les épisodes dont la progression a été vérifiée apparaissent ici.</value>
   </data>
   <data name="s_5c4ca5a895e774fe" xml:space="preserve">
     <value>Les films dont la durée est inconnue sont masqués.</value>
@@ -965,5 +964,36 @@
   <data name="s_7105c13420334e2e" xml:space="preserve">
     <value>Cette bande-annonce est actuellement indisponible sur Tubi.</value>
     <comment>This trailer is currently unavailable on Tubi.</comment>
+  </data>
+  <data name="s_c5e23b4479fa9823" xml:space="preserve">
+    <value>Réessayez d’ouvrir cet épisode sur Tubi pour reprendre à la position enregistrée.</value>
+  </data>
+  <data name="s_7318407100462b1e" xml:space="preserve">
+    <value>Ouvrir l’épisode suivant</value>
+    <comment>Open Next Episode</comment>
+  </data>
+  <data name="s_0fb0976f406caa8c" xml:space="preserve">
+    <value>Voir la série</value>
+    <comment>View Series</comment>
+  </data>
+  <data name="s_d89abcca70626d4e" xml:space="preserve">
+    <value>Autres épisodes en cours</value>
+    <comment>Other episodes in progress</comment>
+  </data>
+  <data name="s_2c286d308e98dec6" xml:space="preserve">
+    <value>Masquer la suggestion</value>
+    <comment>Dismiss Suggestion</comment>
+  </data>
+  <data name="s_b82ebaf19abf0cf9" xml:space="preserve">
+    <value>Marquer l’épisode comme terminé</value>
+    <comment>Mark Episode Finished</comment>
+  </data>
+  <data name="s_00d402d379075540" xml:space="preserve">
+    <value>Impossible de vérifier l’épisode suivant. Votre progression est enregistrée.</value>
+    <comment>The next episode could not be verified. Your progress is saved.</comment>
+  </data>
+  <data name="s_29a5141bba4044f6" xml:space="preserve">
+    <value>Actions pour {0}</value>
+    <comment>Actions for {0}</comment>
   </data>
 </root>

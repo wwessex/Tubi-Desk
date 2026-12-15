@@ -15,8 +15,8 @@
 "Watchlist" = "Liste à regarder";
 "Continue Watching" = "Reprendre la lecture";
 "Continue Watching Unavailable" = "Reprise de la lecture indisponible";
-"No Films in Progress" = "Aucun film en cours";
-"Films appear here when Tubi Desk can verify their playback progress." = "Les films apparaissent ici lorsque Tubi Desk peut vérifier leur progression.";
+"Nothing in Progress" = "Aucune lecture en cours";
+"Films and episodes appear here when Tubi Desk can verify their playback progress." = "Les films et les épisodes apparaissent ici lorsque Tubi Desk peut vérifier leur progression.";
 "Resume on Tubi" = "Reprendre sur Tubi";
 "Resume %@ on Tubi" = "Reprendre « %@ » sur Tubi";
 "%@ remaining" = "Temps restant : %@";
@@ -91,6 +91,7 @@
 "Try Again" = "Réessayer";
 "Retry Resume" = "Réessayer de reprendre";
 "Retry to open this film on Tubi and resume from your saved position." = "Réessayez d’ouvrir ce film sur Tubi pour reprendre à la position enregistrée.";
+"Retry to open this episode on Tubi and resume from your saved position." = "Réessayez d’ouvrir cet épisode sur Tubi pour reprendre à la position enregistrée.";
 "New Collection" = "Nouvelle collection";
 "Collection name" = "Nom de la collection";
 "e.g. Late-night horror" = "p. ex. Horreur nocturne";
@@ -336,3 +337,10 @@
 "Watched on" = "Visionné le";
 "This entry is no longer in your Viewing Diary." = "Cette entrée ne figure plus dans votre journal de visionnage.";
 "Enter a valid viewing date and time." = "Saisissez une date et une heure de visionnage valides.";
+"Open Next Episode" = "Ouvrir l’épisode suivant";
+"View Series" = "Voir la série";
+"Other episodes in progress" = "Autres épisodes en cours";
+"Dismiss Suggestion" = "Masquer la suggestion";
+"Mark Episode Finished" = "Marquer l’épisode comme terminé";
+"The next episode could not be verified. Your progress is saved." = "Impossible de vérifier l’épisode suivant. Votre progression est enregistrée.";
+"Continue Watching Actions" = "Actions de la reprise";

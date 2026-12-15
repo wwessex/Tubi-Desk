@@ -1,6 +1,6 @@
 import Foundation
 
-struct TubiFilmPlayback: Decodable {
+struct TubiPlayback: Decodable {
     let position: Double
     let duration: Double
     let paused: Bool
@@ -36,12 +36,24 @@ struct TubiFilmPlayback: Decodable {
         """#
 
     static let sample = #"""
-        const movieID = url => url.origin === location.origin &&
-            url.pathname.match(/^\/(?:[a-z]{2}-[a-z]{2}\/)?(movies\/[0-9]+)(?:\/|$)/)?.[1];
+        const pageID = url => url.origin === location.origin &&
+            url.pathname.match(/^\/(?:[a-z]{2}-[a-z]{2}\/)?((?:movies|tv-shows)\/[0-9]+)(?:\/|$)/)?.[1];
         const retry = autoplayResumeID ? globalThis.tubiDeskResumeMedia : null;
         const resetRetry = () => { if (retry) retry.candidate = null; };
         const canonical = document.querySelector('link[rel="canonical"]')?.href;
-        if (!canonical || movieID(new URL(location.href)) !== titleID || movieID(new URL(canonical)) !== titleID) {
+        if (!canonical || pageID(new URL(location.href)) !== titleID || pageID(new URL(canonical)) !== titleID) {
+            resetRetry();
+            return null;
+        }
+
+        const adIndicator = [...document.querySelectorAll(
+            'section [aria-label], section [role="status"], section [data-testid*="ad-countdown"]'
+        )].some(node => node.getClientRects().length > 0 && (
+            node.matches('[data-testid*="ad-countdown"]') ||
+            /^(?:advertisement\b|ad(?:\s+(?:\d|break\b|remaining\b)|$)|publicité\b|anuncio\b)/i
+                .test((node.getAttribute("aria-label") ?? node.textContent ?? "").trim())
+        ));
+        if (adIndicator) {
             resetRetry();
             return null;
         }
@@ -53,13 +65,13 @@ struct TubiFilmPlayback: Decodable {
         });
         const matchesDuration = duration =>
             Number.isFinite(duration) && Math.abs(duration - expectedDuration) <= 5;
-        const films = visibleVideos.filter(video => matchesDuration(video.duration));
-        // An advert or preview can replace the film's video or source. Wait for one unambiguous film timeline.
-        if (films.length !== 1) {
+        const timelines = visibleVideos.filter(video => matchesDuration(video.duration));
+        // An advert or preview can replace the programme’s video or source. Wait for one unambiguous programme timeline.
+        if (timelines.length !== 1) {
             resetRetry();
             return null;
         }
-        const video = films[0];
+        const video = timelines[0];
         const canResume = () => {
             if (resumeSeconds <= 0 || video.ended || resumeSeconds >= video.duration - 2) return false;
             const seekable = video.seekable;
@@ -91,7 +103,7 @@ struct TubiFilmPlayback: Decodable {
                 }
                 return null;
             }
-            // Give Tubi time to start the verified film itself.
+            // Give Tubi time to start the verified programme itself.
             if (performance.now() - candidate.readyAt < 2000) return null;
             if (!startAutoplay) return "\#(autoplayRetryReady)";
 

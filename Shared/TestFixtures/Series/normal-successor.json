@@ -1,0 +1,166 @@
+{
+  "capturedDate": "2026-12-15",
+  "locale": "en-GB",
+  "catalogueCase": "normal",
+  "expectedDecision": "offer-open-next",
+  "observations": [
+    {
+      "evidenceFile": "macos-browser.json",
+      "system": "macOS",
+      "browser": "WKWebView",
+      "environment": "26.6.2 build 25G83 (ARM64)",
+      "observation": {
+        "seriesPath": "/en-gb/series/300001492/degrassi-high",
+        "queryKeyPrefix": [
+          "seriesPaginationInfo",
+          "300001492"
+        ],
+        "sequential": true,
+        "season": {
+          "episodeIDs": [
+            "200028793",
+            "200028792",
+            "200028791",
+            "200028790",
+            "200028789",
+            "200028788",
+            "200028787",
+            "200028786",
+            "200028785",
+            "200028784",
+            "200028783",
+            "200028782",
+            "200028781",
+            "200028780",
+            "200028779"
+          ],
+          "number": "1",
+          "publishedCount": 15
+        },
+        "anchor": {
+          "detailed_type": "episode",
+          "display_episode_number": "1",
+          "episode_number": "1",
+          "id": "200028793",
+          "label": {
+            "episode": 1,
+            "season": 1
+          },
+          "series_id": "300001492",
+          "type": "v",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028793/s01-e01-a-new-start-pt-1",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "successor": {
+          "detailed_type": "episode",
+          "display_episode_number": "2",
+          "episode_number": "2",
+          "id": "200028792",
+          "label": {
+            "episode": 2,
+            "season": 1
+          },
+          "series_id": "300001492",
+          "type": "v",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "catalogueLinkEvidence": [
+          {
+            "selected_by": "page navigation",
+            "source_path": "/en-gb/series/300001492/degrassi-high",
+            "episode_path": "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2",
+            "label": null
+          }
+        ]
+      }
+    },
+    {
+      "evidenceFile": "windows-browser.json",
+      "system": "Windows",
+      "browser": "Edge",
+      "environment": "26H2 26300.9457",
+      "observation": {
+        "seriesPath": "/en-gb/series/300001492/degrassi-high",
+        "queryKeyPrefix": [
+          "seriesPaginationInfo",
+          "300001492"
+        ],
+        "sequential": true,
+        "season": {
+          "number": "1",
+          "publishedCount": 15,
+          "episodeIDs": [
+            "200028793",
+            "200028792",
+            "200028791",
+            "200028790",
+            "200028789",
+            "200028788",
+            "200028787",
+            "200028786",
+            "200028785",
+            "200028784",
+            "200028783",
+            "200028782",
+            "200028781",
+            "200028780",
+            "200028779"
+          ]
+        },
+        "anchor": {
+          "id": "200028793",
+          "series_id": "300001492",
+          "episode_number": "1",
+          "display_episode_number": "1",
+          "label": {
+            "season": 1,
+            "episode": 1
+          },
+          "type": "v",
+          "detailed_type": "episode",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028793/s01-e01-a-new-start-pt-1",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "successor": {
+          "id": "200028792",
+          "series_id": "300001492",
+          "episode_number": "2",
+          "display_episode_number": "2",
+          "label": {
+            "season": 1,
+            "episode": 2
+          },
+          "type": "v",
+          "detailed_type": "episode",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "catalogueLinkEvidence": [
+          {
+            "selected_by": "page navigation",
+            "source_path": "/en-gb/series/300001492/degrassi-high",
+            "episode_path": "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2",
+            "label": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -27,8 +27,10 @@ public sealed class SettingsStore(string path)
 public sealed class PlaybackStore(string path)
 {
     private readonly SemaphoreSlim gate = new(1);
-    public ImmutableArray<PlaybackPosition> Films { get; private set; } = [];
-    public PlaybackPosition? Find(string id) => Films.FirstOrDefault(film => film.Page?.Id == id);
+    public ImmutableArray<PlaybackPosition> Entries { get; private set; } = [];
+    public ImmutableArray<PlaybackPosition> Positions => Entries.Where(position => position.Completion is null).ToImmutableArray();
+    public ContinueWatchingRow[] Rows => ContinueWatchingRow.Group(Entries);
+    public PlaybackPosition? Find(string id) => Entries.FirstOrDefault(position => position.Completion is null && position.Page?.Id == id);
 
     public async Task LoadAsync(CancellationToken cancellation)
     {
@@ -37,22 +39,52 @@ public sealed class PlaybackStore(string path)
         await using var file = File.OpenRead(path);
         var positions = await JsonSerializer.DeserializeAsync<PlaybackPosition[]>(file, cancellationToken: cancellation)
             .ConfigureAwait(false);
-        Films = (positions ?? []).Where(f => f is { IsValid: true }).DistinctBy(f => f.Page!.Id).ToImmutableArray();
+        Entries = (positions ?? []).Where(f => f is { IsValid: true }).DistinctBy(f => f.Page!.Id).ToImmutableArray();
     }
 
-    public Task RecordAsync(PlaybackPosition film, bool paused, CancellationToken cancellation) => EditAsync(films =>
+    public Task RecordAsync(PlaybackPosition position, bool paused, CancellationToken cancellation) => EditAsync(positions =>
     {
-        if (!film.IsValid)
-            return films;
-        string id = film.Page!.Id;
-        if (films.Length > 0 && films[0].Page?.Id == id
-            && (films[0].Seconds == film.Seconds || (!paused && Math.Abs(films[0].Seconds - film.Seconds) < 5)))
-            return films;
-        return films.RemoveAll(old => old.Page?.Id == id).Insert(0, film);
+        if (position.Completion is not null || !position.IsValid)
+            return positions;
+        string id = position.Page!.Id;
+        var previous = positions.FirstOrDefault(old => old.Page?.Id == id);
+        if (positions.Length > 0 && positions[0].Page?.Id == id && positions[0].Completion is null
+            && (positions[0].Seconds == position.Seconds || (!paused && Math.Abs(positions[0].Seconds - position.Seconds) < 5)))
+            return positions;
+        return positions.RemoveAll(old => old.Page?.Id == id).Insert(0, PreserveSeriesId(position, previous));
     }, cancellation);
 
+    public Task CompleteAsync(PlaybackPosition position, CancellationToken cancellation) => EditAsync(entries =>
+    {
+        if (position.Page is not { Kind: TitleKind.Episode } page)
+            return entries;
+        var previous = entries.FirstOrDefault(old => old.Page?.Id == page.Id);
+        if (previous?.Completion is not null)
+            return entries;
+        var finished = PreserveSeriesId(position, previous) with { Seconds = position.Duration, Completion = EpisodeCompletion.Finished };
+        return finished.IsValid ? entries.RemoveAll(old => old.Page?.Id == page.Id).Insert(0, finished) : entries;
+    }, cancellation);
+
+    public Task EnrichEpisodeAsync(string id, EpisodeDetails episode, CancellationToken cancellation) => EditAsync(entries =>
+    {
+        if (SeriesCatalogue.NormaliseSeriesId(episode.SeriesId) is not { } seriesId ||
+            entries.FirstOrDefault(entry => entry.Page?.Id == id) is not { Episode: { SeriesId: null } prior } position)
+            return entries;
+        return entries.Replace(position, position with { Episode = prior with { SeriesId = seriesId } });
+    }, cancellation);
+
+    public Task DismissAsync(string id, CancellationToken cancellation) => EditAsync(entries =>
+    {
+        var finished = entries.FirstOrDefault(entry => entry.Page?.Id == id && entry.Completion == EpisodeCompletion.Finished);
+        return finished is null ? entries : entries.Replace(finished, finished with { Completion = EpisodeCompletion.Dismissed });
+    }, cancellation);
+
+    private static PlaybackPosition PreserveSeriesId(PlaybackPosition position, PlaybackPosition? previous) =>
+        position is { Episode: { SeriesId: null } episode } && previous?.Episode?.SeriesId is { } seriesId
+            ? position with { Episode = episode with { SeriesId = seriesId } } : position;
+
     public Task ClearAsync(string id, CancellationToken cancellation) =>
-        EditAsync(films => films.RemoveAll(film => film.Page?.Id == id), cancellation);
+        EditAsync(positions => positions.RemoveAll(position => position.Page?.Id == id), cancellation);
 
     private async Task EditAsync(Func<ImmutableArray<PlaybackPosition>, ImmutableArray<PlaybackPosition>> edit,
         CancellationToken cancellation)
@@ -60,11 +92,11 @@ public sealed class PlaybackStore(string path)
         await gate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            var updated = edit(Films);
-            if (updated == Films)
+            var updated = edit(Entries);
+            if (updated == Entries)
                 return;
             await AtomicFile.WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(updated), cancellation).ConfigureAwait(false);
-            Films = updated;
+            Entries = updated;
         }
         finally { gate.Release(); }
     }

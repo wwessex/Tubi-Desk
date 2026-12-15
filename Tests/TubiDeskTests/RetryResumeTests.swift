@@ -20,7 +20,7 @@ struct RetryResumeTests {
         let queued = try library.saveAndAddToWatchNext(title: page, name: "Black Friday")
         let following = try library.saveAndAddToWatchNext(title: other, name: "Mama")
         let order = [queued.id, following.id]
-        let saved = FilmPlaybackPosition(url: Self.filmURL, name: queued.name,
+        let saved = PlaybackPosition(url: Self.filmURL, name: queued.name,
                                          releaseYear: 2021, seconds: 25, duration: 5077)
         let directory = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -30,9 +30,9 @@ struct RetryResumeTests {
         let originalProgress = try Data(contentsOf: progressFile)
 
         let position = try #require(progress.position(for: queued))
-        browser.resumeFilm(position, allowsPageRetry: true)
+        browser.resumePlayback(position, allowsPageRetry: true)
         try await waitForPage(in: browser, at: Self.errorURL)
-        #expect(browser.failedFilmResume == saved)
+        #expect(browser.failedResume == saved)
         #expect(browser.failure != nil)
         #expect(browser.fallbackURL == Self.filmURL)
         #expect(fixture.requestedURLs == [Self.filmURL])
@@ -41,9 +41,9 @@ struct RetryResumeTests {
 
         let firstErrorRevision = browser.documentRevision
         browser.reload()
-        #expect(browser.failedFilmResume == nil)
+        #expect(browser.failedResume == nil)
         try await waitForPage(in: browser, at: Self.errorURL, after: firstErrorRevision)
-        #expect(browser.failedFilmResume == saved)
+        #expect(browser.failedResume == saved)
         #expect(browser.fallbackURL == Self.filmURL)
         #expect(fixture.requestedURLs == [Self.filmURL, Self.filmURL])
         #expect(try Data(contentsOf: progressFile) == originalProgress)
@@ -51,15 +51,15 @@ struct RetryResumeTests {
 
         browser.reload()
         try await waitForPage(in: browser, at: Self.filmURL)
-        #expect(browser.failedFilmResume == nil)
+        #expect(browser.failedResume == nil)
         #expect(browser.failure == nil)
         #expect(browser.titlePage?.id == saved.id)
         #expect(fixture.requestedURLs == Array(repeating: Self.filmURL, count: 3))
 
         try await installPausedPlayer(in: browser)
-        #expect(await browser.filmPlayback(for: page, duration: saved.duration) == nil)
+        #expect(await browser.playback(for: page, duration: saved.duration) == nil)
         _ = try await script(in: browser, "fixtureClock = 2100")
-        #expect(await browser.filmPlayback(for: page, duration: saved.duration) == nil)
+        #expect(await browser.playback(for: page, duration: saved.duration) == nil)
         let automaticPlayCalls = try await script(in: browser, "return fixturePlayer.playCalls") as? Int
         #expect(automaticPlayCalls == (autoplay ? 1 : 0))
         if !autoplay {
@@ -67,7 +67,7 @@ struct RetryResumeTests {
             #expect(paused == true)
             _ = try await script(in: browser, "await fixturePlayer.play()")
         }
-        let sample = try #require(await browser.filmPlayback(for: page, duration: saved.duration))
+        let sample = try #require(await browser.playback(for: page, duration: saved.duration))
         #expect(sample.resumed && sample.position == Double(saved.seconds))
         #expect(try Data(contentsOf: progressFile) == originalProgress)
         #expect(library.watchNextTitles.map(\.id) == order)
@@ -80,15 +80,15 @@ struct RetryResumeTests {
 
         browser.open(Self.filmURL)
         try await waitForPage(in: browser, at: Self.errorURL)
-        #expect(browser.failedFilmResume == nil)
+        #expect(browser.failedResume == nil)
         #expect(browser.failure == nil)
 
-        let saved = FilmPlaybackPosition(url: Self.filmURL, name: "Black Friday",
+        let saved = PlaybackPosition(url: Self.filmURL, name: "Black Friday",
                                          releaseYear: 2021, seconds: 25, duration: 5077)
         let firstErrorRevision = browser.documentRevision
-        browser.resumeFilm(saved)
+        browser.resumePlayback(saved)
         try await waitForPage(in: browser, at: Self.errorURL, after: firstErrorRevision)
-        #expect(browser.failedFilmResume == nil)
+        #expect(browser.failedResume == nil)
         #expect(browser.failure == nil)
     }
 
@@ -96,18 +96,18 @@ struct RetryResumeTests {
     func unrelatedNavigationClearsAResumeFailure() async throws {
         let fixture = BrowserFixture(pages: [.error, .film, .error])
         let browser = fixture.browser(autoplay: false)
-        let saved = FilmPlaybackPosition(url: Self.filmURL, name: "Black Friday",
+        let saved = PlaybackPosition(url: Self.filmURL, name: "Black Friday",
                                          releaseYear: 2021, seconds: 25, duration: 5077)
-        browser.resumeFilm(saved, allowsPageRetry: true)
+        browser.resumePlayback(saved, allowsPageRetry: true)
         try await waitForPage(in: browser, at: Self.errorURL)
-        #expect(browser.failedFilmResume == saved)
+        #expect(browser.failedResume == saved)
 
         browser.open(Self.anotherURL)
         try await waitForPage(in: browser, at: Self.anotherURL)
-        #expect(browser.failedFilmResume == nil)
+        #expect(browser.failedResume == nil)
         browser.open(Self.filmURL)
         try await waitForPage(in: browser, at: Self.errorURL)
-        #expect(browser.failedFilmResume == nil)
+        #expect(browser.failedResume == nil)
         #expect(browser.fallbackURL == Self.errorURL)
         #expect(fixture.requestedURLs == [Self.filmURL, Self.anotherURL, Self.filmURL])
     }
@@ -116,21 +116,21 @@ struct RetryResumeTests {
     func clientSideErrorRouteOffersRetryWithoutReloadingTheDocument() async throws {
         let fixture = BrowserFixture(pages: [.film, .film])
         let browser = fixture.browser(autoplay: true)
-        let saved = FilmPlaybackPosition(url: Self.filmURL, name: "Black Friday",
+        let saved = PlaybackPosition(url: Self.filmURL, name: "Black Friday",
                                          releaseYear: 2021, seconds: 25, duration: 5077)
-        browser.resumeFilm(saved, allowsPageRetry: true)
+        browser.resumePlayback(saved, allowsPageRetry: true)
         try await waitForPage(in: browser, at: Self.filmURL)
         let filmRevision = browser.documentRevision
 
         _ = try await script(in: browser, "history.replaceState({}, '', '/static/web500_en-US.html')")
         try await waitForPage(in: browser, at: Self.errorURL)
         #expect(browser.documentRevision == filmRevision)
-        #expect(browser.failedFilmResume == saved)
+        #expect(browser.failedResume == saved)
         #expect(fixture.requestedURLs == [Self.filmURL])
 
         browser.reload()
         try await waitForPage(in: browser, at: Self.filmURL, after: filmRevision)
-        #expect(browser.failedFilmResume == nil && browser.failure == nil)
+        #expect(browser.failedResume == nil && browser.failure == nil)
         #expect(fixture.requestedURLs == [Self.filmURL, Self.filmURL])
     }
 
@@ -151,13 +151,13 @@ struct RetryResumeTests {
                 return view.loadHTMLString("<title>Saved film</title>", baseURL: url)
             }
         }
-        let saved = FilmPlaybackPosition(url: Self.filmURL, name: "Black Friday",
+        let saved = PlaybackPosition(url: Self.filmURL, name: "Black Friday",
                                          releaseYear: 2021, seconds: 25, duration: 5077)
         browser.open(TubiSite.home)
         try await waitForPage(in: browser, at: TubiSite.home)
 
         let view = browser.webView
-        browser.resumeFilm(saved, allowsPageRetry: true)
+        browser.resumePlayback(saved, allowsPageRetry: true)
         browser.webView(view, didStartProvisionalNavigation: filmNavigation)
         // On the live error path, WebKit cancels the provisional film load and
         // briefly exposes the previous page before continuing to the static error.
@@ -178,14 +178,14 @@ struct RetryResumeTests {
 
         #expect(browser.fallbackURL == (errorRedirect ? Self.filmURL : Self.errorURL))
         if errorRedirect {
-            try #require(browser.failedFilmResume == saved)
+            try #require(browser.failedResume == saved)
             let errorRevision = browser.documentRevision
             browser.reload()
             try await waitForPage(in: browser, at: Self.filmURL, after: errorRevision)
             #expect(browser.failure == nil)
             #expect(requests == [TubiSite.home, Self.filmURL, Self.filmURL])
         } else {
-            #expect(browser.failedFilmResume == nil)
+            #expect(browser.failedResume == nil)
         }
     }
 
@@ -193,15 +193,15 @@ struct RetryResumeTests {
     func aBrowserWithTheNewAutoplaySettingKeepsTheErrorUntilExplicitRetry() async throws {
         let originalFixture = BrowserFixture(pages: [.error])
         let original = originalFixture.browser(autoplay: true)
-        let saved = FilmPlaybackPosition(url: Self.filmURL, name: "Black Friday",
+        let saved = PlaybackPosition(url: Self.filmURL, name: "Black Friday",
                                          releaseYear: 2021, seconds: 25, duration: 5077)
-        original.resumeFilm(saved, allowsPageRetry: true)
+        original.resumePlayback(saved, allowsPageRetry: true)
         try await waitForPage(in: original, at: Self.errorURL)
 
         let replacementFixture = BrowserFixture(pages: [.film])
         let replacement = replacementFixture.browser(autoplay: false)
-        replacement.showFilmResumeFailure(try #require(original.failedFilmResume))
-        #expect(replacement.failedFilmResume == saved)
+        replacement.showResumeFailure(try #require(original.failedResume))
+        #expect(replacement.failedResume == saved)
         #expect(replacement.fallbackURL == Self.filmURL)
         #expect(replacement.failure != nil)
         #expect(replacementFixture.requestedURLs.isEmpty)
@@ -209,14 +209,14 @@ struct RetryResumeTests {
 
         replacement.reload()
         try await waitForPage(in: replacement, at: Self.filmURL)
-        #expect(replacement.failedFilmResume == nil)
+        #expect(replacement.failedResume == nil)
         #expect(replacementFixture.requestedURLs == [Self.filmURL])
 
         let page = try #require(replacement.titlePage)
         try await installPausedPlayer(in: replacement)
-        #expect(await replacement.filmPlayback(for: page, duration: saved.duration) == nil)
+        #expect(await replacement.playback(for: page, duration: saved.duration) == nil)
         _ = try await script(in: replacement, "fixtureClock = 2100")
-        #expect(await replacement.filmPlayback(for: page, duration: saved.duration) == nil)
+        #expect(await replacement.playback(for: page, duration: saved.duration) == nil)
         let playCalls = try await script(in: replacement, "return fixturePlayer.playCalls") as? Int
         #expect(playCalls == 0)
     }
@@ -274,7 +274,7 @@ struct RetryResumeTests {
                     this.played.length = 1;
                 }
             };
-            document.querySelectorAll = () => [globalThis.fixturePlayer];
+            document.querySelectorAll = selector => selector === "section video" ? [globalThis.fixturePlayer] : [];
             """#)
     }
 

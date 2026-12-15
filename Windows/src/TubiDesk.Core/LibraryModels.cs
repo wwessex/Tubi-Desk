@@ -70,10 +70,18 @@ public static class TitleNames
 
 public readonly record struct Scores(double? Imdb, double? Tmdb);
 
-public sealed record PlaybackPosition(string Url, string Name, int? ReleaseYear, int Seconds, int Duration)
+[JsonConverter(typeof(JsonStringEnumConverter<EpisodeCompletion>))]
+public enum EpisodeCompletion { Finished, Dismissed }
+
+public sealed record PlaybackPosition(string Url, string Name, int? ReleaseYear, int Seconds, int Duration,
+    EpisodeDetails? Episode = null, EpisodeCompletion? Completion = null)
 {
     [JsonIgnore] public TitlePage? Page => Catalogue.ParseTitle(Url);
     [JsonIgnore] public int Remaining => Duration - Seconds;
-    [JsonIgnore] public bool IsValid => Page?.Kind == TitleKind.Film && !string.IsNullOrWhiteSpace(Name)
-        && Duration is >= 1 and <= 86_400 && Seconds >= 5 && Seconds < Duration - 2;
+    [JsonIgnore] public string DisplayName => Episode?.DisplayName(Name) ?? TitleNames.WithYear(Name, ReleaseYear);
+    [JsonIgnore] public bool IsValid => ((Page?.Kind == TitleKind.Film && Episode is null) ||
+        (Page?.Kind == TitleKind.Episode && Episode is not null)) && !string.IsNullOrWhiteSpace(Name)
+        && Duration is >= 1 and <= 86_400
+        && (Completion is null ? Seconds >= 5 && Seconds < Duration - 2
+            : Episode is not null && (Completion is EpisodeCompletion.Finished or EpisodeCompletion.Dismissed) && Seconds == Duration);
 }

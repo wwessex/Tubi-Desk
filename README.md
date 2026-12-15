@@ -90,9 +90,11 @@ The guide below uses macOS controls and terminology. The Windows preview uses th
 
 ### Continue Watching
 
-Choose **Continue Watching** in the sidebar to find films with progress saved on this Mac. A film appears once Tubi Desk verifies a playback position at least five seconds into the film. Trailers and ads do not contribute progress. Use **Resume on Tubi** to return to the saved position. With **Autoplay** off, select **Play** in Tubi’s player to resume.
+Choose **Continue Watching** in the sidebar to find films and TV episodes with progress saved on this device. A title appears once Tubi Desk verifies a playback position at least five seconds into the programme. Trailers and ads do not contribute progress. Each film has its own row, and episodes with a verified series ID share one row. **Resume on Tubi** returns to the selected title’s saved position. Use **Other episodes in progress** to choose another saved episode in the series.
 
-Films with verified progress also show their time remaining and a **Resume on Tubi** button in Watchlist and Watch Next. If Tubi shows its error page while loading a film from either list, choose **Retry Resume** to reopen the same film at your saved position. The retry follows your **Autoplay** setting.
+After an episode finishes, **Open Next Episode** is available when Tubi Desk verifies a successor with no saved progress. If the successor already has a saved position, the row offers **Resume on Tubi** for that episode. With **Autoplay** off, select **Play** in Tubi’s player to start or resume playback.
+
+Saved films and episodes with verified progress also show their time remaining and a **Resume on Tubi** button in Watchlist and Watch Next. If Tubi shows its error page while resuming one of those titles, choose **Retry Resume** to reopen it at your saved position. This also works for episodes opened from Continue Watching. The retry follows your **Autoplay** setting.
 
 Use **Remove from Continue Watching** to clear a saved position. The list is stored separately from your Watchlist, Viewing Diary and portable Library Backup.
 

@@ -25,12 +25,24 @@
         const typed = matches.filter(record => typeof record.detailed_type === "string");
         const isFeatureFilm = typed.length ?
             typed.every(record => record.detailed_type === "movie" && !record.parent_id) : null;
-        return { imdbID: imdbIDs.size === 1 ? [...imdbIDs][0] : null, trailerIDs, isFeatureFilm };
+        const episodes = typed.filter(record => record.detailed_type === "episode");
+        const seriesNames = new Set(episodes.map(record => record.series_title)
+            .filter(name => typeof name === "string" && name.trim()));
+        const seriesIDs = new Set(episodes.map(record => String(record.series_id))
+            .filter(id => /^[0-9]{1,20}$/.test(id))
+            .map(id => id.replace(/^0+/, "")).filter(Boolean));
+        return { imdbID: imdbIDs.size === 1 ? [...imdbIDs][0] : null, trailerIDs, isFeatureFilm,
+            seriesName: seriesNames.size === 1 ? [...seriesNames][0] : null,
+            seriesID: seriesIDs.size === 1 && typed.every(record => record.detailed_type === "episode")
+                ? [...seriesIDs][0] : null };
     }
     const canonical = document.querySelector('link[rel="canonical"]')?.href;
     const types = { film: "v", series: "s", episode: "v" };
     return {
         url: location.href, canonical, documentTitle: document.title.slice(0, 512),
+        unavailable: Array.from(document.querySelectorAll('.web-attributes__badges > *'))
+            .some(badge => /^(content unavailable|contenu indisponible|contenido no disponible)$/i
+                .test(badge.textContent.trim().replace(/\s+/g, " "))),
         videoReleaseDate: document.querySelector('meta[property="video:release_date"]')?.content,
         videoDuration: document.querySelector('meta[property="video:duration"]')?.content,
         structuredData: Array.from(document.querySelectorAll('script[type="application/ld+json"]'))

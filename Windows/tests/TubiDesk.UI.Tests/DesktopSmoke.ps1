@@ -11,8 +11,8 @@ function Initialize-TubiDesktopAutomation {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, Microsoft.VisualBasic
 }
 
-function Wait-TubiApplicationWindow([Diagnostics.Process]$Application) {
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+function Wait-TubiApplicationWindow([Diagnostics.Process]$Application, [int]$TimeoutSeconds = 30) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     do {
         $Application.Refresh()
         if ($Application.HasExited) { throw "Tubi Desk exited with code $($Application.ExitCode) before creating a window." }
@@ -21,17 +21,17 @@ function Wait-TubiApplicationWindow([Diagnostics.Process]$Application) {
         }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw 'Tubi Desk did not create a window within 30 seconds.'
+    throw "Tubi Desk did not create a window within $TimeoutSeconds seconds."
 }
 
-function Wait-TubiElement($Window, [string]$Value, [switch]$ByName, [string]$ExpectedName) {
+function Wait-TubiElement($Window, [string]$Value, [switch]$ByName, [string]$ExpectedName, [int]$TimeoutSeconds = 20) {
     $property = if ($ByName) {
         [System.Windows.Automation.AutomationElement]::NameProperty
     } else {
         [System.Windows.Automation.AutomationElement]::AutomationIdProperty
     }
     $condition = [System.Windows.Automation.PropertyCondition]::new($property, $Value)
-    $deadline = [DateTime]::UtcNow.AddSeconds(20)
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     do {
         $element = $Window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
         if ($element -and !$element.Current.IsOffscreen -and (!$ExpectedName -or $element.Current.Name -eq $ExpectedName)) {

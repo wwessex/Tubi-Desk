@@ -1,0 +1,208 @@
+{
+  "capturedDate": "2026-12-15",
+  "locale": "en-GB",
+  "catalogueCase": "rollover",
+  "expectedDecision": "offer-open-next",
+  "observations": [
+    {
+      "evidenceFile": "macos-browser.json",
+      "system": "macOS",
+      "browser": "WKWebView",
+      "environment": "26.6.2 build 25G83 (ARM64)",
+      "observation": {
+        "seriesPath": "/en-gb/series/300001492/degrassi-high",
+        "queryKeyPrefix": [
+          "seriesPaginationInfo",
+          "300001492"
+        ],
+        "sequential": true,
+        "seasons": [
+          {
+            "episodeIDs": [
+              "200028793",
+              "200028792",
+              "200028791",
+              "200028790",
+              "200028789",
+              "200028788",
+              "200028787",
+              "200028786",
+              "200028785",
+              "200028784",
+              "200028783",
+              "200028782",
+              "200028781",
+              "200028780",
+              "200028779"
+            ],
+            "number": "1",
+            "publishedCount": 15
+          },
+          {
+            "episodeIDs": [
+              "200028778",
+              "200028777",
+              "200028776",
+              "200028775",
+              "200028774",
+              "200028773",
+              "200028772",
+              "200028771",
+              "200028770",
+              "200028769",
+              "200028768",
+              "200028767",
+              "200028766"
+            ],
+            "number": "2",
+            "publishedCount": 13
+          }
+        ],
+        "anchor": {
+          "detailed_type": "episode",
+          "display_episode_number": "15",
+          "episode_number": "15",
+          "id": "200028779",
+          "label": {
+            "episode": 15,
+            "season": 1
+          },
+          "series_id": "300001492",
+          "type": "v",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028779/s01-e15-stressed-out",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "successor": {
+          "detailed_type": "episode",
+          "display_episode_number": "16",
+          "episode_number": "16",
+          "id": "200028778",
+          "label": {
+            "episode": 16,
+            "season": 2
+          },
+          "series_id": "300001492",
+          "type": "v",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "catalogueLinkEvidence": [
+          {
+            "selected_by": "page navigation",
+            "source_path": "/en-gb/series/300001492/degrassi-high/season-2",
+            "episode_path": "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1",
+            "label": null
+          }
+        ]
+      }
+    },
+    {
+      "evidenceFile": "windows-browser.json",
+      "system": "Windows",
+      "browser": "Edge",
+      "environment": "26H2 26300.9457",
+      "observation": {
+        "seriesPath": "/en-gb/series/300001492/degrassi-high",
+        "queryKeyPrefix": [
+          "seriesPaginationInfo",
+          "300001492"
+        ],
+        "sequential": true,
+        "seasons": [
+          {
+            "number": "1",
+            "publishedCount": 15,
+            "episodeIDs": [
+              "200028793",
+              "200028792",
+              "200028791",
+              "200028790",
+              "200028789",
+              "200028788",
+              "200028787",
+              "200028786",
+              "200028785",
+              "200028784",
+              "200028783",
+              "200028782",
+              "200028781",
+              "200028780",
+              "200028779"
+            ]
+          },
+          {
+            "number": "2",
+            "publishedCount": 13,
+            "episodeIDs": [
+              "200028778",
+              "200028777",
+              "200028776",
+              "200028775",
+              "200028774",
+              "200028773",
+              "200028772",
+              "200028771",
+              "200028770",
+              "200028769",
+              "200028768",
+              "200028767",
+              "200028766"
+            ]
+          }
+        ],
+        "anchor": {
+          "id": "200028779",
+          "series_id": "300001492",
+          "episode_number": "15",
+          "display_episode_number": "15",
+          "label": {
+            "season": 1,
+            "episode": 15
+          },
+          "type": "v",
+          "detailed_type": "episode",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028779/s01-e15-stressed-out",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "successor": {
+          "id": "200028778",
+          "series_id": "300001492",
+          "episode_number": "16",
+          "display_episode_number": "16",
+          "label": {
+            "season": 2,
+            "episode": 16
+          },
+          "type": "v",
+          "detailed_type": "episode",
+          "catalogue_path": null,
+          "canonical_path": "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1",
+          "structured_data_parent_path": null,
+          "explicit_rel_next_paths": [],
+          "visible_next_control_paths": [],
+          "content_unavailable": false
+        },
+        "catalogueLinkEvidence": [
+          {
+            "selected_by": "page navigation",
+            "source_path": "/en-gb/series/300001492/degrassi-high/season-2",
+            "episode_path": "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1",
+            "label": null
+          }
+        ]
+      }
+    }
+  ]
+}

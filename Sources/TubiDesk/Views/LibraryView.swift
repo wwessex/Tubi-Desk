@@ -7,7 +7,7 @@ struct LibraryView: View {
     let continueWatching: ContinueWatchingStore?
     let ratings: FilmRatings
     let open: (URL) -> Void
-    let resume: (FilmPlaybackPosition) -> Void
+    let resume: (PlaybackPosition) -> Void
     let browse: () -> Void
     let showWatchlist: () -> Void
     let renameCollection: (TitleCollection) -> Void
@@ -652,7 +652,7 @@ struct LibraryView: View {
                 .help("Open on Tubi")
 
                 if isWatchlist, let film = continueWatching?.position(for: title) {
-                    FilmResumeControls(film: film, title: titleWithYear, resume: resume)
+                    ResumeControls(position: film, title: titleWithYear, resume: resume)
                 }
             }
 

@@ -57,7 +57,7 @@ The macOS audit found no local artwork or numeric score fields in the portable f
 | IMDb and TMDB | Dataset cache and integrity checks, rating matcher and API cache, Windows user-protected credentials | Live IMDb download/reopen and offline TMDB matching passed | Real credential lifecycle and authenticated TMDB request from Windows |
 | Portable backups | Versions 1–3, native pickers, preview, conflict resolution and atomic merge | Actual Swift-to-.NET and .NET-to-Swift codec tests passed | Native pickers and import preview accessibility |
 | Preferences and localisation | WinUI controls, persisted app settings and five PRI resource variants | Settings round-trip and resource key/format validation passed | Native resource loading, visual language pass, Narrator, multi-monitor and DPI |
-| Release selection, MSIX and CI | Architecture-specific update check, two runner jobs, packaging, signature inspection and checksums | Offline update selection and NuGet audit passed. Both architectures’ development packages passed SignTool and completed the lifecycle in the initial run. The unchanged x64 lifecycle also passed with ReadyToRun packages in the Mac VM using a 1 GiB QEMU translation cache | Verify on x64 hardware and verify production signing |
+| Release selection, MSIX and CI | Architecture-specific update check, two runner jobs, packaging, signature inspection and checksums | Offline update selection and NuGet audit passed. Both architectures’ development packages passed SignTool and completed the lifecycle in the initial run. The unchanged x64 lifecycle also passed with ReadyToRun packages in the Mac VM using a 1 GiB QEMU translation cache. [Live v1.19.0 update discovery](#version-1190-update-discovery-16-december-2026) passed on macOS and both Windows architectures | Verify on x64 hardware and verify production signing |
 
 ## Windows 11 execution status
 
@@ -234,3 +234,17 @@ Local development builds used the shared backup fixtures and separate guest test
 | Windows 11 ARM64 build 26300, QEMU and Narrator | Tab and Space reached the conflicts and the episode choice. Narrator Speech Recap recorded the export option before and after selecting it, both checkpoint choices, and **Continue Watching restored**. | Restoring progress wrote only the progress file and moved focus to **Merge Library**. Merging the library added three titles and moved focus to **Done**. The development app used a dedicated test profile. |
 
 The macOS guest library was restored after verifying its saved file hashes. Both guests were stopped after testing.
+
+## Version 1.19.0 update discovery, 16 December 2026
+
+**Check for Updates** in each published v1.18.2 build offered v1.19.0. **View on GitHub** opened the tagged release in the active guest browser. Each guest downloaded the ZIP for its architecture. Its SHA-256 matched the published checksum file and the approved release hash. Each ZIP contained a v1.19.0 executable for the expected architecture. [Tubi Desk v1.19.0 release](https://github.com/wwessex/Tubi-Desk/releases/tag/v1.19.0)
+
+The evidence paths below are relative to the local run directory, `~/.local/share/tubi-windows-validation/post-release-1.19.0.uRRW2S/`. The run summary is `POST-RELEASE-VERIFICATION.md`.
+
+| Isolated guest | Published v1.18.2 baseline | Update discovery | Verified ZIP and SHA-256 | Guest evidence |
+| --- | --- | --- | --- | --- |
+| macOS 26.6.2 Apple silicon, Tart | Build 44 | **PASS.** The selected Safari tab reached the exact v1.19.0 release URL. | `Tubi-Desk-1.19.0-macOS-arm64.zip`<br>`c8b318a08a57c9221bd3ef016c0068cb335f71dfb16c7c1742d240ee5fb5bf62` | `qa/upgrade-smoke-x23zrycx/report.json`, `evidence/mac-smoke.log`, `evidence/mac-download.log` |
+| Windows 11 26H2 build 26300.9457, QEMU x64 software emulation | x64 portable ZIP | **PASS.** Edge rendered v1.19.0 at the exact release URL. | `Tubi-Desk-1.19.0-windows-x64.zip`<br>`094e93f9b31a5da7ac0b1db0f04ed200ce801b14cd5ad7d9bf20bac4a703b830` | `evidence/x64-report.json`, `evidence/x64-alert.png`, `evidence/x64-browser.png` |
+| Windows 11 26H2 build 26300.9457, QEMU ARM64 virtualisation | ARM64 portable ZIP | **PASS.** Edge rendered v1.19.0 at the exact release URL. | `Tubi-Desk-1.19.0-windows-arm64.zip`<br>`ab22efde181ffb7b0bdeaf603c047684678d3a9b9dfb8c38c267fe4ca2f68caa` | `evidence/arm64-report.json`, `evidence/arm64-alert.png`, `evidence/arm64-browser.png` |
+
+The macOS accessibility press reported an error as Safari took focus. The harness confirmed the release URL in Safari’s selected tab. The macOS library and both Windows profiles were restored, and all three guests were shut down.

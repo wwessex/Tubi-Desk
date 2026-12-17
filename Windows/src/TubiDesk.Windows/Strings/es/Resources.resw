@@ -1100,4 +1100,36 @@
     <value>No se pudo combinar la copia de la biblioteca.</value>
     <comment>Could not merge the library backup.</comment>
   </data>
+  <data name="s_a8283ade31856f71" xml:space="preserve">
+    <value>Deshacer</value>
+    <comment>Undo</comment>
+  </data>
+  <data name="s_3e26795b8ba9fdaf" xml:space="preserve">
+    <value>Se quitó {0} de Seguir viendo.</value>
+    <comment>Removed {0} from Continue Watching.</comment>
+  </data>
+  <data name="s_43199e3c83a42057" xml:space="preserve">
+    <value>Se marcó {0} como terminado.</value>
+    <comment>Marked {0} finished.</comment>
+  </data>
+  <data name="s_eb3b6dba35dad46b" xml:space="preserve">
+    <value>Se ocultó la sugerencia posterior a {0}.</value>
+    <comment>Dismissed the suggestion after {0}.</comment>
+  </data>
+  <data name="s_953429ec3ee6d156" xml:space="preserve">
+    <value>Deshacer: {0}</value>
+    <comment>Undo: {0}</comment>
+  </data>
+  <data name="s_4990cb18bd8026bb" xml:space="preserve">
+    <value>{0} Puedes deshacer esta acción.</value>
+    <comment>{0} Undo available.</comment>
+  </data>
+  <data name="s_b38bdf424ce50a35" xml:space="preserve">
+    <value>Se restauró el progreso de {0}.</value>
+    <comment>Restored Continue Watching for {0}.</comment>
+  </data>
+  <data name="s_a27dc4ab3359b2f1" xml:space="preserve">
+    <value>No se pudo deshacer. Se conservó tu progreso actual.</value>
+    <comment>Could not undo. Your current progress was kept.</comment>
+  </data>
 </root>

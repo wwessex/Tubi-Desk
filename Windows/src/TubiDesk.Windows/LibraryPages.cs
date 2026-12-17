@@ -4,6 +4,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using TubiDesk.Core;
@@ -154,10 +155,20 @@ public sealed partial class MainWindow
             undo.IsEnabled = services.Library.CanUndoDiaryRemoval;
             actions.Children.Add(undo);
         }
+        else if (current == Page.Continue)
+        {
+            var undo = Button("Undo", () => UndoContinueAsync(fromButton: true));
+            AutomationProperties.SetAutomationId(undo, "ContinueWatching.Undo");
+            continueUndoButton = undo;
+            var undoStatus = Text(services.Playback.PendingUndo is { } action ? ContinueChangeMessage(action) : "");
+            continueStatus = undoStatus;
+            actions.Children.Add(Toolbar(undoStatus, undo));
+            UpdateContinueUndo();
+        }
 
         librarySummary = Text("");
         actions.Children.Add(librarySummary);
-        AutomationProperties.SetLiveSetting(librarySummary, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(librarySummary, AutomationLiveSetting.Polite);
         var list = BuildList(PageTitle.Text, RowMenu, OpenRowAsync);
         var primaryAction = current == Page.Continue
             ? Button("Resume on Tubi", () => list.SelectedItem is DeskRow selected ? OpenRowAsync(selected) : Task.CompletedTask)
@@ -189,6 +200,26 @@ public sealed partial class MainWindow
                 if (list.SelectedItem is DeskRow selected) ContinueMenu(selected.Id, flyout);
             };
             rowActions.Flyout = flyout;
+            focusContinueActions = id =>
+            {
+                var row = list.Items.OfType<DeskRow>().FirstOrDefault(item => item.Id == id);
+                if (row is null) return;
+                list.SelectedItem = row;
+                rowActions.Focus(FocusState.Programmatic);
+            };
+            focusRestoredContinueRow = id =>
+            {
+                var row = list.Items.OfType<DeskRow>().FirstOrDefault(item => item.Id == id)
+                    ?? list.Items.OfType<DeskRow>().FirstOrDefault();
+                if (row is not null)
+                {
+                    list.SelectedItem = row;
+                    list.ScrollIntoView(row);
+                    primaryAction.Focus(FocusState.Programmatic);
+                }
+                else if (Navigation.SelectedItem is NavigationViewItem navigation)
+                    navigation.Focus(FocusState.Programmatic);
+            };
         }
 
         void UpdateRowActions()
@@ -281,7 +312,10 @@ public sealed partial class MainWindow
                 break;
         }
         if (current == Page.Continue)
+        {
             RefreshContinueRows(libraryList, rows, selected);
+            UpdateContinueUndo();
+        }
         else
             libraryList.ItemsSource = rows;
         librarySummary.Text = summary ?? (rows.Length == 0 ? T(current switch

@@ -1,5 +1,10 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using TubiDesk.Core;
+using TubiDesk.Infrastructure;
 
 namespace TubiDesk.Windows;
 
@@ -8,6 +13,11 @@ public sealed partial class MainWindow
     private readonly Dictionary<string, (PlaybackPosition Anchor, TitlePage? Target)> continueSuccessors = new();
     private CancellationTokenSource? continueLookup;
     private int continueIntent;
+    private Button? continueUndoButton;
+    private TextBlock? continueStatus;
+    private Action<string>? focusContinueActions;
+    private Action<string>? focusRestoredContinueRow;
+    private bool continueEditPending;
 
     private ContinueWatchingRow? FindContinuingSeries(string id) =>
         services.Playback.Rows.FirstOrDefault(row => row.Id == id);
@@ -49,25 +59,18 @@ public sealed partial class MainWindow
         var primary = (action as ContinueWatchingAction.Resume)?.Position;
         if (primary?.Page is { } primaryPage)
         {
-            AddMenu(menu.Items, T("Remove from Continue Watching"), () => ClearCheckpointAsync(primary));
+            AddMenu(menu.Items, T("Remove from Continue Watching"), () => ChangeContinueAsync(id, menu,
+                () => services.Playback.RemoveFromContinueWatchingAsync(primaryPage.Id, closing.Token)));
             if (primaryPage.Kind == TitleKind.Episode)
             {
-                AddMenu(menu.Items, T("Mark Episode Finished"), async () =>
-                {
-                    if (services.Playback.Find(primaryPage.Id) is not { } latest) return;
-                    await services.Playback.CompleteAsync(latest, closing.Token);
-                    RefreshRows();
-                    StartContinueWatchingLookup();
-                });
+                AddMenu(menu.Items, T("Mark Episode Finished"), () => ChangeContinueAsync(id, menu,
+                    () => services.Playback.MarkEpisodeFinishedAsync(primaryPage.Id, closing.Token)));
             }
         }
         if (row.Anchor is { } anchor)
         {
-            AddMenu(menu.Items, T("Dismiss Suggestion"), async () =>
-            {
-                await services.Playback.DismissAsync(anchor.Page!.Id, closing.Token);
-                RefreshRows();
-            });
+            AddMenu(menu.Items, T("Dismiss Suggestion"), () => ChangeContinueAsync(id, menu,
+                () => services.Playback.DismissSuggestionAsync(anchor.Page!.Id, closing.Token)));
         }
         var others = row.Checkpoints.Where(item => item.Page?.Id != primary?.Page?.Id).ToArray();
         if (others.Length > 0)
@@ -77,7 +80,8 @@ public sealed partial class MainWindow
             {
                 var episode = new MenuFlyoutSubItem { Text = position.DisplayName };
                 AddMenu(episode.Items, T("Resume on Tubi"), () => ResumeCheckpointAsync(position.Page!.Id));
-                AddMenu(episode.Items, T("Remove from Continue Watching"), () => ClearCheckpointAsync(position));
+                AddMenu(episode.Items, T("Remove from Continue Watching"), () => ChangeContinueAsync(id, menu,
+                    () => services.Playback.RemoveFromContinueWatchingAsync(position.Page!.Id, closing.Token)));
                 episodes.Items.Add(episode);
             }
             menu.Items.Add(episodes);
@@ -85,11 +89,91 @@ public sealed partial class MainWindow
         return menu;
     }
 
-    private async Task ClearCheckpointAsync(PlaybackPosition position)
+    private string ContinueChangeMessage(PlaybackStore.UndoAction action) => action.Kind switch
     {
-        if (services.Playback.Find(position.Page!.Id) is not null)
-            await services.Playback.ClearAsync(position.Page.Id, closing.Token);
+        PlaybackStore.UndoKind.Removal => F("Removed {0} from Continue Watching.", action.DisplayName),
+        PlaybackStore.UndoKind.EpisodeFinished => F("Marked {0} finished.", action.DisplayName),
+        _ => F("Dismissed the suggestion after {0}.", action.DisplayName)
+    };
+
+    private void UpdateContinueUndo()
+    {
+        if (continueUndoButton is not { } button) return;
+        var action = services.Playback.PendingUndo;
+        button.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+        if (action is not null)
+        {
+            string label = F("Undo: {0}", ContinueChangeMessage(action));
+            if (AutomationProperties.GetName(button) != label)
+                AutomationProperties.SetName(button, label);
+        }
+    }
+
+    private void ShowContinueStatus(string message, bool announce)
+    {
+        if (continueStatus is not { } status) return;
+        status.Text = message;
+        if (announce)
+            FrameworkElementAutomationPeer.CreatePeerForElement(status)?.RaiseNotificationEvent(
+                AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.All, message, "ContinueWatching");
+    }
+
+    private void UpdateContinueAfterEdit(string titleID)
+    {
+        ++continueIntent;
+        foreach (string key in continueSuccessors.Where(item => item.Value.Anchor.Page?.Id == titleID)
+                     .Select(item => item.Key).ToArray())
+            continueSuccessors.Remove(key);
         RefreshRows();
+        if (current == Page.Continue) StartContinueWatchingLookup();
+    }
+
+    private async Task ChangeContinueAsync(string rowID, MenuFlyout menu, Func<Task> edit)
+    {
+        if (continueEditPending) return;
+        continueEditPending = true;
+        try
+        {
+            var previous = services.Playback.PendingUndo;
+            var list = libraryList;
+            menu.Hide();
+            await edit();
+            if (services.Playback.PendingUndo is not { } action || action == previous) return;
+            UpdateContinueAfterEdit(action.TitleId);
+            if (current != Page.Continue || !ReferenceEquals(list, libraryList)) return;
+            bool rowRemains = FindContinuingSeries(rowID) is not null;
+            if (rowRemains) focusContinueActions?.Invoke(rowID);
+            else continueUndoButton?.Focus(FocusState.Programmatic);
+            ShowContinueStatus(F("{0} Undo available.", ContinueChangeMessage(action)), announce: rowRemains);
+        }
+        finally { continueEditPending = false; }
+    }
+
+    private async Task UndoContinueAsync(bool fromButton)
+    {
+        if (continueEditPending || services.Playback.PendingUndo is not { } action) return;
+        continueEditPending = true;
+        try
+        {
+            var list = libraryList;
+            bool restoreFocus = fromButton ||
+                ReferenceEquals(FocusManager.GetFocusedElement(Root.XamlRoot), continueUndoButton);
+            bool restored = await services.Playback.UndoAsync(action, closing.Token);
+            if (restored) UpdateContinueAfterEdit(action.TitleId);
+            else UpdateContinueUndo();
+            if (current != Page.Continue || !ReferenceEquals(list, libraryList)) return;
+
+            if (restoreFocus || list?.SelectedItem is null)
+            {
+                var row = services.Playback.Rows.FirstOrDefault(candidate =>
+                    candidate.Entries.Any(entry => entry.Page?.Id == action.TitleId));
+                focusRestoredContinueRow?.Invoke(row?.Id ?? string.Empty);
+            }
+            ShowContinueStatus(restored
+                ? F("Restored Continue Watching for {0}.", action.DisplayName)
+                : T("Could not undo. Your current progress was kept."), announce: true);
+        }
+        finally { continueEditPending = false; }
     }
 
     private Task ResumeCheckpointAsync(string id) => services.Playback.Find(id) is { } position
@@ -135,6 +219,10 @@ public sealed partial class MainWindow
         continueLookup = null;
         continueSuccessors.Clear();
         updateContinueActions = null;
+        continueUndoButton = null;
+        continueStatus = null;
+        focusContinueActions = null;
+        focusRestoredContinueRow = null;
     }
 
     private void StartContinueWatchingLookup()

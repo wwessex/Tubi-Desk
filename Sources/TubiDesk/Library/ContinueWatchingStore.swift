@@ -82,19 +82,51 @@ struct ContinueWatchingRow: Identifiable {
 final class ContinueWatchingStore {
     enum RestoreResult: Equatable { case applied, noChanges, previewChanged }
 
+    struct UndoAction: Equatable, Identifiable, Sendable {
+        enum Kind: Equatable, Sendable { case removal, episodeFinished, suggestionDismissed }
+
+        let id: UUID
+        let kind: Kind
+        let titleID: String
+        let displayName: String
+    }
+
+    struct PlaybackObservation: Sendable {
+        fileprivate let titleID: String
+        fileprivate let revision: Int
+    }
+
+    private struct UndoRecord {
+        let action: UndoAction
+        let before: PlaybackPosition
+        var after: PlaybackPosition?
+        var olderIDs: Set<String>
+    }
+
+    private struct State {
+        var entries: [PlaybackPosition]
+        var undo: UndoRecord?
+    }
+
     private let fileURL: URL
-    private(set) var entries: [PlaybackPosition]
+    private var state: State
+    @ObservationIgnored private var observationRevision = 0
+    @ObservationIgnored private var restoreRevision = 0
+    @ObservationIgnored private var userEdits: [String: Int] = [:]
+    var entries: [PlaybackPosition] { state.entries }
     var positions: [PlaybackPosition] { entries.filter { $0.completion == nil } }
     var rows: [ContinueWatchingRow] { ContinueWatchingRow.group(entries) }
+    var pendingUndo: UndoAction? { state.undo?.action }
 
     init(fileURL: URL = .applicationSupportDirectory.appending(path: "TubiDesk/ContinueWatching.json")) throws {
         self.fileURL = fileURL
         do {
             var seen = Set<String>()
-            entries = try JSONDecoder().decode([PlaybackPosition].self, from: Data(contentsOf: fileURL))
+            let entries = try JSONDecoder().decode([PlaybackPosition].self, from: Data(contentsOf: fileURL))
                 .filter { $0.isValid && seen.insert($0.id).inserted }
+            state = State(entries: entries)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            entries = []
+            state = State(entries: [])
         }
     }
 
@@ -102,26 +134,34 @@ final class ContinueWatchingStore {
         positions.first { $0.id == title.id }
     }
 
-    func record(_ position: PlaybackPosition, paused: Bool) throws {
-        guard position.completion == nil, position.isValid else { return }
+    func playbackObservation(for id: String) -> PlaybackObservation {
+        PlaybackObservation(titleID: id, revision: observationRevision)
+    }
+
+    func record(_ position: PlaybackPosition, paused: Bool, observation: PlaybackObservation? = nil) throws {
+        guard position.completion == nil, position.isValid, accepts(observation, for: position.id) else { return }
         var position = position
         let saved = entries.first { $0.id == position.id }
         position.episode = position.episode?.fillingMissingSeriesID(from: saved?.episode)
         if let previous = entries.first, previous.id == position.id, previous.completion == nil,
            previous.seconds == position.seconds || (!paused && abs(previous.seconds - position.seconds) < 5) { return }
-        try save([position] + entries.filter { $0.id != position.id })
+        try savePlaybackChange([position] + entries.filter { $0.id != position.id }, id: position.id)
     }
 
-    func complete(_ position: PlaybackPosition) throws {
-        guard TubiSite.titlePage(for: position.url)?.kind == .episode else { return }
+    func complete(_ position: PlaybackPosition, observation: PlaybackObservation? = nil) throws {
+        guard accepts(observation, for: position.id) else { return }
         let previous = entries.first { $0.id == position.id }
-        guard previous?.completion == nil else { return }
+        guard previous?.completion == nil, let finished = finishedEpisode(position, previous: previous) else { return }
+        try savePlaybackChange([finished] + entries.filter { $0.id != finished.id }, id: finished.id)
+    }
+
+    private func finishedEpisode(_ position: PlaybackPosition, previous: PlaybackPosition?) -> PlaybackPosition? {
+        guard TubiSite.titlePage(for: position.url)?.kind == .episode else { return nil }
         var finished = PlaybackPosition(url: position.url, name: position.name, releaseYear: position.releaseYear,
                                         seconds: position.duration, duration: position.duration,
                                         episode: position.episode?.fillingMissingSeriesID(from: previous?.episode))
         finished.completion = .finished
-        guard finished.isValid else { return }
-        try save([finished] + entries.filter { $0.id != finished.id })
+        return finished.isValid ? finished : nil
     }
 
     func enrichMissingSeriesIDs(using lookup: (TubiSite.TitlePage) async throws -> EpisodeDetails?) async throws {
@@ -139,33 +179,119 @@ final class ContinueWatchingStore {
               let details = entries[index].episode, details.seriesID == nil else { return }
         var updated = entries
         updated[index].episode = details.fillingMissingSeriesID(from: episode)
-        try save(updated)
+        var undo = state.undo
+        if undo?.action.titleID == id {
+            undo?.after = updated[index]
+        }
+        try save(updated, undo: undo)
     }
 
     func dismiss(id: String) throws {
         guard let index = entries.firstIndex(where: { $0.id == id && $0.completion == .finished }) else { return }
         var updated = entries
         updated[index].completion = .dismissed
-        try save(updated)
+        try savePlaybackChange(updated, id: id, changesRecency: false)
     }
 
-    func remove(id: String) throws {
+    func remove(id: String, observation: PlaybackObservation? = nil) throws {
+        guard accepts(observation, for: id) else { return }
         let remaining = entries.filter { $0.id != id }
-        if remaining.count != entries.count { try save(remaining) }
+        if remaining.count != entries.count { try savePlaybackChange(remaining, id: id) }
+    }
+
+    func removeFromContinueWatching(id: String) throws {
+        try applyUserAction(.removal, id: id)
+    }
+
+    func markEpisodeFinished(id: String) throws {
+        try applyUserAction(.episodeFinished, id: id)
+    }
+
+    func dismissSuggestion(id: String) throws {
+        try applyUserAction(.suggestionDismissed, id: id)
+    }
+
+    private func applyUserAction(_ kind: UndoAction.Kind, id: String) throws {
+        try Task.checkCancellation()
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        let before = entries[index]
+        var updated = entries
+        let after: PlaybackPosition?
+        switch kind {
+        case .removal:
+            guard before.completion == nil else { return }
+            updated.remove(at: index)
+            after = nil
+        case .episodeFinished:
+            guard before.completion == nil, let finished = finishedEpisode(before, previous: before) else { return }
+            updated.remove(at: index)
+            updated.insert(finished, at: 0)
+            after = finished
+        case .suggestionDismissed:
+            guard before.completion == .finished else { return }
+            updated[index].completion = .dismissed
+            after = updated[index]
+        }
+        let action = UndoAction(id: UUID(), kind: kind, titleID: id, displayName: before.displayName)
+        let undo = UndoRecord(action: action, before: before, after: after,
+                              olderIDs: Set(entries.dropFirst(index + 1).map(\.id)))
+        try save(updated, undo: undo)
+        noteUserEdit(id)
+    }
+
+    func undo(_ action: UndoAction) throws -> Bool {
+        try Task.checkCancellation()
+        guard let undo = state.undo, undo.action == action else { return false }
+        let current = entries.first { $0.id == action.titleID }
+        guard current == undo.after else {
+            state.undo = nil
+            return false
+        }
+        var restored = undo.before
+        restored.episode = restored.episode?.fillingMissingSeriesID(from: current?.episode)
+        var updated = entries.filter { $0.id != action.titleID }
+        let index = updated.firstIndex { undo.olderIDs.contains($0.id) } ?? updated.endIndex
+        updated.insert(restored, at: index)
+        try save(updated, undo: nil)
+        noteUserEdit(action.titleID)
+        return true
     }
 
     func applyRestore(_ plan: ContinueWatchingMergePlan) throws -> RestoreResult {
         try Task.checkCancellation()
         guard entries == plan.baseline else { return .previewChanged }
         guard plan.hasChanges else { return .noChanges }
-        try save(plan.result)
+        try save(plan.result, undo: nil)
+        observationRevision += 1
+        restoreRevision = observationRevision
+        userEdits.removeAll()
         return .applied
     }
 
-    private func save(_ updated: [PlaybackPosition]) throws {
+    private func accepts(_ observation: PlaybackObservation?, for id: String) -> Bool {
+        guard let observation else { return true }
+        return observation.titleID == id && observation.revision >= max(restoreRevision, userEdits[id, default: 0])
+    }
+
+    private func noteUserEdit(_ id: String) {
+        observationRevision += 1
+        userEdits[id] = observationRevision
+    }
+
+    private func savePlaybackChange(_ updated: [PlaybackPosition], id: String, changesRecency: Bool = true) throws {
+        var undo = state.undo
+        if undo?.action.titleID == id {
+            undo = nil
+        } else if changesRecency {
+            undo?.olderIDs.remove(id)
+        }
+        try save(updated, undo: undo)
+    }
+
+    private func save(_ updated: [PlaybackPosition], undo: UndoRecord?) throws {
         let data = try JSONEncoder().encode(updated)
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: fileURL, options: .atomic)
-        entries = updated
+        state = State(entries: updated, undo: undo)
     }
 }

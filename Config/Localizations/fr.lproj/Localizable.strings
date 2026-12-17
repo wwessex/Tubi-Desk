@@ -368,3 +368,10 @@
 "Your Continue Watching progress changed. Review the updated preview." = "Votre progression a changé. Vérifiez le nouvel aperçu.";
 "There are no library changes to merge." = "Aucune modification à fusionner dans la bibliothèque.";
 "Library backup merged." = "Sauvegarde de la bibliothèque fusionnée.";
+"Removed %@ from Continue Watching." = "%@ a été retiré de Continuer la lecture.";
+"Marked %@ finished." = "%@ a été marqué comme terminé.";
+"Dismissed the suggestion after %@." = "La suggestion après %@ a été masquée.";
+"Undo: %@" = "Annuler : %@";
+"%@ Undo available." = "%@ Annulation disponible.";
+"Restored Continue Watching for %@." = "La progression de %@ a été restaurée.";
+"Could not undo. Your current progress was kept." = "Impossible d’annuler. Votre progression actuelle a été conservée.";

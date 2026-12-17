@@ -1100,4 +1100,36 @@
     <value>Could not merge the library backup.</value>
     <comment>Could not merge the library backup.</comment>
   </data>
+  <data name="s_a8283ade31856f71" xml:space="preserve">
+    <value>Undo</value>
+    <comment>Undo</comment>
+  </data>
+  <data name="s_3e26795b8ba9fdaf" xml:space="preserve">
+    <value>Removed {0} from Continue Watching.</value>
+    <comment>Removed {0} from Continue Watching.</comment>
+  </data>
+  <data name="s_43199e3c83a42057" xml:space="preserve">
+    <value>Marked {0} finished.</value>
+    <comment>Marked {0} finished.</comment>
+  </data>
+  <data name="s_eb3b6dba35dad46b" xml:space="preserve">
+    <value>Dismissed the suggestion after {0}.</value>
+    <comment>Dismissed the suggestion after {0}.</comment>
+  </data>
+  <data name="s_953429ec3ee6d156" xml:space="preserve">
+    <value>Undo: {0}</value>
+    <comment>Undo: {0}</comment>
+  </data>
+  <data name="s_4990cb18bd8026bb" xml:space="preserve">
+    <value>{0} Undo available.</value>
+    <comment>{0} Undo available.</comment>
+  </data>
+  <data name="s_b38bdf424ce50a35" xml:space="preserve">
+    <value>Restored Continue Watching for {0}.</value>
+    <comment>Restored Continue Watching for {0}.</comment>
+  </data>
+  <data name="s_a27dc4ab3359b2f1" xml:space="preserve">
+    <value>Could not undo. Your current progress was kept.</value>
+    <comment>Could not undo. Your current progress was kept.</comment>
+  </data>
 </root>

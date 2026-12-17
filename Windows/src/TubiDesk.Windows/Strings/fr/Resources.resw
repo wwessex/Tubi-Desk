@@ -1100,4 +1100,36 @@
     <value>Impossible de fusionner la sauvegarde.</value>
     <comment>Could not merge the library backup.</comment>
   </data>
+  <data name="s_a8283ade31856f71" xml:space="preserve">
+    <value>Annuler</value>
+    <comment>Undo</comment>
+  </data>
+  <data name="s_3e26795b8ba9fdaf" xml:space="preserve">
+    <value>{0} a été retiré de Continuer la lecture.</value>
+    <comment>Removed {0} from Continue Watching.</comment>
+  </data>
+  <data name="s_43199e3c83a42057" xml:space="preserve">
+    <value>{0} a été marqué comme terminé.</value>
+    <comment>Marked {0} finished.</comment>
+  </data>
+  <data name="s_eb3b6dba35dad46b" xml:space="preserve">
+    <value>La suggestion après {0} a été masquée.</value>
+    <comment>Dismissed the suggestion after {0}.</comment>
+  </data>
+  <data name="s_953429ec3ee6d156" xml:space="preserve">
+    <value>Annuler : {0}</value>
+    <comment>Undo: {0}</comment>
+  </data>
+  <data name="s_4990cb18bd8026bb" xml:space="preserve">
+    <value>{0} Annulation disponible.</value>
+    <comment>{0} Undo available.</comment>
+  </data>
+  <data name="s_b38bdf424ce50a35" xml:space="preserve">
+    <value>La progression de {0} a été restaurée.</value>
+    <comment>Restored Continue Watching for {0}.</comment>
+  </data>
+  <data name="s_a27dc4ab3359b2f1" xml:space="preserve">
+    <value>Impossible d’annuler. Votre progression actuelle a été conservée.</value>
+    <comment>Could not undo. Your current progress was kept.</comment>
+  </data>
 </root>

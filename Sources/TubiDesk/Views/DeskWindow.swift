@@ -380,26 +380,14 @@ struct DeskWindow: View {
         case .continueWatching:
             if let continueWatching {
                 ContinueWatchingView(
-                    rows: continueWatching.rows,
-                    entries: continueWatching.entries,
+                    store: continueWatching,
                     resume: resumePlayback,
-                    remove: { position in
-                        do { try continueWatching.remove(id: position.id) }
-                        catch { operationError = error.localizedDescription }
-                    },
-                    finish: { position in
-                        guard let latest = continueWatching.positions.first(where: { $0.id == position.id }) else { return }
-                        do { try continueWatching.complete(latest) }
-                        catch { operationError = error.localizedDescription }
-                    },
-                    dismiss: { position in
-                        do { try continueWatching.dismiss(id: position.id) }
-                        catch { operationError = error.localizedDescription }
-                    },
                     resolve: browser.nextEpisode(after:),
                     openNext: openNextEpisode,
                     openSeries: openSite,
-                    browse: { destination = .discover }
+                    browse: { destination = .discover },
+                    cancelNextEpisode: { nextEpisodeAction?.cancel() },
+                    reportError: { operationError = $0.localizedDescription }
                 )
                 .id(ObjectIdentifier(browser))
                 .task(id: continueWatchingRestoreRevision) {
@@ -649,8 +637,9 @@ struct DeskWindow: View {
         let activeBrowser = browser
         var playedInThisVisit = false
         while !Task.isCancelled {
+            let observation = continueWatching.playbackObservation(for: request.page.id)
             if let sample = await activeBrowser.playback(for: request.page, duration: request.duration),
-               playbackRequest == request {
+               !Task.isCancelled, playbackRequest == request {
                 if !sample.paused { playedInThisVisit = true }
                 do {
                     if sample.ended {
@@ -661,11 +650,11 @@ struct DeskWindow: View {
                                     url: request.page.url, name: details?.name ?? request.page.defaultName,
                                     releaseYear: details?.releaseYear, seconds: request.duration,
                                     duration: request.duration, episode: details?.episode
-                                ))
+                                ), observation: observation)
                                 playedInThisVisit = false
                             }
                         } else {
-                            try continueWatching.remove(id: request.page.id)
+                            try continueWatching.remove(id: request.page.id, observation: observation)
                         }
                     } else if playedInThisVisit, !sample.resumed {
                         let details = catalogueDetails?.details
@@ -675,7 +664,7 @@ struct DeskWindow: View {
                                 name: details?.name ?? request.page.displayTitle(pageTitle: activeBrowser.pageTitle),
                                 releaseYear: details?.releaseYear,
                                 seconds: Int(sample.position), duration: request.duration, episode: details?.episode
-                            ), paused: sample.paused
+                            ), paused: sample.paused, observation: observation
                         )
                     }
                 } catch {

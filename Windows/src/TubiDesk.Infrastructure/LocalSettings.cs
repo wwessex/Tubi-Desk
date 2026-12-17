@@ -27,44 +27,104 @@ public sealed class SettingsStore(string path)
 
 public sealed class PlaybackStore(string path)
 {
+    public enum UndoKind { Removal, EpisodeFinished, SuggestionDismissed }
+    public sealed record UndoAction(Guid Id, UndoKind Kind, string TitleId, string DisplayName);
+    public readonly record struct PlaybackObservation(string TitleId, long Revision);
+
+    private sealed record UndoRecord(UndoAction Action, PlaybackPosition Before, PlaybackPosition? After,
+        ImmutableHashSet<string> OlderIds);
+
+    private sealed record State(ImmutableArray<PlaybackPosition> Entries, UndoRecord? Undo = null)
+    {
+        public long Revision { get; init; }
+        private long RestoreRevision { get; init; }
+        private ImmutableDictionary<string, long> UserEdits { get; init; } = ImmutableDictionary<string, long>.Empty;
+
+        public State NoteUserEdit(string id) =>
+            this with { Revision = Revision + 1, UserEdits = UserEdits.SetItem(id, Revision + 1) };
+
+        public State ResetObservations() =>
+            this with { Revision = Revision + 1, RestoreRevision = Revision + 1, UserEdits = UserEdits.Clear() };
+
+        public bool Accepts(PlaybackObservation? observation, string id) =>
+            observation is not { } sample || (sample.TitleId == id
+                && sample.Revision >= Math.Max(RestoreRevision, UserEdits.GetValueOrDefault(id)));
+
+        public State WithPlaybackChange(ImmutableArray<PlaybackPosition> entries, string id, bool changesRecency = true)
+        {
+            if (entries == Entries)
+                return this;
+            var undo = Undo;
+            if (undo?.Action.TitleId == id)
+                undo = null;
+            else if (undo is not null && changesRecency)
+                undo = undo with { OlderIds = undo.OlderIds.Remove(id) };
+            return this with { Entries = entries, Undo = undo };
+        }
+    }
+
     private readonly SemaphoreSlim gate = new(1);
-    public ImmutableArray<PlaybackPosition> Entries { get; private set; } = [];
+    private volatile State state = new([]);
+    public ImmutableArray<PlaybackPosition> Entries => state.Entries;
     public ImmutableArray<PlaybackPosition> Positions => Entries.Where(position => position.Completion is null).ToImmutableArray();
     public ContinueWatchingRow[] Rows => ContinueWatchingRow.Group(Entries);
+    public UndoAction? PendingUndo => state.Undo?.Action;
     public PlaybackPosition? Find(string id) => Entries.FirstOrDefault(position => position.Completion is null && position.Page?.Id == id);
 
     public async Task LoadAsync(CancellationToken cancellation)
     {
-        if (!File.Exists(path))
-            return;
-        await using var file = File.OpenRead(path);
-        var positions = await JsonSerializer.DeserializeAsync<PlaybackPosition[]>(file, cancellationToken: cancellation)
-            .ConfigureAwait(false);
-        Entries = (positions ?? []).Where(f => f is { IsValid: true }).DistinctBy(f => f.Page!.Id).ToImmutableArray();
+        await gate.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            if (!File.Exists(path))
+                return;
+            await using var file = File.OpenRead(path);
+            var positions = await JsonSerializer.DeserializeAsync<PlaybackPosition[]>(file, cancellationToken: cancellation)
+                .ConfigureAwait(false);
+            var entries = (positions ?? []).Where(f => f is { IsValid: true }).DistinctBy(f => f.Page!.Id).ToImmutableArray();
+            state = (state with { Entries = entries, Undo = null }).ResetObservations();
+        }
+        finally { gate.Release(); }
     }
 
-    public Task RecordAsync(PlaybackPosition position, bool paused, CancellationToken cancellation) => EditAsync(positions =>
+    public PlaybackObservation ObservePlayback(string id) => new(id, state.Revision);
+
+    public Task RecordAsync(PlaybackPosition position, bool paused, CancellationToken cancellation,
+        PlaybackObservation? observation = null) => EditAsync(old =>
     {
         if (position.Completion is not null || !position.IsValid)
-            return positions;
+            return old;
         string id = position.Page!.Id;
-        var previous = positions.FirstOrDefault(old => old.Page?.Id == id);
+        if (!old.Accepts(observation, id))
+            return old;
+        var positions = old.Entries;
+        var previous = positions.FirstOrDefault(entry => entry.Page?.Id == id);
         if (positions.Length > 0 && positions[0].Page?.Id == id && positions[0].Completion is null
             && (positions[0].Seconds == position.Seconds || (!paused && Math.Abs(positions[0].Seconds - position.Seconds) < 5)))
-            return positions;
-        return positions.RemoveAll(old => old.Page?.Id == id).Insert(0, PreserveSeriesId(position, previous));
+            return old;
+        var updated = positions.RemoveAll(entry => entry.Page?.Id == id).Insert(0, PreserveSeriesId(position, previous));
+        return old.WithPlaybackChange(updated, id);
     }, cancellation);
 
-    public Task CompleteAsync(PlaybackPosition position, CancellationToken cancellation) => EditAsync(entries =>
+    public Task CompleteAsync(PlaybackPosition position, CancellationToken cancellation,
+        PlaybackObservation? observation = null) => EditAsync(old =>
     {
-        if (position.Page is not { Kind: TitleKind.Episode } page)
-            return entries;
-        var previous = entries.FirstOrDefault(old => old.Page?.Id == page.Id);
-        if (previous?.Completion is not null)
-            return entries;
-        var finished = PreserveSeriesId(position, previous) with { Seconds = position.Duration, Completion = EpisodeCompletion.Finished };
-        return finished.IsValid ? entries.RemoveAll(old => old.Page?.Id == page.Id).Insert(0, finished) : entries;
+        if (position.Page is not { Kind: TitleKind.Episode } page || !old.Accepts(observation, page.Id))
+            return old;
+        var entries = old.Entries;
+        var previous = entries.FirstOrDefault(entry => entry.Page?.Id == page.Id);
+        if (previous?.Completion is not null || FinishedEpisode(position, previous) is not { } finished)
+            return old;
+        return old.WithPlaybackChange(entries.RemoveAll(entry => entry.Page?.Id == page.Id).Insert(0, finished), page.Id);
     }, cancellation);
+
+    private static PlaybackPosition? FinishedEpisode(PlaybackPosition position, PlaybackPosition? previous)
+    {
+        if (position.Page is not { Kind: TitleKind.Episode })
+            return null;
+        var finished = PreserveSeriesId(position, previous) with { Seconds = position.Duration, Completion = EpisodeCompletion.Finished };
+        return finished.IsValid ? finished : null;
+    }
 
     public async IAsyncEnumerable<int> EnrichMissingSeriesIdsAsync(
         Func<TitlePage, CancellationToken, Task<EpisodeDetails?>> lookup, [EnumeratorCancellation] CancellationToken cancellation)
@@ -89,45 +149,106 @@ public sealed class PlaybackStore(string path)
         }
     }
 
-    public Task EnrichEpisodeAsync(string id, EpisodeDetails episode, CancellationToken cancellation) => EditAsync(entries =>
+    public Task EnrichEpisodeAsync(string id, EpisodeDetails episode, CancellationToken cancellation) => EditAsync(old =>
     {
         if (SeriesCatalogue.NormaliseSeriesId(episode.SeriesId) is not { } seriesId ||
-            entries.FirstOrDefault(entry => entry.Page?.Id == id) is not { Episode: { SeriesId: null } prior } position)
-            return entries;
-        return entries.Replace(position, position with { Episode = prior with { SeriesId = seriesId } });
+            old.Entries.FirstOrDefault(entry => entry.Page?.Id == id) is not { Episode: { SeriesId: null } prior } position)
+            return old;
+        var enriched = position with { Episode = prior with { SeriesId = seriesId } };
+        var undo = old.Undo;
+        if (undo?.Action.TitleId == id)
+            undo = undo with { After = enriched };
+        return old with { Entries = old.Entries.Replace(position, enriched), Undo = undo };
     }, cancellation);
 
-    public Task DismissAsync(string id, CancellationToken cancellation) => EditAsync(entries =>
+    public Task DismissAsync(string id, CancellationToken cancellation) => EditAsync(old =>
     {
+        var entries = old.Entries;
         var finished = entries.FirstOrDefault(entry => entry.Page?.Id == id && entry.Completion == EpisodeCompletion.Finished);
-        return finished is null ? entries : entries.Replace(finished, finished with { Completion = EpisodeCompletion.Dismissed });
+        return finished is null ? old : old.WithPlaybackChange(
+            entries.Replace(finished, finished with { Completion = EpisodeCompletion.Dismissed }), id, changesRecency: false);
     }, cancellation);
 
     private static PlaybackPosition PreserveSeriesId(PlaybackPosition position, PlaybackPosition? previous) =>
         position is { Episode: { SeriesId: null } episode } && previous?.Episode?.SeriesId is { } seriesId
             ? position with { Episode = episode with { SeriesId = seriesId } } : position;
 
-    public Task ClearAsync(string id, CancellationToken cancellation) =>
-        EditAsync(positions => positions.RemoveAll(position => position.Page?.Id == id), cancellation);
+    public Task ClearAsync(string id, CancellationToken cancellation, PlaybackObservation? observation = null) =>
+        EditAsync(old => old.Accepts(observation, id)
+            ? old.WithPlaybackChange(old.Entries.RemoveAll(position => position.Page?.Id == id), id) : old, cancellation);
 
-    public Task ApplyRestoreAsync(ContinueWatchingMergePlan plan, CancellationToken cancellation) => EditAsync(entries =>
+    public Task RemoveFromContinueWatchingAsync(string id, CancellationToken cancellation) =>
+        ApplyUserActionAsync(UndoKind.Removal, id, cancellation);
+
+    public Task MarkEpisodeFinishedAsync(string id, CancellationToken cancellation) =>
+        ApplyUserActionAsync(UndoKind.EpisodeFinished, id, cancellation);
+
+    public Task DismissSuggestionAsync(string id, CancellationToken cancellation) =>
+        ApplyUserActionAsync(UndoKind.SuggestionDismissed, id, cancellation);
+
+    private Task ApplyUserActionAsync(UndoKind kind, string id, CancellationToken cancellation) => EditAsync(old =>
     {
-        if (!entries.SequenceEqual(plan.Baseline))
-            throw new BackupException(BackupFailure.PreviewChanged);
-        return plan.HasChanges ? plan.Result : entries;
+        var entries = old.Entries;
+        if (entries.FirstOrDefault(entry => entry.Page?.Id == id) is not { } before)
+            return old;
+        PlaybackPosition? after;
+        ImmutableArray<PlaybackPosition> updated;
+        switch (kind)
+        {
+            case UndoKind.Removal when before.Completion is null:
+                after = null;
+                updated = entries.Remove(before);
+                break;
+            case UndoKind.EpisodeFinished when before.Completion is null && FinishedEpisode(before, before) is { } finished:
+                after = finished;
+                updated = entries.Remove(before).Insert(0, finished);
+                break;
+            case UndoKind.SuggestionDismissed when before.Completion == EpisodeCompletion.Finished:
+                after = before with { Completion = EpisodeCompletion.Dismissed };
+                updated = entries.Replace(before, after);
+                break;
+            default:
+                return old;
+        }
+        var action = new UndoAction(Guid.NewGuid(), kind, id, before.DisplayName);
+        var olderIds = entries.Skip(entries.IndexOf(before) + 1).Select(entry => entry.Page!.Id)
+            .ToImmutableHashSet(StringComparer.Ordinal);
+        var undo = new UndoRecord(action, before, after, olderIds);
+        return old.NoteUserEdit(id) with { Entries = updated, Undo = undo };
     }, cancellation);
 
-    private async Task EditAsync(Func<ImmutableArray<PlaybackPosition>, ImmutableArray<PlaybackPosition>> edit,
-        CancellationToken cancellation)
+    public Task<bool> UndoAsync(UndoAction action, CancellationToken cancellation) => EditAsync(old =>
+    {
+        if (old.Undo is not { } undo || undo.Action != action)
+            return old;
+        var current = old.Entries.FirstOrDefault(entry => entry.Page?.Id == action.TitleId);
+        if (current != undo.After)
+            return old with { Undo = null };
+        var restored = PreserveSeriesId(undo.Before, current);
+        var remaining = old.Entries.RemoveAll(entry => entry.Page?.Id == action.TitleId);
+        int index = remaining.TakeWhile(entry => !undo.OlderIds.Contains(entry.Page!.Id)).Count();
+        return old.NoteUserEdit(action.TitleId) with { Entries = remaining.Insert(index, restored), Undo = null };
+    }, cancellation);
+
+    public Task ApplyRestoreAsync(ContinueWatchingMergePlan plan, CancellationToken cancellation) => EditAsync(old =>
+    {
+        if (!old.Entries.SequenceEqual(plan.Baseline))
+            throw new BackupException(BackupFailure.PreviewChanged);
+        return plan.HasChanges ? old.ResetObservations() with { Entries = plan.Result, Undo = null } : old;
+    }, cancellation);
+
+    private async Task<bool> EditAsync(Func<State, State> edit, CancellationToken cancellation)
     {
         await gate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            var updated = edit(Entries);
-            if (updated == Entries)
-                return;
-            await AtomicFile.WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(updated), cancellation).ConfigureAwait(false);
-            Entries = updated;
+            var previous = state;
+            var updated = edit(previous);
+            bool progressChanged = updated.Entries != previous.Entries;
+            if (progressChanged)
+                await AtomicFile.WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(updated.Entries), cancellation).ConfigureAwait(false);
+            state = updated;
+            return progressChanged;
         }
         finally { gate.Release(); }
     }

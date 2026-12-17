@@ -308,6 +308,8 @@ public sealed partial class MainWindow : Window
         Command(player, "Picture in Picture", PictureInPictureAsync);
         Command(player, "Restore Window", RestoreAsync);
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, RestoreAsync, () => presentation != Presentation.Standard && activeDialog is null);
+        Accelerator(VirtualKey.Z, VirtualKeyModifiers.Control, () => UndoContinueAsync(fromButton: false),
+            () => current == Page.Continue && activeDialog is null && services.Playback.PendingUndo is not null);
 
         var help = new MenuBarItem { Title = T("Help") };
         Command(help, "Check for Updates…", CheckUpdatesAsync);
@@ -545,7 +547,10 @@ public sealed partial class MainWindow : Window
                     await ApplyMetadataAsync(page, details);
                 }
             }
-            if (details is { } metadata && await browser.SampleAsync(page, metadata) is { } sample)
+            var session = browser;
+            var observation = services.Playback.ObservePlayback(page.Id);
+            if (details is { } metadata && await session.SampleAsync(page, metadata) is { } sample
+                && ReferenceEquals(browser, session) && current == Page.Browser && session.Page?.Url == page.Url)
             {
                 if (!sample.Paused) playedThisVisit = true;
                 if (sample.Ended)
@@ -553,14 +558,14 @@ public sealed partial class MainWindow : Window
                     if (page.Kind == TitleKind.Episode)
                     {
                         if (playedThisVisit)
-                            await services.Playback.CompleteAsync(sample.Position, closing.Token);
+                            await services.Playback.CompleteAsync(sample.Position, closing.Token, observation);
                         playedThisVisit = false;
                     }
                     else
-                        await services.Playback.ClearAsync(page.Id, closing.Token);
+                        await services.Playback.ClearAsync(page.Id, closing.Token, observation);
                 }
                 else if (playedThisVisit && !sample.Resumed)
-                    await services.Playback.RecordAsync(sample.Position, sample.Paused, closing.Token);
+                    await services.Playback.RecordAsync(sample.Position, sample.Paused, closing.Token, observation);
             }
         }
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }

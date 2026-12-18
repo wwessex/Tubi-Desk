@@ -153,6 +153,94 @@ struct SeriesCatalogueTests {
         return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file)).observations.map(\.observation)
     }
 
+    @Test @MainActor
+    func ignoresAnEpisodeRecoveryThatFinishesAfterCancellation() async throws {
+        let observation = try #require(Self.fixture("season-rollover").first)
+        let listing = try Self.requiredListing(observation.seriesPath)
+        let seasonListing = try Self.requiredListing(observation.seriesPath + "/season-2")
+        let root = try #require(try observation.catalogue(for: listing, links: []))
+        let season = try #require(try observation.catalogue(for: seasonListing, links: []))
+        let record = try #require(observation.successor)
+        let page = try Self.page(record)
+        let details = try #require(try Self.details(record, for: page))
+
+        let result = await Task { @MainActor in
+            await root.verifyEpisode(id: record.id, readEpisode: { _ in nil }, readCatalogue: { _ in .available(season) },
+                                     recoverEpisode: { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+                return (page, details)
+            })
+        }.value
+        #expect(result == .unverified)
+    }
+
+    @Test @MainActor
+    func projectsTheSharedSeriesProgressCases() async throws {
+        let file = Self.fixtureDirectory.appending(component: "series-progress-cases.json")
+        let cases = try JSONDecoder().decode([ProgressCase].self, from: Data(contentsOf: file))
+        for scenario in cases {
+            for observation in try Self.fixture(scenario.capture) {
+                let lookup = TubiPublicSeriesLookup()
+                let listing = try Self.requiredListing(observation.seriesPath)
+                let links = (scenario.idsOnly == true ? [] : observation.links) + (scenario.additionalLinks ?? [])
+                let html = try Self.catalogueHTML(observation, for: listing, links: links, fault: scenario.fault)
+                let projection = await lookup.readCatalogue(for: listing, html: html, address: listing.url)
+                var requested = [listing.url.path]
+                let result: TubiSeriesCatalogue.EpisodeResult
+                switch projection {
+                case .available(let catalogue):
+                    #expect(scenario.listingStatus == "available", "\(scenario.name)")
+                    #expect(catalogue.listing.seriesID == observation.anchor.series_id)
+                    #expect(catalogue.seasons.map(\.number) == observation.orderedSeasons.compactMap { Int($0.number) })
+                    #expect(catalogue.seasons.map(\.episodeIDs) == observation.orderedSeasons.map(\.episodeIDs))
+                    let details = try observation.successor.flatMap { record in
+                        try Self.details(record, for: Self.page(record),
+                                         seriesID: scenario.fault == "wrong-series" ? "337" : nil,
+                                         unavailable: scenario.fault == "unavailable-target" ? true : nil)
+                    }
+                    let recoveryHTML = try observation.successor.map { try Self.episodeHTML($0, fault: scenario.fault) }
+                    result = await catalogue.verifyEpisode(id: scenario.episodeID, readEpisode: { page in
+                        requested.append(page.url.path)
+                        return page.url.path == observation.successor?.canonical_path ? details : nil
+                    }, readCatalogue: { season in
+                        requested.append(season.url.path)
+                        guard let html = try? Self.catalogueHTML(observation, for: season, links: links, fault: scenario.fault)
+                        else { return .unverified }
+                        return await lookup.readCatalogue(for: season, html: html, address: season.url)
+                    }, recoverEpisode: { request in
+                        requested.append(request.path)
+                        guard let record = observation.successor, let html = recoveryHTML else { return nil }
+                        let address = Self.url(scenario.fault == "wrong-redirect-scope"
+                            ? record.canonical_path.replacingOccurrences(of: "/en-gb/", with: "/en-au/") : record.canonical_path)
+                        if scenario.fault != "wrong-redirect-scope" { requested.append(address.path) }
+                        return await lookup.recoveredEpisode(html: html, address: address, requested: request)
+                    })
+                case .unavailable:
+                    #expect(scenario.listingStatus == "unavailable", "\(scenario.name)")
+                    result = .unavailable
+                case .unverified:
+                    #expect(scenario.listingStatus == "unverified", "\(scenario.name)")
+                    result = .unverified
+                }
+                switch result {
+                case .verified(let page, let details):
+                    #expect(scenario.episodeStatus == "verified", "\(scenario.name)")
+                    #expect(page.url.path == scenario.targetPath)
+                    #expect(details.episode?.seasonNumber == observation.successor?.label.season)
+                    #expect(details.episode?.episodeNumber == observation.successor?.label.episode)
+                case .ambiguous:
+                    #expect(scenario.episodeStatus == "ambiguous", "\(scenario.name)")
+                case .unavailable:
+                    #expect(scenario.episodeStatus == "unavailable", "\(scenario.name)")
+                case .unverified:
+                    #expect(scenario.episodeStatus == "unverified", "\(scenario.name)")
+                }
+                #expect(result.page?.url.path == scenario.targetPath, "\(scenario.name)")
+                #expect(requested == scenario.requestedPaths, "\(scenario.name)")
+            }
+        }
+    }
+
     @Test(arguments: ["normal-successor", "season-rollover", "missing-successor"])
     @MainActor
     func readsTheCapturedOrderFromInertCatalogueHTML(_ fixtureName: String) async throws {
@@ -160,24 +248,34 @@ struct SeriesCatalogueTests {
         let anchor = try Self.page(observation.anchor)
         let address = Self.url(observation.seriesPath)
         let listing = try #require(TubiSeriesCatalogue.Listing(address))
-        let order = (observation.seasons ?? [observation.season].compactMap { $0 }).map {
-            ["number": $0.number, "episodes": $0.episodeIDs.map { ["id": $0] }]
+        let html = try Self.catalogueHTML(observation, for: listing, links: observation.links)
+        let catalogue = await TubiPublicSeriesLookup().readCatalogue(for: listing, html: html, address: address).catalogue
+        #expect(catalogue?.successor(after: anchor)?.episodeID == observation.successor?.id)
+        if observation.seriesContentUnavailable == true { #expect(catalogue == nil) }
+    }
+
+    private static func catalogueHTML(
+        _ observation: Observation, for listing: TubiSeriesCatalogue.Listing, links evidence: [Link], fault: String? = nil
+    ) throws -> String {
+        let order = observation.orderedSeasons.map { season in
+            let ids = fault == "mismatched-season-order" && listing.season == Int(season.number)
+                ? Array(season.episodeIDs.reversed()) : season.episodeIDs
+            return ["number": season.number, "episodes": ids.map { ["id": $0] }]
         }
         let data: [String: Any] = ["seasons": order, "isSequential": observation.sequential]
         let state = try Self.json(["queries": [["queryKey": observation.queryKeyPrefix, "state": ["data": data]]]])
-        let badge = observation.seriesContentUnavailable == true
+        let badge = observation.seriesContentUnavailable == true || (fault == "unavailable-season" && listing.season != nil)
             ? "<div class=\"web-attributes__badges\"><span>Content Unavailable</span></div>" : ""
-        let links = observation.links.map { "<a href=\"\($0.episode_path)\">Episode</a>" }.joined()
+        let links = evidence.filter { $0.source_path == listing.url.path }
+            .map { "<a href=\"\($0.episode_path)\">Episode</a>" }.joined()
+        let canonical = fault == "wrong-series-canonical" ? Self.url("/en-gb/series/999999/other-series") : listing.url
         // Parsing the public document must keep its scripts inert and use the canonical series route.
-        let html = """
-            <link rel="canonical" href="\(address.absoluteString)">
+        return """
+            <link rel="canonical" href="\(canonical.absoluteString)">
             <script>window.__REACT_QUERY_STATE__ = \(state);</script>
             \(badge)
             \(links)
             """
-        let catalogue = await TubiPublicSeriesLookup().catalogue(for: listing, html: html, address: address)
-        #expect(catalogue?.successor(after: anchor)?.episodeID == observation.successor?.id)
-        if observation.seriesContentUnavailable == true { #expect(catalogue == nil) }
     }
 
     private static func url(_ path: String) -> URL { URL(string: path, relativeTo: origin)!.absoluteURL }
@@ -211,7 +309,8 @@ struct SeriesCatalogueTests {
         let catalogue = try #require(fields.call(withArguments: [scripts, record.id])?.toString())
         #expect(context.exception == nil)
         let parsed = try JSONDecoder().decode(TubiTitleDetails.CatalogueFields.self, from: Data(catalogue.utf8))
-        let structuredData = try json(["@type": "TVEpisode", "url": page.url.absoluteString, "name": "Fixture episode"])
+        let structuredData = try json(["@type": "TVEpisode", "url": page.url.absoluteString, "name": "Fixture episode",
+                                       "episodeNumber": record.label.episode, "partOfSeason": ["seasonNumber": record.label.season]])
         let document = try json(["url": page.url.absoluteString, "canonical": (canonical ?? page.url).absoluteString,
                                  "structuredData": [structuredData], "unavailable": unavailable ?? record.content_unavailable])
         return TubiTitleDetails.read(document: document, for: page, catalogue: parsed)
@@ -221,9 +320,41 @@ struct SeriesCatalogueTests {
         String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
     }
 
+    private static func episodeHTML(_ record: Episode, fault: String?) throws -> String {
+        let recordID = fault == "wrong-record" ? "1" : record.id
+        let parent = fault == "wrong-series" ? "337" : record.series_id
+        let raw = ["id": recordID, "type": record.type, "detailed_type": record.detailed_type, "series_id": parent]
+        let data = try json(["video": ["byId": [record.id: raw]]])
+        let season = fault == "wrong-episode-season" ? 1 : record.label.season
+        let structured = try json(["@type": "TVEpisode", "url": url(record.canonical_path).absoluteString,
+                                   "name": "Fixture episode", "episodeNumber": record.label.episode,
+                                   "partOfSeason": ["seasonNumber": season]])
+        let conflict = fault == "conflicting-canonicals"
+            ? "<link rel=\"canonical\" href=\"/en-gb/tv-shows/\(record.id)/other-slug\">" : ""
+        return """
+            <link rel="canonical" href="\(record.canonical_path)">
+            \(conflict)
+            <script type="application/ld+json">\(structured)</script>
+            <script>window.__data = \(data);</script>
+            """
+    }
+
     private struct Fixture: Decodable {
         struct Capture: Decodable { let observation: Observation }
         let observations: [Capture]
+    }
+
+    private struct ProgressCase: Decodable {
+        let name: String
+        let capture: String
+        let episodeID: String
+        let idsOnly: Bool?
+        let additionalLinks: [Link]?
+        let fault: String?
+        let listingStatus: String
+        let episodeStatus: String
+        let targetPath: String?
+        let requestedPaths: [String]
     }
 
     private struct Observation: Decodable {
@@ -238,12 +369,13 @@ struct SeriesCatalogueTests {
         let seriesContentUnavailable: Bool?
 
         var links: [Link] { catalogueLinkEvidence ?? [] }
+        var orderedSeasons: [Season] { seasons ?? [season].compactMap { $0 } }
 
         func catalogue(for listing: TubiSeriesCatalogue.Listing, links override: [String]? = nil) throws -> TubiSeriesCatalogue? {
             let route = listing.url.absoluteString
             let paths = override ?? links.filter { $0.source_path == listing.url.path }
                 .map { SeriesCatalogueTests.url($0.episode_path).absoluteString }
-            let order = (seasons ?? [season].compactMap { $0 }).map { ["number": $0.number, "episodeIDs": $0.episodeIDs] }
+            let order = orderedSeasons.map { ["number": $0.number, "episodeIDs": $0.episodeIDs] }
             let snapshot: [String: Any] = ["seriesID": queryKeyPrefix[1], "isSequential": sequential, "seasons": order]
             let document = try SeriesCatalogueTests.json(["url": route, "canonical": route, "snapshots": [snapshot],
                                                           "links": paths, "unavailable": seriesContentUnavailable ?? false])
@@ -257,12 +389,17 @@ struct SeriesCatalogueTests {
     }
 
     private struct Episode: Decodable {
+        struct Label: Decodable {
+            let season: Int
+            let episode: Int
+        }
         let id: String
         let type: String
         let detailed_type: String
         let series_id: String
         let canonical_path: String
         let content_unavailable: Bool
+        let label: Label
     }
 
     private struct Link: Decodable {

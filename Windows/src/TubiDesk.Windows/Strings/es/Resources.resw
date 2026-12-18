@@ -1132,4 +1132,55 @@
     <value>No se pudo deshacer. Se conservó tu progreso actual.</value>
     <comment>Could not undo. Your current progress was kept.</comment>
   </data>
+  <data name="s_5bfa9971821b8382" xml:space="preserve">
+    <value>Progreso de la serie</value>
+  </data>
+  <data name="s_dbd30f796633946b" xml:space="preserve">
+    <value>Volver a la lista</value>
+  </data>
+  <data name="s_bb77f53d00d3a239" xml:space="preserve">
+    <value>Ver la serie en Tubi</value>
+  </data>
+  <data name="s_e32ddae820b31fd1" xml:space="preserve">
+    <value>Cargando episodios…</value>
+  </data>
+  <data name="s_afecac40698b6373" xml:space="preserve">
+    <value>Serie no disponible en Tubi.</value>
+  </data>
+  <data name="s_d23206c783f3a2cd" xml:space="preserve">
+    <value>No se han podido cargar los episodios.</value>
+  </data>
+  <data name="s_8848a788c2f9d75d" xml:space="preserve">
+    <value>Detalles del episodio no disponibles</value>
+  </data>
+  <data name="s_9603b3f0b0a95ab2" xml:space="preserve">
+    <value>Episodio no disponible. Se ha guardado tu progreso.</value>
+  </data>
+  <data name="s_bad2b893e5a46691" xml:space="preserve">
+    <value>Temporada</value>
+  </data>
+  <data name="s_2e9bc83094986ab2" xml:space="preserve">
+    <value>Temporada {0}</value>
+  </data>
+  <data name="s_645d39e24412a829" xml:space="preserve">
+    <value>Sin ver</value>
+  </data>
+  <data name="s_fd38d04da775a1b7" xml:space="preserve">
+    <value>{0} vistos</value>
+  </data>
+  <data name="s_e27b7ba73692c426" xml:space="preserve">
+    <value>Posición guardada en {0}</value>
+  </data>
+  <data name="s_d0288fe6a686a7c8" xml:space="preserve">
+    <value>{0} marcado como visto.</value>
+  </data>
+  <data name="s_c3823c6c5b7f287f" xml:space="preserve">
+    <value>{0} marcado como no visto.</value>
+  </data>
+  <data name="s_23976ca5419a796a" xml:space="preserve">
+    <value>Volver a ver en Tubi</value>
+  </data>
+  <data name="s_df0fe9e00d354b01" xml:space="preserve">
+    <value>Volver a intentarlo</value>
+  </data>
 </root>

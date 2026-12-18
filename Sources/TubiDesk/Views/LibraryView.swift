@@ -52,6 +52,9 @@ struct LibraryView: View {
     @State private var pickedTitleID: String?
     @State private var presentsDoubleFeature = false
     @State private var loadedRatings: (requests: [RatingRequest], scores: [String: FilmRatings.Scores])?
+    @State private var progressTitle: SavedTitle?
+    @FocusState private var titleActionsFocus: String?
+    @AccessibilityFocusState private var titleActionsSpeech: String?
 
     private var isWatchlist: Bool { destination == .watchlist }
 
@@ -88,6 +91,27 @@ struct LibraryView: View {
     }
 
     var body: some View {
+        libraryContent
+            .opacity(progressTitle == nil ? 1 : 0)
+            .accessibilityHidden(progressTitle != nil)
+            .disabled(progressTitle != nil)
+            .overlay {
+                if let progressTitle, let listing = TubiSeriesCatalogue.Listing(progressTitle.url) {
+                    SavedSeriesProgressView(
+                        title: progressTitle.displayName, listing: listing, library: library, playback: continueWatching,
+                        open: open, resume: resume, back: { self.progressTitle = nil }, reportError: reportError
+                    )
+                    .id(progressTitle.id)
+                }
+            }
+            .onChange(of: progressTitle?.id) { old, new in
+                guard let old, new == nil else { return }
+                titleActionsFocus = old
+                titleActionsSpeech = old
+            }
+    }
+
+    private var libraryContent: some View {
         let titles = savedTitles
         let filters = isWatchlist ? library.availableWatchlistOptions(watchlist) : WatchlistOptions()
         let (matching, hasUnknownRuntimes) = filters.matchingRuntime(filters.matchingMetadata(titles, search: filter))
@@ -103,7 +127,7 @@ struct LibraryView: View {
         let results = isWatchlist ? filters.ordered(ratedMatches, scores: scores ?? [:]) : matching
         let pickedTitle = results.first { $0.id == pickedTitleID }
 
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(heading)
@@ -689,6 +713,9 @@ struct LibraryView: View {
             .help(isFavourite ? Text("Remove from Favourites") : Text("Add to Favourites"))
 
             Menu {
+                if isWatchlist, kind == .series, TubiSeriesCatalogue.Listing(title.url) != nil {
+                    Button("Series Progress") { progressTitle = title }
+                }
                 if title.isWatched {
                     Button("Log Rewatch") { perform { try library.logViewing(for: title) } }
                 }
@@ -715,6 +742,9 @@ struct LibraryView: View {
                     .labelStyle(.iconOnly)
             }
             .accessibilityLabel("Actions for \(titleWithYear)")
+            .accessibilityIdentifier("Watchlist.Actions.\(title.id)")
+            .focused($titleActionsFocus, equals: title.id)
+            .accessibilityFocused($titleActionsSpeech, equals: title.id)
             .help("Organise this title")
             .menuStyle(.borderlessButton)
             .fixedSize()

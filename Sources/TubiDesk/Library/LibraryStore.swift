@@ -131,6 +131,7 @@ enum LibraryError: LocalizedError, Equatable {
     case missingCollection
     case missingViewing
     case invalidViewingDate
+    case episodeSeriesMismatch
 
     var errorDescription: String? {
         switch self {
@@ -143,6 +144,7 @@ enum LibraryError: LocalizedError, Equatable {
         case .missingCollection: String(localized: "This collection is no longer in your library.")
         case .missingViewing: String(localized: "This entry is no longer in your Viewing Diary.")
         case .invalidViewingDate: String(localized: "Enter a valid viewing date and time.")
+        case .episodeSeriesMismatch: String(localized: "This episode is linked to a different series.")
         }
     }
 }
@@ -168,6 +170,7 @@ final class LibraryStore {
     private(set) var viewingDiary: [ViewingDiaryEntry]
     private(set) var lastRemovedViewing: ViewingDiaryRecord?
     private var watchNextCompletion: WatchNextCompletion?
+    private var episodeWatchRecords: [String: SeriesEpisodeWatch]
 
     var pinnedWatchlistViews: [SavedWatchlistView] { watchlistViews.filter(\.isPinned) }
     var lastCompletedWatchNextTitle: SavedTitle? { watchNextCompletion?.title }
@@ -207,7 +210,8 @@ final class LibraryStore {
     }
 
     init(configuration: ModelConfiguration) throws {
-        let schema = Schema([SavedTitle.self, TitleCollection.self, SavedWatchlistView.self, ViewingDiaryEntry.self])
+        let schema = Schema([SavedTitle.self, TitleCollection.self, SavedWatchlistView.self, ViewingDiaryEntry.self,
+                             SeriesEpisodeWatch.self])
         let container = try ModelContainer(for: schema, configurations: configuration)
         context = ModelContext(container)
         context.autosaveEnabled = false
@@ -218,6 +222,8 @@ final class LibraryStore {
         collections = try context.fetch(FetchDescriptor<TitleCollection>())
         watchlistViews = try context.fetch(FetchDescriptor<SavedWatchlistView>())
         viewingDiary = try context.fetch(FetchDescriptor<ViewingDiaryEntry>())
+        episodeWatchRecords = try Dictionary(uniqueKeysWithValues:
+            context.fetch(FetchDescriptor<SeriesEpisodeWatch>()).map { ($0.episodeID, $0) })
         sortViewingDiary()
         sortCollections()
         sortWatchlistViews()
@@ -247,6 +253,7 @@ final class LibraryStore {
             name: trimmedName.flatMap { $0.isEmpty ? nil : $0 } ?? title.defaultName,
             details: details
         )
+        if episodeWatchRecords[title.id]?.isWatched == true { saved.watched = true }
         context.insert(saved)
         return saved
     }
@@ -267,6 +274,7 @@ final class LibraryStore {
     func remove(_ title: SavedTitle) throws {
         guard let index = titles.firstIndex(where: { $0 === title }) else { throw LibraryError.missingTitle }
 
+        episodeWatchRecords[title.id]?.isWatched = title.isWatched
         title.collections.removeAll()
         context.delete(title)
         try saveChanges()
@@ -319,7 +327,7 @@ final class LibraryStore {
         let completion = WatchNextCompletion(
             title: title, index: index, previousWatched: title.watched, diaryEntryID: entry.id
         )
-        title.watched = true
+        setSavedWatched(true, for: title)
         title.watchNextPosition = nil
         try saveChanges()
         addToViewingDiary(entry)
@@ -330,7 +338,7 @@ final class LibraryStore {
         guard let completion = watchNextCompletion else { return }
         var queue = watchNextTitles
         queue.insert(completion.title, at: min(completion.index, queue.count))
-        completion.title.watched = completion.previousWatched
+        setSavedWatched(completion.previousWatched, for: completion.title)
         let entryID = completion.diaryEntryID
         let entryIndex = viewingDiary.firstIndex { $0.id == entryID }
         if let entryIndex {
@@ -388,16 +396,76 @@ final class LibraryStore {
         if watched {
             try logViewing(for: title)
         } else {
-            title.watched = nil
+            setSavedWatched(nil, for: title)
             try saveChanges()
             clearWatchNextCompletion(for: title)
+        }
+    }
+
+    private func setSavedWatched(_ watched: Bool?, for title: SavedTitle) {
+        title.watched = watched
+        episodeWatchRecords[title.id]?.revision = UUID()
+    }
+
+    func episodeWatched(_ episode: SeriesEpisodeIdentity) -> Bool? {
+        let record = episodeWatchRecords[episode.episodeID]
+        if let record, record.seriesID != episode.seriesID { return nil }
+        return savedTitle(id: episode.episodeID)?.isWatched ?? record?.isWatched
+    }
+
+    func episodeWatchValue(_ episode: SeriesEpisodeIdentity) -> EpisodeWatchValue {
+        EpisodeWatchValue(watched: episodeWatched(episode), revision: episodeWatchRecords[episode.episodeID]?.revision)
+    }
+
+    /// Series Progress edits affect the watched flag without logging a diary entry.
+    func setEpisodeWatched(_ watched: Bool, for episode: SeriesEpisodeIdentity) throws {
+        let current = episodeWatchValue(episode)
+        if current.watched == watched, current.revision != nil { return }
+        _ = try applyEpisodeWatch(EpisodeWatchValue(watched: watched, revision: UUID()), for: episode, expecting: current)
+    }
+
+    @discardableResult
+    func applyEpisodeWatch(_ value: EpisodeWatchValue, for episode: SeriesEpisodeIdentity,
+                           expecting expected: EpisodeWatchValue) throws -> Bool {
+        let existing = episodeWatchRecords[episode.episodeID]
+        if let existing, existing.seriesID != episode.seriesID { throw LibraryError.episodeSeriesMismatch }
+        let previous = episodeWatchValue(episode)
+        if previous == value { return true }
+        guard previous == expected else { return false }
+        let title = savedTitle(id: episode.episodeID)
+        guard let watched = value.watched else {
+            guard title == nil, let existing else { return false }
+            context.delete(existing)
+            try saveChanges()
+            episodeWatchRecords.removeValue(forKey: episode.episodeID)
+            return true
+        }
+        let record = existing ?? SeriesEpisodeWatch(episode: episode, watched: watched)
+        if existing == nil { context.insert(record) }
+        record.isWatched = watched
+        record.revision = value.revision
+        if let title { title.watched = watched ? true : nil }
+        try saveChanges()
+        episodeWatchRecords[episode.episodeID] = record
+        if previous.watched != watched, let title { clearWatchNextCompletion(for: title) }
+        return true
+    }
+
+    /// Adopt a retained completion once the episode's parent has been verified.
+    func adoptEpisodeCompletion(_ position: PlaybackPosition, for episode: SeriesEpisodeIdentity) throws {
+        guard episode.matchesCompletion(position) else { return }
+        if let title = savedTitle(id: episode.episodeID) {
+            // Register the parent for later Watchlist removal without overriding the saved flag.
+            if episodeWatchRecords[episode.episodeID] == nil { try setEpisodeWatched(title.isWatched, for: episode) }
+        } else if episodeWatchRecords[episode.episodeID] == nil {
+            try setEpisodeWatched(true, for: episode)
         }
     }
 
     func logViewing(for title: SavedTitle) throws {
         guard titles.contains(where: { $0 === title }) else { throw LibraryError.missingTitle }
         let entry = insertViewing(for: title)
-        title.watched = true
+        setSavedWatched(true, for: title)
         try saveChanges()
         addToViewingDiary(entry)
         clearWatchNextCompletion(for: title)
@@ -645,16 +713,19 @@ extension LibraryStore {
         do {
             for record in plan.titles {
                 let title: SavedTitle
+                let watched: Bool
                 if let existing = titlesByID[record.id] {
                     title = existing
+                    watched = record.isWatched
                 } else {
                     title = SavedTitle(title: try record.titlePage(), name: record.name, details: nil)
                     title.dateAdded = record.dateAdded
                     context.insert(title)
                     titlesByID[record.id] = title
+                    watched = record.isWatched || episodeWatchRecords[record.id]?.isWatched == true
                 }
                 title.isFavourite = record.isFavourite
-                title.watched = record.isWatched ? true : nil
+                title.watched = watched ? true : nil
                 title.releaseYear = record.releaseYear
                 title.imdbID = record.imdbID
                 title.runtimeSeconds = record.runtimeSeconds

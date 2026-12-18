@@ -1,19 +1,28 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 using TubiDesk.Core;
 
 namespace TubiDesk.Infrastructure;
 
 public sealed class LibraryStore(string path)
 {
+    private sealed record EpisodeWatch(string EpisodeId, string SeriesId, bool IsWatched, Guid? Revision = null)
+    {
+        public bool IsValid() => Catalogue.ParseTitle(Catalogue.Home + EpisodeId) is { Kind: TitleKind.Episode } page
+            && page.Id == EpisodeId && SeriesCatalogue.NormaliseSeriesId(SeriesId) is { } id && id == SeriesId;
+    }
+
     private sealed record Completion(string TitleId, int Index, bool WasWatched, Guid ViewingId);
-    private sealed record State(LibrarySnapshot Library, Completion? Completion = null, Viewing? RemovedViewing = null)
+    private sealed record State(LibrarySnapshot Library, ImmutableDictionary<string, EpisodeWatch> EpisodeWatches,
+        Completion? Completion = null, Viewing? RemovedViewing = null)
     {
         public State InvalidateCompletion(string titleId) =>
             Completion?.TitleId == titleId ? this with { Completion = null } : this;
     }
 
     private readonly SemaphoreSlim gate = new(1);
-    private volatile State state = new(LibrarySnapshot.Empty);
+    private readonly string episodeWatchPath = Path.GetFullPath(path) + ".episodes.json";
+    private volatile State state = new(LibrarySnapshot.Empty, ImmutableDictionary<string, EpisodeWatch>.Empty);
     private bool loaded;
     public LibrarySnapshot Snapshot => state.Library;
     public bool CanUndoCompletion => state.Completion is not null;
@@ -26,12 +35,24 @@ public sealed class LibraryStore(string path)
         {
             if (loaded)
                 return;
+            var library = LibrarySnapshot.Empty;
             if (File.Exists(path))
             {
                 await using var file = File.OpenRead(path);
                 var backup = await LibraryBackup.ReadAsync(file, cancellation).ConfigureAwait(false);
-                state = new(backup.Snapshot);
+                library = backup.Snapshot;
             }
+            var episodeWatches = ImmutableDictionary.CreateBuilder<string, EpisodeWatch>(StringComparer.Ordinal);
+            if (File.Exists(episodeWatchPath))
+            {
+                await using var file = File.OpenRead(episodeWatchPath);
+                var records = await JsonSerializer.DeserializeAsync<EpisodeWatch[]>(file, cancellationToken: cancellation).ConfigureAwait(false)
+                    ?? throw new InvalidDataException("The local episode watched records are invalid.");
+                foreach (var record in records)
+                    if (record is null || !record.IsValid() || !episodeWatches.TryAdd(record.EpisodeId, record))
+                        throw new InvalidDataException("The local episode watched records are invalid.");
+            }
+            state = new(library, episodeWatches.ToImmutable());
             loaded = true;
         }
         finally { gate.Release(); }
@@ -45,7 +66,8 @@ public sealed class LibraryStore(string path)
             if (index < 0)
             {
                 var title = new SavedTitle(page.Id, page.Url, string.IsNullOrWhiteSpace(name) ? page.DefaultName : name.Trim(),
-                    DateTimeOffset.UtcNow, false, false, year, imdbId, runtime);
+                    DateTimeOffset.UtcNow, false, old.EpisodeWatches.GetValueOrDefault(page.Id)?.IsWatched == true,
+                    year, imdbId, runtime);
                 library = library with { Titles = library.Titles.Add(title) };
             }
             else
@@ -87,6 +109,9 @@ public sealed class LibraryStore(string path)
     public Task RemoveAsync(string id) => ChangeAsync(old =>
     {
         var library = old.Library;
+        var saved = library.Titles.FirstOrDefault(t => t.Id == id);
+        if (saved is not null && old.EpisodeWatches.TryGetValue(id, out var record))
+            old = old with { EpisodeWatches = old.EpisodeWatches.SetItem(id, record with { IsWatched = saved.IsWatched }) };
         return old.InvalidateCompletion(id) with
         {
             Library = library with
@@ -134,7 +159,7 @@ public sealed class LibraryStore(string path)
             return old;
 
         var diary = library.Diary;
-        old = old.InvalidateCompletion(id);
+        old = AdvanceEpisodeWatchRevision(old.InvalidateCompletion(id), id);
         if (watched)
         {
             var viewing = new Viewing(Guid.NewGuid(), title.Id, title.Name, title.Url, DateTimeOffset.UtcNow, title.ReleaseYear);
@@ -153,6 +178,92 @@ public sealed class LibraryStore(string path)
         };
     });
 
+    public bool? EpisodeWatched(SeriesEpisodeIdentity episode)
+    {
+        var current = state;
+        var record = current.EpisodeWatches.GetValueOrDefault(episode.EpisodeId);
+        if (record is not null && record.SeriesId != episode.SeriesId)
+            return null;
+        return current.Library.Titles.FirstOrDefault(title => title.Id == episode.EpisodeId)?.IsWatched ?? record?.IsWatched;
+    }
+
+    public EpisodeWatchValue GetEpisodeWatchValue(SeriesEpisodeIdentity episode) => GetEpisodeWatchValue(state, episode);
+
+    private static EpisodeWatchValue GetEpisodeWatchValue(State current, SeriesEpisodeIdentity episode)
+    {
+        var record = current.EpisodeWatches.GetValueOrDefault(episode.EpisodeId);
+        if (record is not null && record.SeriesId != episode.SeriesId) return default;
+        return new(current.Library.Titles.FirstOrDefault(title => title.Id == episode.EpisodeId)?.IsWatched ?? record?.IsWatched,
+            record?.Revision);
+    }
+
+    // Series Progress edits do not create diary entries.
+    public Task SetEpisodeWatchedAsync(SeriesEpisodeIdentity episode, bool watched, CancellationToken cancellation) =>
+        ChangeAsync(old => WithEpisodeWatched(old, episode, new(watched, Guid.NewGuid())), cancellation);
+
+    public Task ApplyEpisodeWatchAsync(SeriesEpisodeIdentity episode, EpisodeWatchValue value, EpisodeWatchValue expected,
+        CancellationToken cancellation, bool recoverInterruptedWrite = false) => ChangeAsync(old =>
+    {
+        var current = GetEpisodeWatchValue(old, episode);
+        if (current == value)
+            return old;
+        if (current == expected)
+            return WithEpisodeWatched(old, episode, value);
+
+        // The sidecar commits first. Its target revision can be present while the saved flag is still the old one.
+        if (recoverInterruptedWrite && value.Watched is not null && value.Revision != expected.Revision
+            && current == new EpisodeWatchValue(expected.Watched, value.Revision)
+            && old.EpisodeWatches.GetValueOrDefault(episode.EpisodeId)?.SeriesId == episode.SeriesId
+            && old.Library.Titles.Any(title => title.Id == episode.EpisodeId))
+            return WithEpisodeWatched(old, episode, value);
+        return old;
+    }, cancellation);
+
+    private static State AdvanceEpisodeWatchRevision(State old, string id) =>
+        old.EpisodeWatches.TryGetValue(id, out var record)
+            ? old with { EpisodeWatches = old.EpisodeWatches.SetItem(id, record with { Revision = Guid.NewGuid() }) }
+            : old;
+
+    public Task AdoptEpisodeCompletionAsync(PlaybackPosition position, SeriesEpisodeIdentity episode,
+        CancellationToken cancellation) => ChangeAsync(old =>
+    {
+        if (!episode.MatchesCompletion(position) || old.EpisodeWatches.ContainsKey(episode.EpisodeId))
+            return old;
+        var saved = old.Library.Titles.FirstOrDefault(title => title.Id == episode.EpisodeId);
+        return WithEpisodeWatched(old, episode, new(saved?.IsWatched ?? true, Guid.NewGuid()));
+    }, cancellation);
+
+    private static State WithEpisodeWatched(State old, SeriesEpisodeIdentity episode, EpisodeWatchValue value)
+    {
+        string id = episode.EpisodeId;
+        var record = old.EpisodeWatches.GetValueOrDefault(id);
+        if (record is not null && record.SeriesId != episode.SeriesId)
+            throw new ArgumentException("This episode is linked to a different series.", nameof(episode));
+
+        int index = IndexOf(old.Library.Titles, title => title.Id == id);
+        if (value.Watched is not { } watched)
+            return index < 0 ? old with { EpisodeWatches = old.EpisodeWatches.Remove(id) } : old;
+
+        if (index < 0)
+        {
+            return old with { EpisodeWatches = old.EpisodeWatches.SetItem(id, new EpisodeWatch(id, episode.SeriesId, watched, value.Revision)) };
+        }
+
+        var title = old.Library.Titles[index];
+        if (record is null)
+        {
+            // The saved title is authoritative while present. This copy is refreshed before removal.
+            record = new EpisodeWatch(id, episode.SeriesId, title.IsWatched);
+        }
+        old = old with { EpisodeWatches = old.EpisodeWatches.SetItem(id, record with { Revision = value.Revision }) };
+        if (title.IsWatched == watched)
+            return old;
+        return old.InvalidateCompletion(id) with
+        {
+            Library = old.Library with { Titles = old.Library.Titles.SetItem(index, title with { IsWatched = watched }) }
+        };
+    }
+
     public Task UndoCompletionAsync() => ChangeAsync(old =>
     {
         if (old.Completion is not { } completion)
@@ -161,7 +272,7 @@ public sealed class LibraryStore(string path)
         int index = IndexOf(library.Titles, t => t.Id == completion.TitleId);
         if (index < 0)
             return old with { Completion = null };
-        return old with
+        return AdvanceEpisodeWatchRevision(old, completion.TitleId) with
         {
             Completion = null,
             RemovedViewing = old.RemovedViewing?.Id == completion.ViewingId ? null : old.RemovedViewing,
@@ -275,7 +386,11 @@ public sealed class LibraryStore(string path)
             throw new BackupException(BackupFailure.PreviewChanged);
         if (!preview.HasChanges)
             return old;
-        var updated = old with { Library = preview.Result };
+        var knownIds = old.Library.Titles.Select(title => title.Id).ToHashSet(StringComparer.Ordinal);
+        var titles = preview.Result.Titles.Select(title =>
+            !knownIds.Contains(title.Id) && old.EpisodeWatches.GetValueOrDefault(title.Id)?.IsWatched == true
+                ? title with { IsWatched = true } : title).ToImmutableArray();
+        var updated = old with { Library = preview.Result with { Titles = titles } };
         if (updated.RemovedViewing is { } removed && preview.Result.Diary.Any(viewing => viewing.Id == removed.Id))
             updated = updated with { RemovedViewing = null };
         return updated.Completion is { } completion && preview.Result.Queue.Contains(completion.TitleId)
@@ -290,6 +405,13 @@ public sealed class LibraryStore(string path)
             if (!loaded)
                 throw new InvalidOperationException("Open the library before making changes.");
             var updated = edit(state);
+            if (updated.EpisodeWatches != state.EpisodeWatches)
+            {
+                await AtomicFile.WriteAsync(episodeWatchPath,
+                    JsonSerializer.SerializeToUtf8Bytes(updated.EpisodeWatches.Values), cancellation).ConfigureAwait(false);
+                // A saved flag still owns reads until the library write commits.
+                state = state with { EpisodeWatches = updated.EpisodeWatches };
+            }
             if (updated.Library != state.Library)
                 await AtomicFile.WriteAsync(path, LibraryBackup.Encode(updated.Library), cancellation).ConfigureAwait(false);
             state = updated;

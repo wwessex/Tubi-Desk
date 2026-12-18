@@ -616,7 +616,7 @@ struct DeskWindow: View {
     private func prepareContinueWatching() {
         guard continueWatching == nil else { return }
         do {
-            continueWatching = try ContinueWatchingStore()
+            continueWatching = try ContinueWatchingStore(library: library)
             continueWatchingLoadError = nil
         } catch {
             continueWatchingLoadError = error.localizedDescription

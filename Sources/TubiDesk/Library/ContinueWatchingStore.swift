@@ -101,6 +101,14 @@ final class ContinueWatchingStore {
         let before: PlaybackPosition
         var after: PlaybackPosition?
         var olderIDs: Set<String>
+        var watched: WatchedTransition?
+    }
+
+    private struct WatchedTransition: Codable {
+        let episode: SeriesEpisodeIdentity
+        let before: EpisodeWatchValue
+        let after: EpisodeWatchValue
+        let checkpoint: PlaybackPosition
     }
 
     private struct State {
@@ -109,6 +117,8 @@ final class ContinueWatchingStore {
     }
 
     private let fileURL: URL
+    private let library: LibraryStore?
+    private var watchedJournal: URL { fileURL.appendingPathExtension("completion") }
     private var state: State
     @ObservationIgnored private var observationRevision = 0
     @ObservationIgnored private var restoreRevision = 0
@@ -118,8 +128,10 @@ final class ContinueWatchingStore {
     var rows: [ContinueWatchingRow] { ContinueWatchingRow.group(entries) }
     var pendingUndo: UndoAction? { state.undo?.action }
 
-    init(fileURL: URL = .applicationSupportDirectory.appending(path: "TubiDesk/ContinueWatching.json")) throws {
+    init(fileURL: URL = .applicationSupportDirectory.appending(path: "TubiDesk/ContinueWatching.json"),
+         library: LibraryStore? = nil) throws {
         self.fileURL = fileURL
+        self.library = library
         do {
             var seen = Set<String>()
             let entries = try JSONDecoder().decode([PlaybackPosition].self, from: Data(contentsOf: fileURL))
@@ -128,6 +140,7 @@ final class ContinueWatchingStore {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             state = State(entries: [])
         }
+        try recoverWatchedTransition()
     }
 
     func position(for title: SavedTitle) -> PlaybackPosition? {
@@ -149,10 +162,12 @@ final class ContinueWatchingStore {
     }
 
     func complete(_ position: PlaybackPosition, observation: PlaybackObservation? = nil) throws {
+        try recoverWatchedTransition()
         guard accepts(observation, for: position.id) else { return }
         let previous = entries.first { $0.id == position.id }
         guard previous?.completion == nil, let finished = finishedEpisode(position, previous: previous) else { return }
-        try savePlaybackChange([finished] + entries.filter { $0.id != finished.id }, id: finished.id)
+        try savePlaybackChange([finished] + entries.filter { $0.id != finished.id }, id: finished.id,
+                               watched: markWatched(after: finished))
     }
 
     private func finishedEpisode(_ position: PlaybackPosition, previous: PlaybackPosition?) -> PlaybackPosition? {
@@ -213,6 +228,7 @@ final class ContinueWatchingStore {
 
     private func applyUserAction(_ kind: UndoAction.Kind, id: String) throws {
         try Task.checkCancellation()
+        try recoverWatchedTransition()
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let before = entries[index]
         var updated = entries
@@ -233,14 +249,16 @@ final class ContinueWatchingStore {
             after = updated[index]
         }
         let action = UndoAction(id: UUID(), kind: kind, titleID: id, displayName: before.displayName)
+        let watched = kind == .episodeFinished ? after.flatMap(markWatched(after:)) : nil
         let undo = UndoRecord(action: action, before: before, after: after,
-                              olderIDs: Set(entries.dropFirst(index + 1).map(\.id)))
-        try save(updated, undo: undo)
+                              olderIDs: Set(entries.dropFirst(index + 1).map(\.id)), watched: watched)
+        try save(updated, undo: undo, watched: watched)
         noteUserEdit(id)
     }
 
     func undo(_ action: UndoAction) throws -> Bool {
         try Task.checkCancellation()
+        try recoverWatchedTransition()
         guard let undo = state.undo, undo.action == action else { return false }
         let current = entries.first { $0.id == action.titleID }
         guard current == undo.after else {
@@ -252,7 +270,11 @@ final class ContinueWatchingStore {
         var updated = entries.filter { $0.id != action.titleID }
         let index = updated.firstIndex { undo.olderIDs.contains($0.id) } ?? updated.endIndex
         updated.insert(restored, at: index)
-        try save(updated, undo: nil)
+        let watched = undo.watched.flatMap { original in
+            guard library?.episodeWatchValue(original.episode) == original.after else { return nil as WatchedTransition? }
+            return WatchedTransition(episode: original.episode, before: original.after, after: original.before, checkpoint: restored)
+        }
+        try save(updated, undo: nil, watched: watched)
         noteUserEdit(action.titleID)
         return true
     }
@@ -278,20 +300,66 @@ final class ContinueWatchingStore {
         userEdits[id] = observationRevision
     }
 
-    private func savePlaybackChange(_ updated: [PlaybackPosition], id: String, changesRecency: Bool = true) throws {
+    private func savePlaybackChange(_ updated: [PlaybackPosition], id: String, changesRecency: Bool = true,
+                                    watched: WatchedTransition? = nil) throws {
         var undo = state.undo
         if undo?.action.titleID == id {
             undo = nil
         } else if changesRecency {
             undo?.olderIDs.remove(id)
         }
-        try save(updated, undo: undo)
+        try save(updated, undo: undo, watched: watched)
     }
 
-    private func save(_ updated: [PlaybackPosition], undo: UndoRecord?) throws {
+    private func markWatched(after checkpoint: PlaybackPosition) -> WatchedTransition? {
+        guard let library, let episode = SeriesEpisodeIdentity(checkpoint: checkpoint) else { return nil }
+        let before = library.episodeWatchValue(episode)
+        guard before.watched != true else { return nil }
+        return WatchedTransition(episode: episode, before: before, after: EpisodeWatchValue(watched: true, revision: UUID()),
+                                 checkpoint: checkpoint)
+    }
+
+    private func recoverWatchedTransition() throws {
+        guard let library else { return }
+        let data: Data
+        do { data = try Data(contentsOf: watchedJournal) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return }
+        let saved = try JSONDecoder().decode(WatchedTransition.self, from: data)
+        if SeriesEpisodeIdentity(checkpoint: saved.checkpoint) == saved.episode &&
+            entries.first(where: { $0.id == saved.checkpoint.id }) == saved.checkpoint {
+            try library.applyEpisodeWatch(saved.after, for: saved.episode, expecting: saved.before)
+        }
+        try FileManager.default.removeItem(at: watchedJournal)
+    }
+
+    private func save(_ updated: [PlaybackPosition], undo: UndoRecord?, watched: WatchedTransition? = nil) throws {
+        try recoverWatchedTransition()
         let data = try JSONEncoder().encode(updated)
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: fileURL, options: .atomic)
+        if let watched, let library {
+            let oldData: Data?
+            do { oldData = try Data(contentsOf: fileURL) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile { oldData = nil }
+            try JSONEncoder().encode(watched).write(to: watchedJournal, options: .atomic)
+            try data.write(to: fileURL, options: .atomic)
+            do {
+                try library.applyEpisodeWatch(watched.after, for: watched.episode, expecting: watched.before)
+            } catch {
+                // Keep the journal if rollback fails so the on-disk transition can be reconciled.
+                do {
+                    if let oldData { try oldData.write(to: fileURL, options: .atomic) }
+                    else { try FileManager.default.removeItem(at: fileURL) }
+                    try? FileManager.default.removeItem(at: watchedJournal)
+                } catch {
+                    state = State(entries: updated, undo: undo)
+                    throw error
+                }
+                throw error
+            }
+            try? FileManager.default.removeItem(at: watchedJournal)
+        } else {
+            try data.write(to: fileURL, options: .atomic)
+        }
         state = State(entries: updated, undo: undo)
     }
 }

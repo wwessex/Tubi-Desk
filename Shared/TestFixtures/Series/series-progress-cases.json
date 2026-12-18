@@ -1,0 +1,223 @@
+[
+  {
+    "name": "rollover uses the season link and preserves the published episode number",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "listingStatus": "available",
+    "episodeStatus": "verified",
+    "targetPath": "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2",
+      "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1"
+    ]
+  },
+  {
+    "name": "normalised copies of a link lead to one verified episode",
+    "capture": "normal-successor",
+    "episodeID": "200028792",
+    "additionalLinks": [
+      {
+        "source_path": "/en-gb/series/300001492/degrassi-high",
+        "episode_path": "https://www.tubitv.com/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2?fixture=duplicate#player"
+      }
+    ],
+    "listingStatus": "available",
+    "episodeStatus": "verified",
+    "targetPath": "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2"
+    ]
+  },
+  {
+    "name": "ambiguous links retain the season but withhold the playback target",
+    "capture": "normal-successor",
+    "episodeID": "200028792",
+    "additionalLinks": [
+      {
+        "source_path": "/en-gb/series/300001492/degrassi-high",
+        "episode_path": "/en-gb/tv-shows/200028792/conflicting-link"
+      }
+    ],
+    "listingStatus": "available",
+    "episodeStatus": "ambiguous",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high"
+    ]
+  },
+  {
+    "name": "a validated unavailable listing exposes no seasons or episode link",
+    "capture": "missing-successor",
+    "episodeID": "233357",
+    "listingStatus": "unavailable",
+    "episodeStatus": "unavailable",
+    "requestedPaths": [
+      "/en-gb/series/337/mcleods-daughters"
+    ]
+  },
+  {
+    "name": "a canonical mismatch does not report the requested series unavailable",
+    "capture": "missing-successor",
+    "episodeID": "233357",
+    "fault": "wrong-series-canonical",
+    "listingStatus": "unverified",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/337/mcleods-daughters"
+    ]
+  },
+  {
+    "name": "an unlisted episode cannot be opened from an injected catalogue link",
+    "capture": "normal-successor",
+    "episodeID": "999999",
+    "additionalLinks": [
+      {
+        "source_path": "/en-gb/series/300001492/degrassi-high",
+        "episode_path": "/en-gb/tv-shows/999999/unlisted-episode"
+      }
+    ],
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high"
+    ]
+  },
+  {
+    "name": "an episode from a different parent fails verification",
+    "capture": "normal-successor",
+    "episodeID": "200028792",
+    "fault": "wrong-series",
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2"
+    ]
+  },
+  {
+    "name": "an unavailable episode has no playback target",
+    "capture": "normal-successor",
+    "episodeID": "200028792",
+    "fault": "unavailable-target",
+    "listingStatus": "available",
+    "episodeStatus": "unavailable",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/tv-shows/200028792/s01-e02-a-new-start-pt-2"
+    ]
+  },
+  {
+    "name": "a season page with different episode order cannot supply a link",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "fault": "mismatched-season-order",
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2"
+    ]
+  },
+  {
+    "name": "an unavailable season leaves the ordered series projection intact",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "fault": "unavailable-season",
+    "listingStatus": "available",
+    "episodeStatus": "unavailable",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2"
+    ]
+  },
+  {
+    "name": "IDs-only Season 2 recovers the published episode link",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "idsOnly": true,
+    "listingStatus": "available",
+    "episodeStatus": "verified",
+    "targetPath": "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2",
+      "/en-gb/tv-shows/200028778",
+      "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1"
+    ]
+  },
+  {
+    "name": "an ID route cannot resolve an episode from a different parent",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "idsOnly": true,
+    "fault": "wrong-series",
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2",
+      "/en-gb/tv-shows/200028778",
+      "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1"
+    ]
+  },
+  {
+    "name": "an ID route with conflicting canonical links supplies no link",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "idsOnly": true,
+    "fault": "conflicting-canonicals",
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2",
+      "/en-gb/tv-shows/200028778",
+      "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1"
+    ]
+  },
+  {
+    "name": "an ID route redirect to a different locale supplies no link",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "idsOnly": true,
+    "fault": "wrong-redirect-scope",
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2",
+      "/en-gb/tv-shows/200028778"
+    ]
+  },
+  {
+    "name": "an ID route with a different episode record supplies no link",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "idsOnly": true,
+    "fault": "wrong-record",
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2",
+      "/en-gb/tv-shows/200028778",
+      "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1"
+    ]
+  },
+  {
+    "name": "an ID route with a conflicting season supplies no link",
+    "capture": "season-rollover",
+    "episodeID": "200028778",
+    "idsOnly": true,
+    "fault": "wrong-episode-season",
+    "listingStatus": "available",
+    "episodeStatus": "unverified",
+    "requestedPaths": [
+      "/en-gb/series/300001492/degrassi-high",
+      "/en-gb/series/300001492/degrassi-high/season-2",
+      "/en-gb/tv-shows/200028778",
+      "/en-gb/tv-shows/200028778/s02-e16-bad-blood-pt-1"
+    ]
+  }
+]

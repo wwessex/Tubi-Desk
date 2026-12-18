@@ -1132,4 +1132,55 @@
     <value>Could not undo. Your current progress was kept.</value>
     <comment>Could not undo. Your current progress was kept.</comment>
   </data>
+  <data name="s_5bfa9971821b8382" xml:space="preserve">
+    <value>Series Progress</value>
+  </data>
+  <data name="s_dbd30f796633946b" xml:space="preserve">
+    <value>Back to Watchlist</value>
+  </data>
+  <data name="s_bb77f53d00d3a239" xml:space="preserve">
+    <value>View Series on Tubi</value>
+  </data>
+  <data name="s_e32ddae820b31fd1" xml:space="preserve">
+    <value>Loading episodes…</value>
+  </data>
+  <data name="s_afecac40698b6373" xml:space="preserve">
+    <value>Series unavailable on Tubi.</value>
+  </data>
+  <data name="s_d23206c783f3a2cd" xml:space="preserve">
+    <value>Couldn’t load episodes.</value>
+  </data>
+  <data name="s_8848a788c2f9d75d" xml:space="preserve">
+    <value>Episode details unavailable</value>
+  </data>
+  <data name="s_9603b3f0b0a95ab2" xml:space="preserve">
+    <value>Episode unavailable. Your progress is saved.</value>
+  </data>
+  <data name="s_bad2b893e5a46691" xml:space="preserve">
+    <value>Season</value>
+  </data>
+  <data name="s_2e9bc83094986ab2" xml:space="preserve">
+    <value>Season {0}</value>
+  </data>
+  <data name="s_645d39e24412a829" xml:space="preserve">
+    <value>Unwatched</value>
+  </data>
+  <data name="s_fd38d04da775a1b7" xml:space="preserve">
+    <value>{0} watched</value>
+  </data>
+  <data name="s_e27b7ba73692c426" xml:space="preserve">
+    <value>Saved at {0}</value>
+  </data>
+  <data name="s_d0288fe6a686a7c8" xml:space="preserve">
+    <value>Marked {0} watched.</value>
+  </data>
+  <data name="s_c3823c6c5b7f287f" xml:space="preserve">
+    <value>Marked {0} unwatched.</value>
+  </data>
+  <data name="s_23976ca5419a796a" xml:space="preserve">
+    <value>Rewatch on Tubi</value>
+  </data>
+  <data name="s_df0fe9e00d354b01" xml:space="preserve">
+    <value>Try Again</value>
+  </data>
 </root>

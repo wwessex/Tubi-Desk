@@ -224,12 +224,15 @@ public sealed class LibraryStore(string path)
             ? old with { EpisodeWatches = old.EpisodeWatches.SetItem(id, record with { Revision = Guid.NewGuid() }) }
             : old;
 
-    public Task AdoptEpisodeCompletionAsync(PlaybackPosition position, SeriesEpisodeIdentity episode,
+    // Keep the verified episode's watched flag available after Watchlist removal.
+    public Task RegisterVerifiedEpisodeWatchAsync(SeriesEpisodeIdentity episode, PlaybackPosition? checkpoint,
         CancellationToken cancellation) => ChangeAsync(old =>
     {
-        if (!episode.MatchesCompletion(position) || old.EpisodeWatches.ContainsKey(episode.EpisodeId))
+        if (old.EpisodeWatches.ContainsKey(episode.EpisodeId))
             return old;
         var saved = old.Library.Titles.FirstOrDefault(title => title.Id == episode.EpisodeId);
+        if (saved is null && (checkpoint is null || !episode.MatchesCompletion(checkpoint)))
+            return old;
         return WithEpisodeWatched(old, episode, new(saved?.IsWatched ?? true, Guid.NewGuid()));
     }, cancellation);
 

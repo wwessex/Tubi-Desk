@@ -40,10 +40,10 @@ public sealed class SeriesEpisodeWatchTests : IDisposable
                 {
                     case "adopt":
                         var entry = playback.Entries.Single(position => position.Page!.Id == episode.EpisodeId);
-                        await library.AdoptEpisodeCompletionAsync(entry, episode, Token);
+                        await library.RegisterVerifiedEpisodeWatchAsync(episode, entry, Token);
                         break;
                     case "adoptOlderFinish":
-                        await library.AdoptEpisodeCompletionAsync(olderFinish, episode, Token);
+                        await library.RegisterVerifiedEpisodeWatchAsync(episode, olderFinish, Token);
                         break;
                     case "watch":
                         await library.SetEpisodeWatchedAsync(episode, true, Token);
@@ -81,6 +81,42 @@ public sealed class SeriesEpisodeWatchTests : IDisposable
                     Assert.Equal(before, await File.ReadAllBytesAsync(progressFile, Token));
             }
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VerifiedWatchlistFlagSurvivesRemovalWithoutACompletion(bool watchedAtRemoval)
+    {
+        var fixture = LoadFixture();
+        var library = await OpenLibraryAsync(LibraryPath);
+        var playback = new PlaybackStore(ProgressPath);
+        var page = Catalogue.ParseTitle(fixture.Episode.Url)!;
+        var episode = Identity(page, fixture.Episode.Details);
+
+        await library.RegisterVerifiedEpisodeWatchAsync(episode, playback.FindEpisodeEntry(episode), Token);
+        Assert.Null(library.EpisodeWatched(episode));
+        await library.SaveAsync(page, null, null, null, null);
+        await library.MarkWatchedAsync(page.Id, true);
+        Assert.Null(library.GetEpisodeWatchValue(episode).Revision);
+        var diaryIds = library.Snapshot.Diary.Select(viewing => viewing.Id).ToArray();
+
+        await library.RegisterVerifiedEpisodeWatchAsync(episode, playback.FindEpisodeEntry(episode), Token);
+        Assert.NotNull(library.GetEpisodeWatchValue(episode).Revision);
+        if (!watchedAtRemoval) await library.MarkWatchedAsync(page.Id, false);
+        var current = library.GetEpisodeWatchValue(episode);
+        await library.RegisterVerifiedEpisodeWatchAsync(episode, playback.FindEpisodeEntry(episode), Token);
+        Assert.Equal(current, library.GetEpisodeWatchValue(episode));
+
+        await library.RemoveAsync(page.Id);
+        var reopened = await OpenLibraryAsync(LibraryPath);
+        Assert.Empty(reopened.Snapshot.Titles);
+        Assert.Equal(watchedAtRemoval, reopened.EpisodeWatched(episode));
+        Assert.Equal(diaryIds, reopened.Snapshot.Diary.Select(viewing => viewing.Id));
+        await reopened.SaveAsync(page, null, null, null, null);
+        Assert.Equal(watchedAtRemoval, Assert.Single(reopened.Snapshot.Titles).IsWatched);
+        Assert.Empty(playback.Entries);
+        Assert.False(File.Exists(ProgressPath));
     }
 
     [Fact]

@@ -241,9 +241,10 @@ struct SavedSeriesProgressView: View {
         let result = await lookup.verifyListedEpisode(id: id, in: catalogue)
         guard !Task.isCancelled, revision == refresh else { return }
         episodeResults[id] = result
-        if let identity = SeriesEpisodeIdentity(result),
-           let entry = playback?.entry(for: identity), entry.completion != nil {
-            do { try library.adoptEpisodeCompletion(entry, for: identity) } catch { reportError(error) }
+        if let identity = SeriesEpisodeIdentity(result) {
+            do {
+                try library.registerVerifiedEpisodeWatch(identity, checkpoint: playback?.entry(for: identity))
+            } catch { reportError(error) }
         }
     }
 

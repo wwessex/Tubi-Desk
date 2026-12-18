@@ -92,7 +92,7 @@ struct SeriesCatalogueTests {
         let restored = try #require(store.entry(for: episode))
         #expect(restored == candidate)
         #expect(restored.seconds == seconds && restored.completion == completion)
-        try library.adoptEpisodeCompletion(restored, for: episode)
+        try library.registerVerifiedEpisodeWatch(episode, checkpoint: restored)
         #expect(library.episodeWatched(episode) == (completion == nil ? nil : true))
         #expect(try ContinueWatchingStore(fileURL: file).entries == [restored])
 
@@ -105,7 +105,7 @@ struct SeriesCatalogueTests {
         #expect(catalogue.checkpointCandidates(in: conflictingStore.entries).isEmpty)
         #expect(conflictingStore.entry(for: episode) == nil)
         let untouchedLibrary = try LibraryStore(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
-        try untouchedLibrary.adoptEpisodeCompletion(conflicting, for: episode)
+        try untouchedLibrary.registerVerifiedEpisodeWatch(episode, checkpoint: conflicting)
         #expect(untouchedLibrary.episodeWatched(episode) == nil)
     }
 

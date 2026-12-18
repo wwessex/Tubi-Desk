@@ -97,7 +97,7 @@ public sealed class SeriesResolverTests
             Assert.Equal(candidate, restored);
             Assert.Equal(seconds, restored.Seconds);
             Assert.Equal(completion, restored.Completion);
-            await library.AdoptEpisodeCompletionAsync(restored, episode, token);
+            await library.RegisterVerifiedEpisodeWatchAsync(episode, restored, token);
             Assert.Equal(completion is null ? (bool?)null : true, library.EpisodeWatched(episode));
             var reopened = new PlaybackStore(file);
             await reopened.LoadAsync(token);
@@ -113,7 +113,7 @@ public sealed class SeriesResolverTests
             Assert.Null(conflictingStore.FindEpisodeEntry(episode));
             var untouchedLibrary = new LibraryStore(Path.Combine(directory.FullName, "untouched.json"));
             await untouchedLibrary.LoadAsync(token);
-            await untouchedLibrary.AdoptEpisodeCompletionAsync(conflicting, episode, token);
+            await untouchedLibrary.RegisterVerifiedEpisodeWatchAsync(episode, conflicting, token);
             Assert.Null(untouchedLibrary.EpisodeWatched(episode));
         }
         finally { directory.Delete(recursive: true); }

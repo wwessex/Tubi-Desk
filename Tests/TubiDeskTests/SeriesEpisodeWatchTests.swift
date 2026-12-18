@@ -37,9 +37,9 @@ struct SeriesEpisodeWatchTests {
                 switch step.action {
                 case .adopt:
                     let entry = try #require(playback.entries.first { $0.id == episode.episodeID })
-                    try library.adoptEpisodeCompletion(entry, for: episode)
+                    try library.registerVerifiedEpisodeWatch(episode, checkpoint: entry)
                 case .adoptOlderFinish:
-                    try library.adoptEpisodeCompletion(olderFinish, for: episode)
+                    try library.registerVerifiedEpisodeWatch(episode, checkpoint: olderFinish)
                 case .watch:
                     try library.setEpisodeWatched(true, for: episode)
                 case .unwatch:
@@ -66,6 +66,40 @@ struct SeriesEpisodeWatchTests {
                 }
             }
         }
+    }
+
+    @Test(arguments: [true, false])
+    func verifiedWatchlistFlagSurvivesRemovalWithoutACompletion(watchedAtRemoval: Bool) throws {
+        let fixture = try loadFixture()
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(component: "ContinueWatching.json")
+        let playback = try ContinueWatchingStore(fileURL: file)
+        let library = try openLibrary(in: directory)
+        let page = try #require(TubiSite.titlePage(for: fixture.episode.url))
+        let episode = try identity(for: page, details: fixture.episode.details)
+
+        try library.registerVerifiedEpisodeWatch(episode, checkpoint: playback.entry(for: episode))
+        #expect(library.episodeWatched(episode) == nil)
+        let saved = try library.save(title: page)
+        try library.setWatched(true, for: saved)
+        #expect(library.episodeWatchValue(episode).revision == nil)
+        let diary = library.viewingDiary.map(\.id)
+
+        try library.registerVerifiedEpisodeWatch(episode, checkpoint: playback.entry(for: episode))
+        #expect(library.episodeWatchValue(episode).revision != nil)
+        if !watchedAtRemoval { try library.setWatched(false, for: saved) }
+        let current = library.episodeWatchValue(episode)
+        try library.registerVerifiedEpisodeWatch(episode, checkpoint: playback.entry(for: episode))
+        #expect(library.episodeWatchValue(episode) == current)
+
+        try library.remove(saved)
+        let reopened = try openLibrary(in: directory)
+        #expect(reopened.savedTitle(id: page.id) == nil)
+        #expect(reopened.episodeWatched(episode) == watchedAtRemoval)
+        #expect(reopened.viewingDiary.map(\.id) == diary)
+        #expect(try reopened.save(title: page).isWatched == watchedAtRemoval)
+        #expect(playback.entries.isEmpty && !FileManager.default.fileExists(atPath: file.path))
     }
 
     @Test

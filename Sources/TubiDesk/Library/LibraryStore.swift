@@ -451,13 +451,12 @@ final class LibraryStore {
         return true
     }
 
-    /// Adopt a retained completion once the episode's parent has been verified.
-    func adoptEpisodeCompletion(_ position: PlaybackPosition, for episode: SeriesEpisodeIdentity) throws {
-        guard episode.matchesCompletion(position) else { return }
+    /// Keep the verified episode's watched flag available after Watchlist removal.
+    func registerVerifiedEpisodeWatch(_ episode: SeriesEpisodeIdentity, checkpoint: PlaybackPosition?) throws {
+        guard episodeWatchRecords[episode.episodeID] == nil else { return }
         if let title = savedTitle(id: episode.episodeID) {
-            // Register the parent for later Watchlist removal without overriding the saved flag.
-            if episodeWatchRecords[episode.episodeID] == nil { try setEpisodeWatched(title.isWatched, for: episode) }
-        } else if episodeWatchRecords[episode.episodeID] == nil {
+            try setEpisodeWatched(title.isWatched, for: episode)
+        } else if let checkpoint, episode.matchesCompletion(checkpoint) {
             try setEpisodeWatched(true, for: episode)
         }
     }

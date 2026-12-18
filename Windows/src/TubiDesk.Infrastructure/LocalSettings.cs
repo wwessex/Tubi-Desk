@@ -75,6 +75,9 @@ public sealed class PlaybackStore(string path, LibraryStore? library = null)
     public UndoAction? PendingUndo => state.Undo?.Action;
     public PlaybackPosition? Find(string id) => Entries.FirstOrDefault(position => position.Completion is null && position.Page?.Id == id);
 
+    public PlaybackPosition? FindEpisodeEntry(SeriesEpisodeIdentity episode) =>
+        Entries.FirstOrDefault(episode.MatchesCheckpoint);
+
     public async Task LoadAsync(CancellationToken cancellation)
     {
         await gate.WaitAsync(cancellation).ConfigureAwait(false);

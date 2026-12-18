@@ -1,5 +1,6 @@
 import Foundation
 import JavaScriptCore
+import SwiftData
 import Testing
 @testable import TubiDesk
 
@@ -53,6 +54,59 @@ struct SeriesCatalogueTests {
         #expect(row.anchor?.id == anchor.id)
         #expect(row.checkpoints.map(\.seconds) == [77])
         #expect(reopened.entries == positions)
+    }
+
+    @Test(arguments: [nil, .finished, .dismissed] as [PlaybackPosition.Completion?])
+    @MainActor
+    func seriesProgressMatchesRestoredCheckpointsOnlyAfterVerification(_ completion: PlaybackPosition.Completion?) async throws {
+        let observation = try #require(Self.fixture("season-rollover").first)
+        let record = try #require(observation.successor)
+        let page = try Self.page(record)
+        let listing = try Self.requiredListing(observation.seriesPath)
+        let lookup = TubiPublicSeriesLookup()
+        let catalogue = try #require(await lookup.readCatalogue(
+            for: listing, html: try Self.catalogueHTML(observation, for: listing, links: observation.links),
+            address: listing.url).catalogue)
+        let details = try #require(try Self.details(record, for: page))
+        let result = await catalogue.verifyEpisode(id: record.id, readEpisode: { $0 == page ? details : nil }, readCatalogue: {
+            guard let html = try? Self.catalogueHTML(observation, for: $0, links: observation.links) else { return .unverified }
+            return await lookup.readCatalogue(for: $0, html: html, address: $0.url)
+        })
+        let episode = try #require(SeriesEpisodeIdentity(result))
+        let directory = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(component: "ContinueWatching.json")
+        let store = try ContinueWatchingStore(fileURL: file)
+        let library = try LibraryStore(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        let seconds = completion == nil ? 165 : 1200
+        let checkpoint = PlaybackPosition(url: page.url, name: page.defaultName, releaseYear: nil,
+                                          seconds: seconds, duration: 1200, episode: details.episode, completion: completion)
+        let backup = try LibraryBackup.decode(library.makeBackup().includingContinueWatching([checkpoint]).encoded())
+        let restore = try backup.planContinueWatching(into: store.entries)
+        #expect(try store.applyRestore(restore) == .applied)
+
+        #expect(SeriesEpisodeIdentity(.ambiguous) == nil)
+        #expect(SeriesEpisodeIdentity(.unverified) == nil)
+        let candidate = try #require(catalogue.checkpointCandidates(in: store.entries).first)
+        #expect(candidate.episode?.seriesID == nil)
+        let restored = try #require(store.entry(for: episode))
+        #expect(restored == candidate)
+        #expect(restored.seconds == seconds && restored.completion == completion)
+        try library.adoptEpisodeCompletion(restored, for: episode)
+        #expect(library.episodeWatched(episode) == (completion == nil ? nil : true))
+        #expect(try ContinueWatchingStore(fileURL: file).entries == [restored])
+
+        var conflicting = restored
+        conflicting.episode = .init(seriesName: nil, seasonNumber: nil, episodeNumber: nil, title: nil, seriesID: "337")
+        let conflictFile = directory.appending(component: "Conflicting.json")
+        try JSONEncoder().encode([conflicting]).write(to: conflictFile)
+        let conflictingStore = try ContinueWatchingStore(fileURL: conflictFile)
+        #expect(conflictingStore.entries == [conflicting])
+        #expect(catalogue.checkpointCandidates(in: conflictingStore.entries).isEmpty)
+        #expect(conflictingStore.entry(for: episode) == nil)
+        let untouchedLibrary = try LibraryStore(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        try untouchedLibrary.adoptEpisodeCompletion(conflicting, for: episode)
+        #expect(untouchedLibrary.episodeWatched(episode) == nil)
     }
 
     @Test(arguments: ["normal-successor", "season-rollover", "missing-successor"])

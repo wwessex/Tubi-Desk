@@ -156,6 +156,14 @@ struct TubiSeriesCatalogue {
         return Successor(episodeID: next, season: number + 1)
     }
 
+    /// Find listed checkpoints to verify, preserving stored recency.
+    func checkpointCandidates(in entries: [PlaybackPosition]) -> [PlaybackPosition] {
+        let listed = Set(seasons.flatMap(\.episodeIDs).map { "tv-shows/\($0)" })
+        return entries.filter { entry in
+            listed.contains(entry.id) && (entry.episode?.seriesID == nil || entry.episode?.seriesID == listing.seriesID)
+        }
+    }
+
     private func links(to episodeID: String, in catalogue: TubiSeriesCatalogue) -> [TubiSite.TitlePage] {
         var seen: Set<URL> = []
         return catalogue.links.compactMap(TubiSite.titlePage(for:)).filter {

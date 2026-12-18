@@ -126,6 +126,15 @@ public sealed partial class SeriesCatalogue
     public int? SeasonOfEpisode(string episodeId) =>
         Seasons.FirstOrDefault(season => season.EpisodeIds.Contains(episodeId))?.Number;
 
+    /// <summary>Prioritise saved episodes for verification while preserving stored recency.</summary>
+    public IEnumerable<PlaybackPosition> CheckpointCandidates(IEnumerable<PlaybackPosition> entries)
+    {
+        var listed = Seasons.SelectMany(season => season.EpisodeIds).Select(id => $"tv-shows/{id}")
+            .ToHashSet(StringComparer.Ordinal);
+        return entries.Where(entry => entry.Page is { } page && listed.Contains(page.Id) &&
+            (entry.Episode?.SeriesId is null || NormaliseSeriesId(entry.Episode.SeriesId) == CanonicalListing.SeriesId));
+    }
+
     public TitlePage[] LinksTo(string episodeId, SeriesCatalogue listing) =>
         HasSameOrder(listing)
         ? listing.links.Where(link => link.Id == $"tv-shows/{episodeId}").DistinctBy(link => link.Url).ToArray()

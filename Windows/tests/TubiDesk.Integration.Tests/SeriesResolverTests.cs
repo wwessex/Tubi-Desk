@@ -58,6 +58,68 @@ public sealed class SeriesResolverTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData(EpisodeCompletion.Finished)]
+    [InlineData(EpisodeCompletion.Dismissed)]
+    public async Task SeriesProgressMatchesRestoredCheckpointsOnlyAfterVerification(EpisodeCompletion? completion)
+    {
+        using var fixture = LoadFixture("season-rollover");
+        var observation = fixture.RootElement.GetProperty("observations")[0].GetProperty("observation");
+        using var handler = new CatalogueHandler(observation);
+        using var client = new HttpClient(handler);
+        var lookup = new PublicTitleLookup(client);
+        var token = CancellationToken.None;
+        string listing = Url(String(observation, "seriesPath"));
+        var projection = Assert.IsType<SeriesCatalogue.ReadResult.Available>(await lookup.LoadSeriesProgressAsync(listing, token));
+        var result = await lookup.VerifyListedEpisodeAsync(projection.Catalogue,
+            String(observation.GetProperty("successor"), "id"), token);
+        var verified = Assert.IsType<SeriesCatalogue.EpisodeResult.Verified>(result);
+        var episode = Assert.IsType<SeriesEpisodeIdentity>(SeriesEpisodeIdentity.From(verified));
+
+        var directory = Directory.CreateTempSubdirectory("tubi-series-");
+        try
+        {
+            string file = Path.Combine(directory.FullName, "progress.json");
+            var store = new PlaybackStore(file);
+            var library = new LibraryStore(Path.Combine(directory.FullName, "library.json"));
+            await library.LoadAsync(token);
+            int seconds = completion is null ? 165 : 1200;
+            var checkpoint = new PlaybackPosition(verified.Page.Url, verified.Page.DefaultName, null, seconds, 1200,
+                verified.Details.Episode, completion);
+            var backup = LibraryBackup.Decode(LibraryBackup.Encode(LibrarySnapshot.Empty, [checkpoint]));
+            await store.ApplyRestoreAsync(LibraryBackup.PreviewContinueWatching(store.Entries, backup), token);
+
+            Assert.Null(SeriesEpisodeIdentity.From(new SeriesCatalogue.EpisodeResult.Ambiguous()));
+            Assert.Null(SeriesEpisodeIdentity.From(new SeriesCatalogue.EpisodeResult.Unverified()));
+            var candidate = Assert.Single(projection.Catalogue.CheckpointCandidates(store.Entries));
+            Assert.Null(candidate.Episode!.SeriesId);
+            var restored = Assert.IsType<PlaybackPosition>(store.FindEpisodeEntry(episode));
+            Assert.Equal(candidate, restored);
+            Assert.Equal(seconds, restored.Seconds);
+            Assert.Equal(completion, restored.Completion);
+            await library.AdoptEpisodeCompletionAsync(restored, episode, token);
+            Assert.Equal(completion is null ? (bool?)null : true, library.EpisodeWatched(episode));
+            var reopened = new PlaybackStore(file);
+            await reopened.LoadAsync(token);
+            Assert.Equal(restored, Assert.Single(reopened.Entries));
+
+            var conflicting = restored with { Episode = restored.Episode! with { SeriesId = "337" } };
+            string conflictFile = Path.Combine(directory.FullName, "conflicting.json");
+            await File.WriteAllBytesAsync(conflictFile, JsonSerializer.SerializeToUtf8Bytes(new[] { conflicting }), token);
+            var conflictingStore = new PlaybackStore(conflictFile);
+            await conflictingStore.LoadAsync(token);
+            Assert.Equal(conflicting, Assert.Single(conflictingStore.Entries));
+            Assert.Empty(projection.Catalogue.CheckpointCandidates(conflictingStore.Entries));
+            Assert.Null(conflictingStore.FindEpisodeEntry(episode));
+            var untouchedLibrary = new LibraryStore(Path.Combine(directory.FullName, "untouched.json"));
+            await untouchedLibrary.LoadAsync(token);
+            await untouchedLibrary.AdoptEpisodeCompletionAsync(conflicting, episode, token);
+            Assert.Null(untouchedLibrary.EpisodeWatched(episode));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
     [InlineData("normal-successor")]
     [InlineData("season-rollover")]
     [InlineData("missing-successor")]

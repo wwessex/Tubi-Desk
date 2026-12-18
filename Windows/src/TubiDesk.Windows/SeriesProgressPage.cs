@@ -51,7 +51,8 @@ public sealed partial class MainWindow
         back.Focus(FocusState.Programmatic);
     }
 
-    private (TitlePage Page, PlaybackPosition? Anchor)? seriesProgressPrimary;
+    private (TitlePage Page, SeriesEpisodeIdentity Episode, (PlaybackPosition Entry, TitlePage Page)? Anchor)?
+        seriesProgressPrimary;
 
     private async Task LoadSeriesProgressAsync(SavedTitle title, StackPanel actions, TextBlock status, Button primary)
     {
@@ -83,8 +84,7 @@ public sealed partial class MainWindow
                 return;
             }
             seriesProgressCatalogue = catalogue;
-            var entries = services.Playback.Entries.Where(entry => entry.Episode?.SeriesId == catalogue.CanonicalListing.SeriesId).ToArray();
-            int? latest = await SelectSeriesPrimaryAsync(catalogue, entries, primary, work.Token);
+            int? latest = await SelectSeriesPrimaryAsync(catalogue, primary, work.Token);
             if (work.IsCancellationRequested || current != Page.SeriesProgress) return;
             seriesProgressSeason = catalogue.Seasons.Any(season => season.Number == seriesProgressSeason)
                 ? seriesProgressSeason : latest ?? catalogue.Seasons[0].Number;
@@ -105,45 +105,63 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<int?> SelectSeriesPrimaryAsync(SeriesCatalogue catalogue, PlaybackPosition[] entries,
-        Button primary, CancellationToken cancellation)
+    private PlaybackPosition? SeriesResume(SeriesEpisodeIdentity episode) =>
+        services.Playback.FindEpisodeEntry(episode) is { Completion: null } entry ? entry : null;
+
+    private bool IsEligibleNextEpisode(SeriesEpisodeIdentity episode) =>
+        services.Playback.FindEpisodeEntry(episode) switch
+        {
+            null => services.Library.EpisodeWatched(episode) != true,
+            { Completion: null } => true,
+            _ => false
+        };
+
+    private async Task<int?> SelectSeriesPrimaryAsync(SeriesCatalogue catalogue, Button primary, CancellationToken cancellation)
     {
         var lookup = services.PublicTitles;
-        if (entries.FirstOrDefault() is { Completion: EpisodeCompletion.Finished, Page: { } finished } anchor
-            && catalogue.NextAfter(finished) is { } successor)
+        var candidates = catalogue.CheckpointCandidates(services.Playback.Entries).ToArray();
+        int? preferredSeason = null;
+        if (candidates.FirstOrDefault() is { Completion: not null, Page: { } finished })
         {
-            var result = await lookup.VerifyListedEpisodeAsync(catalogue, finished.Id.Split('/')[1], cancellation);
-            if (SeriesEpisodeIdentity.From(result) is { } episode)
+            string id = finished.Id.Split('/')[1];
+            var result = await lookup.VerifyListedEpisodeAsync(catalogue, id, cancellation);
+            if (result is SeriesCatalogue.EpisodeResult.Verified(var anchorPage, _) &&
+                SeriesEpisodeIdentity.From(result) is { } episode &&
+                services.Playback.FindEpisodeEntry(episode) is { Completion: not null } anchor)
             {
                 await services.Library.AdoptEpisodeCompletionAsync(anchor, episode, cancellation);
-                if (services.Library.EpisodeWatched(episode) == true)
+                preferredSeason = catalogue.SeasonOfEpisode(id);
+                if (anchor.Completion == EpisodeCompletion.Finished && services.Library.EpisodeWatched(episode) == true
+                    && catalogue.NextAfter(anchorPage) is { } successor)
                 {
                     var next = await lookup.VerifyListedEpisodeAsync(catalogue, successor.EpisodeId, cancellation);
-                    if (next is SeriesCatalogue.EpisodeResult.Verified(var page, _) && SeriesEpisodeIdentity.From(next) is { } identity
-                        && (services.Playback.Find(page.Id) is not null ||
-                            (services.Library.EpisodeWatched(identity) != true && !entries.Any(entry => entry.Page?.Id == page.Id))))
+                    if (next is SeriesCatalogue.EpisodeResult.Verified(var page, _) &&
+                        SeriesEpisodeIdentity.From(next) is { } identity && IsEligibleNextEpisode(identity))
                     {
-                        seriesProgressPrimary = (page, anchor);
-                        primary.Content = T(services.Playback.Find(page.Id) is null ? "Open Next Episode" : "Resume on Tubi");
+                        cancellation.ThrowIfCancellationRequested();
+                        seriesProgressPrimary = (page, identity, (anchor, anchorPage));
+                        primary.Content = T(SeriesResume(identity) is null ? "Open Next Episode" : "Resume on Tubi");
                         return successor.Season;
                     }
                 }
             }
         }
-        foreach (var entry in entries.Where(entry => entry.Completion is null))
+        foreach (var entry in candidates.Where(entry => entry.Completion is null))
         {
-            if (entry.Page is not { } target || catalogue.SeasonOfEpisode(target.Id.Split('/')[1]) is not int season)
-                continue;
-            var result = await lookup.VerifyListedEpisodeAsync(catalogue, target.Id.Split('/')[1], cancellation);
-            if (result is not SeriesCatalogue.EpisodeResult.Verified(var page, _)) continue;
-            seriesProgressPrimary = (page, null);
+            if (entry.Page is not { } target) continue;
+            string id = target.Id.Split('/')[1];
+            var result = await lookup.VerifyListedEpisodeAsync(catalogue, id, cancellation);
+            if (result is not SeriesCatalogue.EpisodeResult.Verified(var page, _) ||
+                SeriesEpisodeIdentity.From(result) is not { } episode || SeriesResume(episode) is null) continue;
+            cancellation.ThrowIfCancellationRequested();
+            seriesProgressPrimary = (page, episode, null);
             primary.Content = T("Resume on Tubi");
-            return season;
+            return catalogue.SeasonOfEpisode(id);
         }
         cancellation.ThrowIfCancellationRequested();
         seriesProgressPrimary = null;
         primary.Content = T("View Series on Tubi");
-        return null;
+        return preferredSeason;
     }
 
     private async Task OpenPrimarySeriesActionAsync(SavedTitle title)
@@ -155,14 +173,26 @@ public sealed partial class MainWindow
         }
         var catalogue = seriesProgressCatalogue;
         var lookup = services.PublicTitles;
-        var verified = action.Anchor?.Page is { } finished
-            ? await lookup.NextEpisodeAsync(finished, title.Url, closing.Token, recoverMissingLinks: true)
-            : (await lookup.VerifySeriesEpisodeAsync(title.Url, action.Page.Id.Split('/')[1], closing.Token) as
-                SeriesCatalogue.EpisodeResult.Verified)?.Page;
+        TitlePage? verified;
+        var episode = action.Episode;
+        if (action.Anchor is { } anchor)
+        {
+            verified = await lookup.NextEpisodeAsync(anchor.Page, title.Url, closing.Token, recoverMissingLinks: true);
+            if (catalogue?.CheckpointCandidates(services.Playback.Entries).FirstOrDefault() != anchor.Entry ||
+                !IsEligibleNextEpisode(episode))
+                verified = null;
+        }
+        else
+        {
+            var result = await lookup.VerifySeriesEpisodeAsync(title.Url, action.Page.Id.Split('/')[1], closing.Token);
+            verified = result is SeriesCatalogue.EpisodeResult.Verified(var page, _) &&
+                SeriesEpisodeIdentity.From(result) is { } identity && identity.EpisodeId == episode.EpisodeId &&
+                identity.SeriesId == episode.SeriesId ? page : null;
+        }
         if (current != Page.SeriesProgress || !ReferenceEquals(seriesProgressCatalogue, catalogue)
             || seriesProgressPrimary != action) return;
-        if (verified?.Id == action.Page.Id)
-            await OpenAsync(verified.Url, services.Playback.Find(verified.Id));
+        if (verified?.Id == episode.EpisodeId)
+            await OpenAsync(verified.Url, SeriesResume(episode));
         else if (PageActions.Content is StackPanel actions && actions.Children.OfType<TextBlock>().LastOrDefault() is { } status)
             SeriesProgressMessage(status, T("Episode unavailable. Your progress is saved."), announce: true);
     }
@@ -178,7 +208,6 @@ public sealed partial class MainWindow
         var scroll = new ScrollViewer { Content = rows };
         PageBody.Content = scroll;
         var known = new List<SeriesEpisodeIdentity>();
-        var entries = services.Playback.Entries.Where(entry => entry.Episode?.SeriesId == catalogue.CanonicalListing.SeriesId).ToArray();
         SetCount();
         try
         {
@@ -194,8 +223,7 @@ public sealed partial class MainWindow
                 }
 
                 known.Add(episode);
-                var saved = entries.FirstOrDefault(entry => entry.Page?.Id == page.Id);
-                if (saved is not null)
+                if (services.Playback.FindEpisodeEntry(episode) is { Completion: not null } saved)
                     await services.Library.AdoptEpisodeCompletionAsync(saved, episode, work.Token);
                 if (!StillHere()) return;
                 string name = details.Episode?.DisplayName(details.Name ?? page.DefaultName) ?? details.Name ?? page.DefaultName;
@@ -206,8 +234,9 @@ public sealed partial class MainWindow
                     var verified = await lookup.VerifySeriesEpisodeAsync(title.Url, id, closing.Token);
                     if (current != Page.SeriesProgress || !ReferenceEquals(seriesProgressCatalogue, catalogue)
                         || seriesProgressSeason != selected.Number || !ReferenceEquals(PageBody.Content, scroll)) return;
-                    if (verified is SeriesCatalogue.EpisodeResult.Verified(var currentPage, _))
-                        await OpenAsync(currentPage.Url, services.Playback.Find(currentPage.Id));
+                    if (verified is SeriesCatalogue.EpisodeResult.Verified(var currentPage, _) &&
+                        SeriesEpisodeIdentity.From(verified) is { } identity)
+                        await OpenAsync(currentPage.Url, SeriesResume(identity));
                     else
                         SeriesProgressMessage(status, T("Episode unavailable. Your progress is saved."), announce: true);
                 });
@@ -222,7 +251,7 @@ public sealed partial class MainWindow
                     FrameworkElementAutomationPeer.CreatePeerForElement(markButton!)?.RaiseNotificationEvent(
                         AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.All, message, "SeriesProgress");
                     if (current == Page.SeriesProgress && ReferenceEquals(seriesProgressCatalogue, catalogue))
-                        await SelectSeriesPrimaryAsync(catalogue, entries, primary, closing.Token);
+                        await SelectSeriesPrimaryAsync(catalogue, primary, closing.Token);
                 });
                 AutomationProperties.SetAutomationId(open, $"SeriesProgress.Open.{id}");
                 AutomationProperties.SetAutomationId(mark, $"SeriesProgress.Watched.{id}");
@@ -240,7 +269,7 @@ public sealed partial class MainWindow
                 void UpdateRow()
                 {
                     bool watched = services.Library.EpisodeWatched(episode) == true;
-                    var checkpoint = services.Playback.Find(page.Id);
+                    var checkpoint = SeriesResume(episode);
                     state.Text = T(watched ? "Watched" : "Unwatched") +
                         (checkpoint is null ? "" : " · " + F("Saved at {0}", TimeText(checkpoint.Seconds)));
                     open.Content = T(checkpoint is not null ? "Resume on Tubi" : watched ? "Rewatch on Tubi" : "Open on Tubi");

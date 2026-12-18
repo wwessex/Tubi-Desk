@@ -125,6 +125,10 @@ final class ContinueWatchingStore {
     @ObservationIgnored private var userEdits: [String: Int] = [:]
     var entries: [PlaybackPosition] { state.entries }
     var positions: [PlaybackPosition] { entries.filter { $0.completion == nil } }
+
+    func entry(for episode: SeriesEpisodeIdentity) -> PlaybackPosition? {
+        entries.first(where: episode.matchesCheckpoint)
+    }
     var rows: [ContinueWatchingRow] { ContinueWatchingRow.group(entries) }
     var pendingUndo: UndoAction? { state.undo?.action }
 

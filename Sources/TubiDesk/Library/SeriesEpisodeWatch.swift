@@ -23,9 +23,13 @@ struct SeriesEpisodeIdentity: Codable, Equatable, Sendable {
         self.seriesID = seriesID
     }
 
-    func matchesCompletion(_ position: PlaybackPosition) -> Bool {
-        position.id == episodeID && position.completion != nil && position.isValid &&
+    func matchesCheckpoint(_ position: PlaybackPosition) -> Bool {
+        position.id == episodeID && position.isValid &&
             (position.episode?.seriesID == nil || position.episode?.seriesID == seriesID)
+    }
+
+    func matchesCompletion(_ position: PlaybackPosition) -> Bool {
+        position.completion != nil && matchesCheckpoint(position)
     }
 }
 

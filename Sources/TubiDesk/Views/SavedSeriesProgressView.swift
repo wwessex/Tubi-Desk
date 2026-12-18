@@ -24,7 +24,7 @@ struct SavedSeriesProgressView: View {
     @FocusState private var backFocus: Bool
     @AccessibilityFocusState private var backSpeech: Bool
 
-    private var entries: [PlaybackPosition] {
+    private var knownEntries: [PlaybackPosition] {
         playback?.entries.filter { $0.episode?.seriesID == listing.seriesID } ?? []
     }
 
@@ -71,9 +71,9 @@ struct SavedSeriesProgressView: View {
                     }
                 }
                 .defaultScrollAnchor(.top, for: .initialOffset)
-            } else if !entries.isEmpty {
+            } else if !knownEntries.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(entries) { entry in Text(entry.displayName) }
+                    ForEach(knownEntries) { entry in Text(entry.displayName) }
                 }
                 Spacer()
             } else {
@@ -99,7 +99,9 @@ struct SavedSeriesProgressView: View {
     }
 
     private func position(_ id: String) -> PlaybackPosition? {
-        entries.first { $0.id == "tv-shows/\(id)" && $0.completion == nil }
+        guard let episode = identity(id), let entry = playback?.entry(for: episode),
+              entry.completion == nil else { return nil }
+        return entry
     }
 
     private func episodeRow(_ id: String) -> some View {
@@ -111,7 +113,7 @@ struct SavedSeriesProgressView: View {
         if case .verified(let page, let details) = result {
             rowName = details.episode?.displayName(for: details.name ?? page.defaultName) ?? page.defaultName
         } else {
-            rowName = entries.first { $0.id == "tv-shows/\(id)" }?.displayName
+            rowName = knownEntries.first { $0.id == "tv-shows/\(id)" }?.displayName
                 ?? (result == nil ? String(localized: "Checking episode…") : String(localized: "Episode details unavailable"))
         }
         let watchText = watched ? String(localized: "Watched") : String(localized: "Unwatched")
@@ -151,30 +153,33 @@ struct SavedSeriesProgressView: View {
 
     @ViewBuilder
     private func primaryAction(_ catalogue: TubiSeriesCatalogue) -> some View {
-        if let next = suggestedEpisode(catalogue), episodeResults[next.episodeID]?.page != nil,
-           position(next.episodeID) != nil || isEligibleNext(next.episodeID) {
+        if let next = suggestedEpisode(catalogue), isEligibleNext(next.episodeID) {
             Button(position(next.episodeID) == nil ? String(localized: "Open Next Episode") : String(localized: "Resume on Tubi")) {
                 openEpisode(next.episodeID, requireNext: true)
             }
                 .disabled(opening)
-        } else if let checkpoint = entries.first(where: { $0.completion == nil }),
-                  let id = checkpoint.id.split(separator: "/").last, episodeResults[String(id)]?.page != nil {
-            Button("Resume on Tubi") { openEpisode(String(id)) }.disabled(opening)
+        } else if let id = catalogue.checkpointCandidates(in: playback?.entries ?? [])
+            .compactMap({ $0.id.split(separator: "/").last.map(String.init) })
+            .first(where: { position($0) != nil }) {
+            Button("Resume on Tubi") { openEpisode(id) }.disabled(opening)
         } else {
             Button("View Series on Tubi") { open(listing.url) }
         }
     }
 
     private func suggestedEpisode(_ catalogue: TubiSeriesCatalogue) -> TubiSeriesCatalogue.Successor? {
-        guard let anchor = entries.first, anchor.completion == .finished,
+        guard let anchor = catalogue.checkpointCandidates(in: playback?.entries ?? []).first,
+              anchor.completion == .finished,
               let page = TubiSite.titlePage(for: anchor.url) else { return nil }
         let id = String(page.id.split(separator: "/").last ?? "")
-        guard isWatched(id) else { return nil }
+        guard let episode = identity(id), episode.matchesCheckpoint(anchor), isWatched(id) else { return nil }
         return catalogue.successor(after: page)
     }
 
     private func isEligibleNext(_ id: String) -> Bool {
-        !isWatched(id) && !entries.contains { $0.id == "tv-shows/\(id)" && $0.completion != nil }
+        guard let episode = identity(id) else { return false }
+        if let entry = playback?.entry(for: episode) { return entry.completion == nil }
+        return !isWatched(id)
     }
 
     private func loadSeries() async {
@@ -191,25 +196,35 @@ struct SavedSeriesProgressView: View {
             catalogue = value
             unavailable = false
             catalogueRevision += 1
-            if value.seasons.contains(where: { $0.number == selectedSeason }) { return }
-            if let anchor = entries.first, let page = TubiSite.titlePage(for: anchor.url) {
-                let id = String(page.id.split(separator: "/").last ?? "")
+            let candidates = value.checkpointCandidates(in: playback?.entries ?? [])
+            var preferredSeason: Int?
+            if let anchor = candidates.first, let id = anchor.id.split(separator: "/").last.map(String.init) {
                 await loadEpisode(id)
                 guard !Task.isCancelled, revision == refresh else { return }
+                if identity(id) != nil {
+                    preferredSeason = value.seasons.first { $0.episodeIDs.contains(id) }?.number
+                }
                 if let next = suggestedEpisode(value) {
                     await loadEpisode(next.episodeID)
                     guard !Task.isCancelled, revision == refresh else { return }
-                    if episodeResults[next.episodeID]?.page != nil,
-                       position(next.episodeID) != nil || isEligibleNext(next.episodeID) {
-                        selectedSeason = next.season
+                    if isEligibleNext(next.episodeID) {
+                        if !value.seasons.contains(where: { $0.number == selectedSeason }) { selectedSeason = next.season }
                         return
                     }
                 }
             }
-            let candidate = entries.first.flatMap { entry in
-                value.seasons.first { $0.episodeIDs.contains(String(entry.id.split(separator: "/").last ?? "")) }?.number
+            for entry in candidates where entry.completion == nil {
+                guard let id = entry.id.split(separator: "/").last.map(String.init) else { continue }
+                await loadEpisode(id)
+                guard !Task.isCancelled, revision == refresh else { return }
+                if position(id) != nil {
+                    preferredSeason = value.seasons.first { $0.episodeIDs.contains(id) }?.number
+                    break
+                }
             }
-            selectedSeason = candidate ?? value.seasons.first?.number
+            if !value.seasons.contains(where: { $0.number == selectedSeason }) {
+                selectedSeason = preferredSeason ?? value.seasons.first?.number
+            }
         case .unavailable:
             unavailable = true
             status = String(localized: "Series unavailable on Tubi.")
@@ -227,7 +242,7 @@ struct SavedSeriesProgressView: View {
         guard !Task.isCancelled, revision == refresh else { return }
         episodeResults[id] = result
         if let identity = SeriesEpisodeIdentity(result),
-           let entry = entries.first(where: { $0.id == identity.episodeID }) {
+           let entry = playback?.entry(for: identity), entry.completion != nil {
             do { try library.adoptEpisodeCompletion(entry, for: identity) } catch { reportError(error) }
         }
     }
@@ -239,30 +254,33 @@ struct SavedSeriesProgressView: View {
         openTask = Task {
             defer { opening = false }
             if requireNext {
-                guard let anchor = entries.first, anchor.completion == .finished,
-                      let page = TubiSite.titlePage(for: anchor.url),
+                guard let catalogue, suggestedEpisode(catalogue)?.episodeID == id,
+                      let episode = identity(id),
+                      let anchor = catalogue.checkpointCandidates(in: playback?.entries ?? []).first,
+                      let anchorID = anchor.id.split(separator: "/").last.map(String.init),
+                      let page = episodeResults[anchorID]?.page,
                       let next = await lookup.nextSeriesProgressEpisode(after: page, in: listing),
-                      !Task.isCancelled, next.id == "tv-shows/\(id)", entries.first == anchor,
-                      let catalogue, suggestedEpisode(catalogue)?.episodeID == id,
-                      position(id) != nil || isEligibleNext(id) else {
+                      !Task.isCancelled, next.id == episode.episodeID,
+                      catalogue.checkpointCandidates(in: playback?.entries ?? []).first == anchor,
+                      suggestedEpisode(catalogue)?.episodeID == id, isEligibleNext(id) else {
                     if !Task.isCancelled { announce(String(localized: "The next episode could not be verified. Your progress is saved.")) }
                     return
                 }
-                openVerified(next, for: id)
+                openVerified(next, episode: episode)
                 return
             }
             let result = await lookup.verifySeriesEpisode(id: id, in: listing)
             guard !Task.isCancelled else { return }
-            guard let page = result.page else {
+            guard let page = result.page, let episode = SeriesEpisodeIdentity(result) else {
                 announce(String(localized: "Episode unavailable. Your progress is saved."))
                 return
             }
-            openVerified(page, for: id)
+            openVerified(page, episode: episode)
         }
     }
 
-    private func openVerified(_ page: TubiSite.TitlePage, for id: String) {
-        if let checkpoint = position(id) {
+    private func openVerified(_ page: TubiSite.TitlePage, episode: SeriesEpisodeIdentity) {
+        if let checkpoint = playback?.entry(for: episode), checkpoint.completion == nil {
             resume(PlaybackPosition(url: page.url, name: checkpoint.name, releaseYear: checkpoint.releaseYear,
                                     seconds: checkpoint.seconds, duration: checkpoint.duration, episode: checkpoint.episode))
         } else {

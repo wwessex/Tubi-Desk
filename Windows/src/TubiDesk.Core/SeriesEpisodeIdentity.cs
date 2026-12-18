@@ -19,9 +19,12 @@ public sealed class SeriesEpisodeIdentity
         SeriesCatalogue.NormaliseSeriesId(checkpoint.Episode?.SeriesId) is { } seriesId
             ? new SeriesEpisodeIdentity(page.Id, seriesId) : null;
 
-    public bool MatchesCompletion(PlaybackPosition position) =>
-        position.IsValid && position.Page?.Id == EpisodeId && position.Completion is not null &&
+    public bool MatchesCheckpoint(PlaybackPosition position) =>
+        position.IsValid && position.Page?.Id == EpisodeId &&
         (position.Episode?.SeriesId is null || SeriesCatalogue.NormaliseSeriesId(position.Episode.SeriesId) == SeriesId);
+
+    public bool MatchesCompletion(PlaybackPosition position) =>
+        position.Completion is not null && MatchesCheckpoint(position);
 }
 
 public readonly record struct EpisodeWatchValue(bool? Watched, Guid? Revision);

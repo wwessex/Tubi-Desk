@@ -25,20 +25,23 @@ public sealed class SettingsStore(string path)
         AtomicFile.WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(preferences), cancellation);
 }
 
-public sealed class PlaybackStore(string path)
+public sealed class PlaybackStore(string path, LibraryStore? library = null)
 {
     public enum UndoKind { Removal, EpisodeFinished, SuggestionDismissed }
     public sealed record UndoAction(Guid Id, UndoKind Kind, string TitleId, string DisplayName);
     public readonly record struct PlaybackObservation(string TitleId, long Revision);
 
     private sealed record UndoRecord(UndoAction Action, PlaybackPosition Before, PlaybackPosition? After,
-        ImmutableHashSet<string> OlderIds);
+        ImmutableHashSet<string> OlderIds, WatchedTransition? Watched = null);
+
+    private sealed record WatchedTransition(EpisodeWatchValue Before, EpisodeWatchValue After, PlaybackPosition Checkpoint);
 
     private sealed record State(ImmutableArray<PlaybackPosition> Entries, UndoRecord? Undo = null)
     {
         public long Revision { get; init; }
         private long RestoreRevision { get; init; }
         private ImmutableDictionary<string, long> UserEdits { get; init; } = ImmutableDictionary<string, long>.Empty;
+        public WatchedTransition? Watched { get; init; }
 
         public State NoteUserEdit(string id) =>
             this with { Revision = Revision + 1, UserEdits = UserEdits.SetItem(id, Revision + 1) };
@@ -64,6 +67,7 @@ public sealed class PlaybackStore(string path)
     }
 
     private readonly SemaphoreSlim gate = new(1);
+    private readonly string watchedJournal = path + ".completion";
     private volatile State state = new([]);
     public ImmutableArray<PlaybackPosition> Entries => state.Entries;
     public ImmutableArray<PlaybackPosition> Positions => Entries.Where(position => position.Completion is null).ToImmutableArray();
@@ -71,18 +75,23 @@ public sealed class PlaybackStore(string path)
     public UndoAction? PendingUndo => state.Undo?.Action;
     public PlaybackPosition? Find(string id) => Entries.FirstOrDefault(position => position.Completion is null && position.Page?.Id == id);
 
+    public PlaybackPosition? FindEpisodeEntry(SeriesEpisodeIdentity episode) =>
+        Entries.FirstOrDefault(episode.MatchesCheckpoint);
+
     public async Task LoadAsync(CancellationToken cancellation)
     {
         await gate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            if (!File.Exists(path))
-                return;
-            await using var file = File.OpenRead(path);
-            var positions = await JsonSerializer.DeserializeAsync<PlaybackPosition[]>(file, cancellationToken: cancellation)
-                .ConfigureAwait(false);
-            var entries = (positions ?? []).Where(f => f is { IsValid: true }).DistinctBy(f => f.Page!.Id).ToImmutableArray();
-            state = (state with { Entries = entries, Undo = null }).ResetObservations();
+            if (File.Exists(path))
+            {
+                await using var file = File.OpenRead(path);
+                var positions = await JsonSerializer.DeserializeAsync<PlaybackPosition[]>(file, cancellationToken: cancellation)
+                    .ConfigureAwait(false);
+                var entries = (positions ?? []).Where(f => f is { IsValid: true }).DistinctBy(f => f.Page!.Id).ToImmutableArray();
+                state = (state with { Entries = entries, Undo = null }).ResetObservations();
+            }
+            await RecoverWatchedTransitionAsync(cancellation).ConfigureAwait(false);
         }
         finally { gate.Release(); }
     }
@@ -115,7 +124,8 @@ public sealed class PlaybackStore(string path)
         var previous = entries.FirstOrDefault(entry => entry.Page?.Id == page.Id);
         if (previous?.Completion is not null || FinishedEpisode(position, previous) is not { } finished)
             return old;
-        return old.WithPlaybackChange(entries.RemoveAll(entry => entry.Page?.Id == page.Id).Insert(0, finished), page.Id);
+        return old.WithPlaybackChange(entries.RemoveAll(entry => entry.Page?.Id == page.Id).Insert(0, finished), page.Id)
+            with { Watched = MarkWatched(finished) };
     }, cancellation);
 
     private static PlaybackPosition? FinishedEpisode(PlaybackPosition position, PlaybackPosition? previous)
@@ -213,8 +223,9 @@ public sealed class PlaybackStore(string path)
         var action = new UndoAction(Guid.NewGuid(), kind, id, before.DisplayName);
         var olderIds = entries.Skip(entries.IndexOf(before) + 1).Select(entry => entry.Page!.Id)
             .ToImmutableHashSet(StringComparer.Ordinal);
-        var undo = new UndoRecord(action, before, after, olderIds);
-        return old.NoteUserEdit(id) with { Entries = updated, Undo = undo };
+        var watched = kind == UndoKind.EpisodeFinished ? MarkWatched(after!) : null;
+        var undo = new UndoRecord(action, before, after, olderIds, watched);
+        return old.NoteUserEdit(id) with { Entries = updated, Undo = undo, Watched = watched };
     }, cancellation);
 
     public Task<bool> UndoAsync(UndoAction action, CancellationToken cancellation) => EditAsync(old =>
@@ -227,7 +238,14 @@ public sealed class PlaybackStore(string path)
         var restored = PreserveSeriesId(undo.Before, current);
         var remaining = old.Entries.RemoveAll(entry => entry.Page?.Id == action.TitleId);
         int index = remaining.TakeWhile(entry => !undo.OlderIds.Contains(entry.Page!.Id)).Count();
-        return old.NoteUserEdit(action.TitleId) with { Entries = remaining.Insert(index, restored), Undo = null };
+        WatchedTransition? watched = null;
+        if (undo.Watched is { } original && SeriesEpisodeIdentity.FromCheckpoint(original.Checkpoint) is { } episode
+            && library?.GetEpisodeWatchValue(episode) == original.After)
+            watched = new(original.After, original.Before, restored);
+        return old.NoteUserEdit(action.TitleId) with
+        {
+            Entries = remaining.Insert(index, restored), Undo = null, Watched = watched
+        };
     }, cancellation);
 
     public Task ApplyRestoreAsync(ContinueWatchingMergePlan plan, CancellationToken cancellation) => EditAsync(old =>
@@ -237,19 +255,78 @@ public sealed class PlaybackStore(string path)
         return plan.HasChanges ? old.ResetObservations() with { Entries = plan.Result, Undo = null } : old;
     }, cancellation);
 
+    private WatchedTransition? MarkWatched(PlaybackPosition finished)
+    {
+        if (library is null || SeriesEpisodeIdentity.FromCheckpoint(finished) is not { } episode)
+            return null;
+        var before = library.GetEpisodeWatchValue(episode);
+        return before.Watched is true ? null : new(before, new(true, Guid.NewGuid()), finished);
+    }
+
+    private async Task RecoverWatchedTransitionAsync(CancellationToken cancellation)
+    {
+        if (library is null || !File.Exists(watchedJournal))
+            return;
+        var contents = await File.ReadAllBytesAsync(watchedJournal, cancellation).ConfigureAwait(false);
+        var transition = JsonSerializer.Deserialize<WatchedTransition>(contents);
+        if (transition is not null && SeriesEpisodeIdentity.FromCheckpoint(transition.Checkpoint) is { } episode
+            && state.Entries.Contains(transition.Checkpoint))
+            await library.ApplyEpisodeWatchAsync(episode, transition.After, transition.Before, cancellation,
+                recoverInterruptedWrite: true).ConfigureAwait(false);
+        File.Delete(watchedJournal);
+    }
+
     private async Task<bool> EditAsync(Func<State, State> edit, CancellationToken cancellation)
     {
         await gate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
+            await RecoverWatchedTransitionAsync(cancellation).ConfigureAwait(false);
             var previous = state;
             var updated = edit(previous);
             bool progressChanged = updated.Entries != previous.Entries;
             if (progressChanged)
-                await AtomicFile.WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(updated.Entries), cancellation).ConfigureAwait(false);
-            state = updated;
+                await SaveProgressAsync(updated, cancellation).ConfigureAwait(false);
+            state = updated with { Watched = null };
             return progressChanged;
         }
         finally { gate.Release(); }
+    }
+
+    private async Task SaveProgressAsync(State updated, CancellationToken cancellation)
+    {
+        var contents = JsonSerializer.SerializeToUtf8Bytes(updated.Entries);
+        if (library is null || updated.Watched is not { } watched
+            || SeriesEpisodeIdentity.FromCheckpoint(watched.Checkpoint) is not { } episode)
+        {
+            await AtomicFile.WriteAsync(path, contents, cancellation).ConfigureAwait(false);
+            return;
+        }
+
+        var priorContents = File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellation).ConfigureAwait(false) : null;
+        await AtomicFile.WriteAsync(watchedJournal, JsonSerializer.SerializeToUtf8Bytes(watched), cancellation).ConfigureAwait(false);
+        await AtomicFile.WriteAsync(path, contents, cancellation).ConfigureAwait(false);
+        try
+        {
+            await library.ApplyEpisodeWatchAsync(episode, watched.After, watched.Before, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            try
+            {
+                if (priorContents is null)
+                    File.Delete(path);
+                else
+                    await AtomicFile.WriteAsync(path, priorContents).ConfigureAwait(false);
+            }
+            catch
+            {
+                state = updated with { Watched = null };
+                throw;
+            }
+            throw;
+        }
+        state = updated with { Watched = null };
+        File.Delete(watchedJournal);
     }
 }

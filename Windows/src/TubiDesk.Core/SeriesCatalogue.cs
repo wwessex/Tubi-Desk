@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -25,18 +26,39 @@ public sealed partial class SeriesCatalogue
         public bool Matches(Listing? other) => other is not null && SeriesId == other.SeriesId &&
             Season == other.Season && Scope(Url) == Scope(other.Url);
 
+        public string EpisodeLookupUrl(string episodeId)
+        {
+            var scope = Scope(Url);
+            return Catalogue.Home + (Catalogue.IsLocale(scope) ? scope + "/" : "") + "tv-shows/" + episodeId;
+        }
+
         private static string Scope(string url) => new Uri(url).AbsolutePath.Split('/')[1];
     }
 
     public sealed record Successor(string EpisodeId, int Season);
-    private sealed record Season(int Number, string[] EpisodeIds);
-    private readonly Season[] seasons;
+    public sealed record Season(int Number, ImmutableArray<string> EpisodeIds);
+    public ImmutableArray<Season> Seasons { get; }
     private readonly TitlePage[] links;
     public Listing CanonicalListing { get; }
 
-    private SeriesCatalogue(Season[] seasons, TitlePage[] links, Listing canonical)
+    public abstract record ReadResult
     {
-        this.seasons = seasons;
+        public sealed record Available(SeriesCatalogue Catalogue) : ReadResult;
+        public sealed record Unavailable : ReadResult;
+        public sealed record Unverified : ReadResult;
+    }
+
+    public abstract record EpisodeResult
+    {
+        public sealed record Verified(TitlePage Page, TitleDetails Details) : EpisodeResult;
+        public sealed record Ambiguous : EpisodeResult;
+        public sealed record Unavailable : EpisodeResult;
+        public sealed record Unverified : EpisodeResult;
+    }
+
+    private SeriesCatalogue(ImmutableArray<Season> seasons, TitlePage[] links, Listing canonical)
+    {
+        Seasons = seasons;
         this.links = links;
         CanonicalListing = canonical;
     }
@@ -57,12 +79,14 @@ public sealed partial class SeriesCatalogue
         return Catalogue.Home + (Catalogue.IsLocale(scope) ? scope + "/" : "") + "series/" + id;
     }
 
-    public static SeriesCatalogue? Read(Listing listing, string? documentUrl, string? canonicalUrl,
+    public static ReadResult Read(Listing listing, string? documentUrl, string? canonicalUrl,
         IEnumerable<JsonElement> queries, IEnumerable<string> links, bool unavailable)
     {
-        if (unavailable || !listing.Matches(Listing.Parse(documentUrl)) ||
+        if (!listing.Matches(Listing.Parse(documentUrl)) ||
             Listing.Parse(canonicalUrl) is not { } canonical || !listing.Matches(canonical))
-            return null;
+            return new ReadResult.Unverified();
+        if (unavailable)
+            return new ReadResult.Unavailable();
 
         var states = queries.Where(query =>
         {
@@ -71,11 +95,11 @@ public sealed partial class SeriesCatalogue
                 Scalar(key[0]) == "seriesPaginationInfo" && NormaliseSeriesId(Scalar(key[1])) == listing.SeriesId;
         }).Select(query => ReadSeasons(Value(Value(query, "state"), "data"))).ToArray();
         var order = states.FirstOrDefault();
-        if (order is null || states.Any(other => other is null || !SameOrder(order, other)))
-            return null;
+        if (order is not { } seasons || states.Any(other => other is not { } value || !SameOrder(seasons, value)))
+            return new ReadResult.Unverified();
 
-        return new SeriesCatalogue(order, links.Select(Catalogue.ParseTitle).OfType<TitlePage>()
-            .Where(page => page.Kind == TitleKind.Episode).ToArray(), canonical);
+        return new ReadResult.Available(new SeriesCatalogue(seasons, links.Select(Catalogue.ParseTitle).OfType<TitlePage>()
+            .Where(page => page.Kind == TitleKind.Episode).ToArray(), canonical));
     }
 
     public Successor? NextAfter(TitlePage episode)
@@ -83,15 +107,15 @@ public sealed partial class SeriesCatalogue
         if (episode.Kind != TitleKind.Episode)
             return null;
         var id = episode.Id.Split('/')[1];
-        for (int season = 0; season < seasons.Length; season++)
+        for (int season = 0; season < Seasons.Length; season++)
         {
-            var current = seasons[season];
-            int offset = Array.IndexOf(current.EpisodeIds, id);
+            var current = Seasons[season];
+            int offset = current.EpisodeIds.IndexOf(id);
             if (offset < 0)
                 continue;
             if (offset + 1 < current.EpisodeIds.Length)
                 return new(current.EpisodeIds[offset + 1], current.Number);
-            if (season + 1 < seasons.Length && seasons[season + 1] is { } next &&
+            if (season + 1 < Seasons.Length && Seasons[season + 1] is { } next &&
                 next.Number == current.Number + 1 && next.EpisodeIds.Length > 0)
                 return new(next.EpisodeIds[0], next.Number);
             return null;
@@ -99,11 +123,27 @@ public sealed partial class SeriesCatalogue
         return null;
     }
 
-    public TitlePage[] LinksTo(Successor successor, SeriesCatalogue listing) => SameOrder(seasons, listing.seasons)
-        ? listing.links.Where(link => link.Id == $"tv-shows/{successor.EpisodeId}").DistinctBy(link => link.Url).ToArray()
+    public int? SeasonOfEpisode(string episodeId) =>
+        Seasons.FirstOrDefault(season => season.EpisodeIds.Contains(episodeId))?.Number;
+
+    /// <summary>Prioritise saved episodes for verification while preserving stored recency.</summary>
+    public IEnumerable<PlaybackPosition> CheckpointCandidates(IEnumerable<PlaybackPosition> entries)
+    {
+        var listed = Seasons.SelectMany(season => season.EpisodeIds).Select(id => $"tv-shows/{id}")
+            .ToHashSet(StringComparer.Ordinal);
+        return entries.Where(entry => entry.Page is { } page && listed.Contains(page.Id) &&
+            (entry.Episode?.SeriesId is null || NormaliseSeriesId(entry.Episode.SeriesId) == CanonicalListing.SeriesId));
+    }
+
+    public TitlePage[] LinksTo(string episodeId, SeriesCatalogue listing) =>
+        HasSameOrder(listing)
+        ? listing.links.Where(link => link.Id == $"tv-shows/{episodeId}").DistinctBy(link => link.Url).ToArray()
         : [];
 
-    private static Season[]? ReadSeasons(JsonElement data)
+    public bool HasSameOrder(SeriesCatalogue other) =>
+        ReferenceEquals(this, other) || SameOrder(Seasons, other.Seasons);
+
+    private static ImmutableArray<Season>? ReadSeasons(JsonElement data)
     {
         var raw = Value(data, "seasons");
         if (Value(data, "isSequential").ValueKind != JsonValueKind.True || raw.ValueKind != JsonValueKind.Array ||
@@ -129,13 +169,13 @@ public sealed partial class SeriesCatalogue
                     return null;
                 ids.Add(id);
             }
-            result.Add(new(number, ids.ToArray()));
+            result.Add(new(number, ids.ToImmutableArray()));
             previous = number;
         }
-        return result.ToArray();
+        return result.ToImmutableArray();
     }
 
-    private static bool SameOrder(Season[] first, Season[] second) =>
+    private static bool SameOrder(ImmutableArray<Season> first, ImmutableArray<Season> second) =>
         first.Length == second.Length && first.Zip(second).All(pair =>
             pair.First.Number == pair.Second.Number && pair.First.EpisodeIds.SequenceEqual(pair.Second.EpisodeIds));
 

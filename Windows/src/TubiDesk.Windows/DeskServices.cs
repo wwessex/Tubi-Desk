@@ -26,7 +26,8 @@ internal sealed class DeskServices(string root) : IDisposable
 
     public string BrowserProfile { get; } = Path.Combine(root, "WebView2");
     public LibraryStore Library { get; } = new(Path.Combine(root, "Library.json"));
-    public PlaybackStore Playback { get; } = new(Path.Combine(root, "ContinueWatching.json"));
+    private PlaybackStore? playback;
+    public PlaybackStore Playback => playback ??= new(Path.Combine(root, "ContinueWatching.json"), Library);
     public SettingsStore Settings { get; } = new(Path.Combine(root, "Settings.json"));
     public string ArtworkPath { get; } = Path.Combine(root, "Artwork.json");
     public string CredentialPath { get; } = Path.Combine(root, "TMDB.credential");

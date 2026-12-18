@@ -1,0 +1,156 @@
+{
+  "episode": {
+    "url": "https://tubitv.com/en-gb/tv-shows/34567/fixture-episode",
+    "seriesID": "300001492",
+    "season": 2,
+    "number": 17,
+    "duration": 1450,
+    "initialSeconds": 165,
+    "rewatchSeconds": 52
+  },
+  "sibling": {
+    "url": "https://tubitv.com/en-gb/tv-shows/200028776/other-episode",
+    "number": 16,
+    "seconds": 125
+  },
+  "libraryBackups": [
+    "macos-v1",
+    "macos-v2",
+    "macos-v3"
+  ],
+  "progressBackup": "continue-watching-v4",
+  "restoredEpisode": "tv-shows/5101",
+  "cases": [
+    {
+      "name": "legacy completion survives a rewatch",
+      "start": "finished",
+      "steps": [
+        {
+          "action": "adopt",
+          "watched": true
+        },
+        {
+          "action": "rewatch",
+          "watched": true
+        },
+        {
+          "action": "reopen",
+          "watched": true
+        }
+      ]
+    },
+    {
+      "name": "marking unwatched keeps a checkpoint and blocks older completion",
+      "start": "active",
+      "steps": [
+        {
+          "action": "adopt",
+          "watched": null
+        },
+        {
+          "action": "watch",
+          "watched": true
+        },
+        {
+          "action": "unwatch",
+          "watched": false
+        },
+        {
+          "action": "adoptOlderFinish",
+          "watched": false
+        },
+        {
+          "action": "reopen",
+          "watched": false
+        }
+      ]
+    },
+    {
+      "name": "clearing a dismissed episode preserves dismissal and the unwatched choice",
+      "start": "dismissed",
+      "steps": [
+        {
+          "action": "adopt",
+          "watched": true
+        },
+        {
+          "action": "unwatch",
+          "watched": false
+        },
+        {
+          "action": "adopt",
+          "watched": false
+        },
+        {
+          "action": "reopen",
+          "watched": false
+        },
+        {
+          "action": "rewatch",
+          "watched": false
+        }
+      ]
+    },
+    {
+      "name": "a flag follows an episode through saving and removal",
+      "start": "active",
+      "steps": [
+        {
+          "action": "watch",
+          "watched": true
+        },
+        {
+          "action": "save",
+          "watched": true,
+          "saved": true
+        },
+        {
+          "action": "unwatch",
+          "watched": false,
+          "saved": true
+        },
+        {
+          "action": "remove",
+          "watched": false
+        },
+        {
+          "action": "reopen",
+          "watched": false
+        },
+        {
+          "action": "save",
+          "watched": false,
+          "saved": true
+        }
+      ]
+    },
+    {
+      "name": "legacy adoption honours an individually saved episode's unwatched flag",
+      "start": "finished",
+      "steps": [
+        {
+          "action": "save",
+          "watched": false,
+          "saved": true
+        },
+        {
+          "action": "adopt",
+          "watched": false,
+          "saved": true
+        },
+        {
+          "action": "remove",
+          "watched": false
+        },
+        {
+          "action": "adopt",
+          "watched": false
+        },
+        {
+          "action": "reopen",
+          "watched": false
+        }
+      ]
+    }
+  ]
+}

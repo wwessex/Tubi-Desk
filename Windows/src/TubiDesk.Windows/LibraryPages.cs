@@ -459,6 +459,8 @@ public sealed partial class MainWindow
         if (title is null)
             return null;
         AddMenu(items, T("Open on Tubi"), () => OpenAsync(title.Url));
+        if (current == Page.Watchlist && Catalogue.ParseTitle(title.Url)?.Kind == TitleKind.Series)
+            AddMenu(items, T("Series Progress"), () => ShowSeriesProgressAsync(title));
         if (services.Playback.Find(title.Id) is { } resume)
             AddMenu(items, T("Resume on Tubi"), () => OpenAsync(resume.Url, resume));
         if (artwork.ContainsKey(title.Id))

@@ -32,6 +32,14 @@ struct TubiSeriesCatalogue {
             seriesID == other.seriesID && season == other.season &&
                 url.pathComponents.dropFirst().first == other.url.pathComponents.dropFirst().first
         }
+
+        func episodeLookupURL(id: String) -> URL {
+            let scope = url.pathComponents.dropFirst().first
+            let root = if let scope, scope.wholeMatch(of: #/[a-z]{2}-[a-z]{2}/#) != nil {
+                TubiSite.home.appending(component: scope)
+            } else { TubiSite.home }
+            return root.appending(path: "tv-shows").appending(component: id)
+        }
     }
 
     struct Successor: Equatable {
@@ -39,7 +47,35 @@ struct TubiSeriesCatalogue {
         let season: Int
     }
 
-    private struct Season: Decodable, Equatable {
+    struct Season: Equatable {
+        let number: Int
+        let episodeIDs: [String]
+    }
+
+    enum ReadResult {
+        case available(TubiSeriesCatalogue)
+        case unavailable
+        case unverified
+
+        var catalogue: TubiSeriesCatalogue? {
+            if case .available(let catalogue) = self { return catalogue }
+            return nil
+        }
+    }
+
+    enum EpisodeResult: Equatable {
+        case verified(TubiSite.TitlePage, TubiTitleDetails)
+        case ambiguous
+        case unavailable
+        case unverified
+
+        var page: TubiSite.TitlePage? {
+            if case .verified(let page, _) = self { return page }
+            return nil
+        }
+    }
+
+    private struct SeasonRecord: Decodable, Equatable {
         let number: String
         let episodeIDs: [String]
     }
@@ -47,7 +83,7 @@ struct TubiSeriesCatalogue {
     private struct Snapshot: Decodable, Equatable {
         let seriesID: String
         let isSequential: Bool
-        let seasons: [Season]
+        let seasons: [SeasonRecord]
     }
 
     private struct Document: Decodable {
@@ -58,9 +94,9 @@ struct TubiSeriesCatalogue {
         let unavailable: Bool
     }
 
-    private let seasons: [Season]
+    let seasons: [Season]
+    let listing: Listing
     private let links: [URL]
-    private let listing: Listing
 
     static func seriesURL(id: String, for episodeURL: URL) -> URL? {
         guard let id = normaliseSeriesID(id), TubiSite.titlePage(for: episodeURL)?.kind == .episode else { return nil }
@@ -78,13 +114,24 @@ struct TubiSeriesCatalogue {
     }
 
     init?(document: String, listing: Listing) {
+        guard let catalogue = Self.read(document: document, listing: listing).catalogue else { return nil }
+        self = catalogue
+    }
+
+    private init(seasons: [Season], links: [URL], listing: Listing) {
+        self.seasons = seasons
+        self.links = links
+        self.listing = listing
+    }
+
+    static func read(document: String, listing: Listing) -> ReadResult {
         guard let document = try? JSONDecoder().decode(Document.self, from: Data(document.utf8)),
-              !document.unavailable,
               Listing(document.url)?.sameCatalogue(as: listing) == true,
-              let canonical = Listing(document.canonical), canonical.sameCatalogue(as: listing) else { return nil }
+              let canonical = Listing(document.canonical), canonical.sameCatalogue(as: listing) else { return .unverified }
+        if document.unavailable { return .unavailable }
         let matches = document.snapshots.filter { Self.normaliseSeriesID($0.seriesID) == listing.seriesID }
         guard let snapshot = matches.first, snapshot.isSequential, !snapshot.seasons.isEmpty,
-              matches.allSatisfy({ $0.isSequential && $0.seasons == snapshot.seasons }) else { return nil }
+              matches.allSatisfy({ $0.isSequential && $0.seasons == snapshot.seasons }) else { return .unverified }
         let numbers = snapshot.seasons.compactMap { season in
             season.number.wholeMatch(of: #/[0-9]{1,3}/#) == nil ? nil : Int(season.number)
         }
@@ -92,53 +139,94 @@ struct TubiSeriesCatalogue {
         guard numbers.count == snapshot.seasons.count,
               zip(numbers, numbers.dropFirst()).allSatisfy({ $0.0 < $0.1 }),
               episodes.allSatisfy({ $0.wholeMatch(of: #/[1-9][0-9]{0,19}/#) != nil }),
-              Set(episodes).count == episodes.count else { return nil }
-        seasons = snapshot.seasons
-        links = document.links
-        self.listing = canonical
+              Set(episodes).count == episodes.count else { return .unverified }
+        let seasons = zip(numbers, snapshot.seasons).map { Season(number: $0, episodeIDs: $1.episodeIDs) }
+        return .available(Self(seasons: seasons, links: document.links, listing: canonical))
     }
 
     func successor(after episode: TubiSite.TitlePage) -> Successor? {
         guard episode.kind == .episode, let id = episode.id.split(separator: "/").last,
               let index = seasons.firstIndex(where: { $0.episodeIDs.contains(String(id)) }),
-              let number = Int(seasons[index].number),
               let offset = seasons[index].episodeIDs.firstIndex(of: String(id)) else { return nil }
+        let number = seasons[index].number
         let entries = seasons[index].episodeIDs
         if offset + 1 < entries.count { return Successor(episodeID: entries[offset + 1], season: number) }
-        guard index + 1 < seasons.count, Int(seasons[index + 1].number) == number + 1,
+        guard index + 1 < seasons.count, seasons[index + 1].number == number + 1,
               let next = seasons[index + 1].episodeIDs.first else { return nil }
         return Successor(episodeID: next, season: number + 1)
     }
 
-    private func links(to candidate: Successor, in catalogue: TubiSeriesCatalogue) -> [TubiSite.TitlePage] {
-        guard seasons == catalogue.seasons else { return [] }
+    /// Find listed checkpoints to verify, preserving stored recency.
+    func checkpointCandidates(in entries: [PlaybackPosition]) -> [PlaybackPosition] {
+        let listed = Set(seasons.flatMap(\.episodeIDs).map { "tv-shows/\($0)" })
+        return entries.filter { entry in
+            listed.contains(entry.id) && (entry.episode?.seriesID == nil || entry.episode?.seriesID == listing.seriesID)
+        }
+    }
+
+    private func links(to episodeID: String, in catalogue: TubiSeriesCatalogue) -> [TubiSite.TitlePage] {
         var seen: Set<URL> = []
         return catalogue.links.compactMap(TubiSite.titlePage(for:)).filter {
-            $0.kind == .episode && $0.id == "tv-shows/\(candidate.episodeID)" && seen.insert($0.url).inserted
+            $0.kind == .episode && $0.id == "tv-shows/\(episodeID)" && seen.insert($0.url).inserted
         }
+    }
+
+    /// Resolve one episode on demand from a validated series listing.
+    @MainActor
+    func verifyEpisode(
+        id episodeID: String, readEpisode: (TubiSite.TitlePage) async -> TubiTitleDetails?,
+        readCatalogue: (Listing) async -> ReadResult,
+        recoverEpisode: ((URL) async -> (TubiSite.TitlePage, TubiTitleDetails)?)? = nil
+    ) async -> EpisodeResult {
+        guard listing.season == nil, !Task.isCancelled,
+              let season = seasons.first(where: { $0.episodeIDs.contains(episodeID) }) else { return .unverified }
+        var targets = links(to: episodeID, in: self)
+        if targets.isEmpty,
+           let seasonListing = Listing(listing.url.appending(component: "season-\(season.number)")) {
+            let result = await readCatalogue(seasonListing)
+            guard !Task.isCancelled else { return .unverified }
+            switch result {
+            case .available(let seasonCatalogue)
+                where seasonCatalogue.listing.sameCatalogue(as: seasonListing) && seasons == seasonCatalogue.seasons:
+                targets = links(to: episodeID, in: seasonCatalogue)
+            case .unavailable:
+                return .unavailable
+            default:
+                return .unverified
+            }
+        }
+        if targets.count > 1 { return .ambiguous }
+        let resolved: (TubiSite.TitlePage, TubiTitleDetails)?
+        if let target = targets.first {
+            resolved = await readEpisode(target).map { (target, $0) }
+        } else {
+            resolved = await recoverEpisode?(listing.episodeLookupURL(id: episodeID))
+        }
+        guard !Task.isCancelled, let (target, details) = resolved,
+              details.episode?.seriesID == listing.seriesID else { return .unverified }
+        if targets.isEmpty, let reportedSeason = details.episode?.seasonNumber, reportedSeason != season.number {
+            return .unverified
+        }
+        return details.isUnavailable ? .unavailable : .verified(target, details)
     }
 
     @MainActor
     static func resolve(
         after episode: TubiSite.TitlePage, in listing: Listing,
         readEpisode: (TubiSite.TitlePage) async -> TubiTitleDetails?,
-        readCatalogue: (Listing) async -> Self?
+        readCatalogue: (Listing) async -> Self?,
+        recoverEpisode: ((URL) async -> (TubiSite.TitlePage, TubiTitleDetails)?)? = nil
     ) async -> TubiSite.TitlePage? {
         guard episode.kind == .episode, listing.season == nil,
               let anchor = await readEpisode(episode), !anchor.isUnavailable,
               anchor.episode?.seriesID == listing.seriesID,
               let catalogue = await readCatalogue(listing),
+              catalogue.listing.sameCatalogue(as: listing),
               let next = catalogue.successor(after: episode) else { return nil }
-        var targets = catalogue.links(to: next, in: catalogue)
-        if targets.isEmpty,
-           let season = Listing(catalogue.listing.url.appending(component: "season-\(next.season)")),
-           let seasonCatalogue = await readCatalogue(season) {
-            targets = catalogue.links(to: next, in: seasonCatalogue)
-        }
-        guard targets.count == 1, let target = targets.first,
-              let details = await readEpisode(target), !details.isUnavailable,
-              details.episode?.seriesID == listing.seriesID else { return nil }
-        return target
+        return await catalogue.verifyEpisode(id: next.episodeID, readEpisode: readEpisode, readCatalogue: { listing in
+            if let seasonCatalogue = await readCatalogue(listing) { return .available(seasonCatalogue) }
+            return .unverified
+        }, recoverEpisode: recoverEpisode).page
     }
 
     static let documentLookup = [TubiTitleDetails.publicCatalogueParser, TubiTitleDetails.publicHTMLParser,

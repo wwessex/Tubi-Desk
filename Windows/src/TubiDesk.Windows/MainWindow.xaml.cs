@@ -19,7 +19,7 @@ namespace TubiDesk.Windows;
 public sealed partial class MainWindow : Window
 {
     private sealed record CollectionDestination(Guid Id);
-    private enum Page { Discover, Browser, Watchlist, Favourites, Queue, Continue, Diary, Settings }
+    private enum Page { Discover, Browser, Watchlist, Favourites, Queue, Continue, Diary, Settings, SeriesProgress }
     private enum Presentation { Standard, Theatre, FullScreen, Floating }
     private readonly DeskServices services;
     private WebSession browser;
@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             closing.Cancel();
+            seriesProgressWork?.Cancel();
             ratingWork?.Cancel();
             tick.Stop();
             saveBounds.Stop();
@@ -245,7 +246,8 @@ public sealed partial class MainWindow : Window
 
     private void SelectSidebar()
     {
-        object selection = current == Page.Watchlist && activeView is Guid viewId ? viewId
+        object selection = current == Page.SeriesProgress ? Page.Watchlist
+            : current == Page.Watchlist && activeView is Guid viewId ? viewId
             : current == Page.Watchlist && sidebarCollection is Guid collectionId ? new CollectionDestination(collectionId) : current;
         Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems).OfType<NavigationViewItem>()
             .FirstOrDefault(item => Equals(item.Tag, selection));
@@ -375,6 +377,8 @@ public sealed partial class MainWindow : Window
 
     private void ShowPage(Page page)
     {
+        if (current == Page.SeriesProgress && page != Page.SeriesProgress)
+            seriesProgressWork?.Cancel();
         if (current == Page.Continue && page != Page.Continue)
             CancelContinueWatchingLookup();
         if (current == Page.Browser && page != Page.Browser)
@@ -407,7 +411,8 @@ public sealed partial class MainWindow : Window
         PageTitle.Text = T(current switch
         {
             Page.Watchlist => "Watchlist", Page.Favourites => "Favourites", Page.Queue => "Watch Next",
-            Page.Continue => "Continue Watching", Page.Diary => "Viewing Diary", Page.Settings => "Settings", _ => "Discover"
+            Page.Continue => "Continue Watching", Page.Diary => "Viewing Diary", Page.Settings => "Settings",
+            Page.SeriesProgress => "Series Progress", _ => "Discover"
         });
         switch (current)
         {
@@ -418,6 +423,7 @@ public sealed partial class MainWindow : Window
             case Page.Continue:
             case Page.Diary: RenderLibrary(); break;
             case Page.Settings: RenderSettings(); break;
+            case Page.SeriesProgress: RenderSeriesProgress(); break;
         }
     }
 

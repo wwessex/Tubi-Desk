@@ -287,6 +287,10 @@ struct TubiTitleDetails: Equatable, Sendable {
     static let publicEpisodeHTMLLookup = [publicCatalogueParser, publicHTMLParser, documentMetadataReader, """
         const page = parsePublicHTML(html, address);
         const metadata = titleDocumentMetadata(page.root, address);
+        metadata.canonicalLinks = Array.from(page.root.querySelectorAll('link[rel="canonical"]'), link => {
+            const href = link.getAttribute('href');
+            try { return href ? new URL(href, address).href : null; } catch { return null; }
+        });
         metadata.catalogue = fieldsFromPublicScripts(page.scripts, titleID, "v");
         return JSON.stringify(metadata);
         """].joined(separator: "\n")

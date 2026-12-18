@@ -29,7 +29,8 @@ public sealed partial class PublicTitleLookup(HttpClient client)
         position.Page is { } episode && SeriesCatalogue.SeriesUrl(position.Episode?.SeriesId, episode) is { } seriesUrl
             ? NextEpisodeAsync(episode, seriesUrl, cancellation) : Task.FromResult<TitlePage?>(null);
 
-    public async Task<TitlePage?> NextEpisodeAsync(TitlePage episode, string seriesUrl, CancellationToken cancellation)
+    public async Task<TitlePage?> NextEpisodeAsync(TitlePage episode, string seriesUrl, CancellationToken cancellation,
+        bool recoverMissingLinks = false)
     {
         if (episode.Kind != TitleKind.Episode || SeriesCatalogue.Listing.Parse(seriesUrl) is not { Season: null } listing)
             return null;
@@ -37,43 +38,127 @@ public sealed partial class PublicTitleLookup(HttpClient client)
         {
             var anchor = await LoadAsync(episode, cancellation).ConfigureAwait(false);
             if (anchor is null || anchor.IsUnavailable || anchor.Episode?.SeriesId != listing.SeriesId) return null;
-            var catalogue = await ReadSeriesAsync(listing, cancellation).ConfigureAwait(false);
-            if (catalogue?.NextAfter(episode) is not { } successor) return null;
-            var targets = catalogue.LinksTo(successor, catalogue);
-            if (targets.Length == 0)
-            {
-                var season = catalogue.CanonicalListing with
-                {
-                    Season = successor.Season,
-                    Url = FormattableString.Invariant($"{catalogue.CanonicalListing.Url}/season-{successor.Season}")
-                };
-                if (await ReadSeriesAsync(season, cancellation).ConfigureAwait(false) is { } seasonCatalogue)
-                    targets = catalogue.LinksTo(successor, seasonCatalogue);
-            }
-            if (targets is not [var target]) return null;
-            var details = await LoadAsync(target, cancellation).ConfigureAwait(false);
-            cancellation.ThrowIfCancellationRequested();
-            return details is { IsUnavailable: false } && details.Episode?.SeriesId == listing.SeriesId ? target : null;
+            if (await ReadSeriesAsync(listing, cancellation).ConfigureAwait(false) is not
+                SeriesCatalogue.ReadResult.Available(var catalogue) || catalogue.NextAfter(episode) is not { } successor)
+                return null;
+            return await VerifyEpisodeAsync(catalogue, successor.EpisodeId, cancellation, recoverMissingLinks).ConfigureAwait(false) is
+                SeriesCatalogue.EpisodeResult.Verified(var page, _) ? page : null;
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return null; }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException) { return null; }
     }
 
-    private async Task<SeriesCatalogue?> ReadSeriesAsync(SeriesCatalogue.Listing listing, CancellationToken cancellation)
+    /// Load the ordered catalogue without fetching the details for every episode.
+    public async Task<SeriesCatalogue.ReadResult> LoadSeriesProgressAsync(string seriesUrl, CancellationToken cancellation)
+    {
+        if (SeriesCatalogue.Listing.Parse(seriesUrl) is not { Season: null } listing)
+            return new SeriesCatalogue.ReadResult.Unverified();
+        try { return await ReadSeriesAsync(listing, cancellation).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return new SeriesCatalogue.ReadResult.Unverified(); }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException)
+        {
+            return new SeriesCatalogue.ReadResult.Unverified();
+        }
+    }
+
+    /// Re-read the current series listing before offering the selected episode's link.
+    public async Task<SeriesCatalogue.EpisodeResult> VerifySeriesEpisodeAsync(
+        string seriesUrl, string episodeId, CancellationToken cancellation)
+    {
+        var result = await LoadSeriesProgressAsync(seriesUrl, cancellation).ConfigureAwait(false);
+        if (result is SeriesCatalogue.ReadResult.Unavailable) return new SeriesCatalogue.EpisodeResult.Unavailable();
+        if (result is not SeriesCatalogue.ReadResult.Available(var catalogue)) return new SeriesCatalogue.EpisodeResult.Unverified();
+        return await VerifyListedEpisodeAsync(catalogue, episodeId, cancellation).ConfigureAwait(false);
+    }
+
+    public async Task<SeriesCatalogue.EpisodeResult> VerifyListedEpisodeAsync(
+        SeriesCatalogue catalogue, string episodeId, CancellationToken cancellation)
+    {
+        try { return await VerifyEpisodeAsync(catalogue, episodeId, cancellation, recoverMissingLinks: true).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return new SeriesCatalogue.EpisodeResult.Unverified(); }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException)
+        {
+            return new SeriesCatalogue.EpisodeResult.Unverified();
+        }
+    }
+
+    private async Task<SeriesCatalogue.EpisodeResult> VerifyEpisodeAsync(
+        SeriesCatalogue catalogue, string episodeId, CancellationToken cancellation, bool recoverMissingLinks)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (catalogue.CanonicalListing.Season is not null || catalogue.SeasonOfEpisode(episodeId) is not { } seasonNumber)
+            return new SeriesCatalogue.EpisodeResult.Unverified();
+        var targets = catalogue.LinksTo(episodeId, catalogue);
+        if (targets.Length == 0)
+        {
+            var season = catalogue.CanonicalListing with
+            {
+                Season = seasonNumber,
+                Url = FormattableString.Invariant($"{catalogue.CanonicalListing.Url}/season-{seasonNumber}")
+            };
+            var result = await ReadSeriesAsync(season, cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            if (result is SeriesCatalogue.ReadResult.Unavailable) return new SeriesCatalogue.EpisodeResult.Unavailable();
+            if (result is not SeriesCatalogue.ReadResult.Available(var seasonCatalogue) || !catalogue.HasSameOrder(seasonCatalogue))
+                return new SeriesCatalogue.EpisodeResult.Unverified();
+            targets = catalogue.LinksTo(episodeId, seasonCatalogue);
+        }
+        if (targets.Length > 1) return new SeriesCatalogue.EpisodeResult.Ambiguous();
+        (TitlePage Page, TitleDetails Details)? resolved = null;
+        if (targets is [var link])
+        {
+            if (await LoadAsync(link, cancellation).ConfigureAwait(false) is { } details)
+                resolved = (link, details);
+        }
+        else if (recoverMissingLinks)
+        {
+            resolved = await RecoverEpisodeAsync(catalogue.CanonicalListing.EpisodeLookupUrl(episodeId), cancellation)
+                .ConfigureAwait(false);
+        }
+        cancellation.ThrowIfCancellationRequested();
+        if (resolved is not { } verified || verified.Details.Episode?.SeriesId != catalogue.CanonicalListing.SeriesId)
+            return new SeriesCatalogue.EpisodeResult.Unverified();
+        if (targets.Length == 0 && verified.Details.Episode.SeasonNumber is int reportedSeason && reportedSeason != seasonNumber)
+            return new SeriesCatalogue.EpisodeResult.Unverified();
+        return verified.Details.IsUnavailable ? new SeriesCatalogue.EpisodeResult.Unavailable()
+            : new SeriesCatalogue.EpisodeResult.Verified(verified.Page, verified.Details);
+    }
+
+    private async Task<(TitlePage Page, TitleDetails Details)?> RecoverEpisodeAsync(string address, CancellationToken cancellation)
+    {
+        var expected = Catalogue.ParseTitle(address)!;
+        var scope = new Uri(address).Segments[1];
+        TitlePage? EpisodeAt(Uri url) => Catalogue.ParseTitle(url.AbsoluteUri) is { } page && page.Id == expected.Id
+            && url.Segments[1] == scope ? page : null;
+
+        var result = await FetchAsync(address, url => EpisodeAt(url) is not null, cancellation).ConfigureAwait(false);
+        if (result is not { } response) return null;
+        using var stream = new MemoryStream(response.Bytes, writable: false);
+        using var document = await new HtmlParser().ParseDocumentAsync(stream, cancellation).ConfigureAwait(false);
+        var candidates = document.QuerySelectorAll("link[rel='canonical']").Select(link =>
+            link.GetAttribute("href") is { Length: > 0 } href && Uri.TryCreate(response.Address, href, out var url)
+                ? EpisodeAt(url) : null).ToArray();
+        if (candidates.FirstOrDefault() is not { } canonical || candidates.Any(candidate => candidate?.Url != canonical.Url))
+            return null;
+        var details = ParseDocument(document, canonical, response.Address);
+        return details is null ? null : (canonical, details);
+    }
+
+    private async Task<SeriesCatalogue.ReadResult> ReadSeriesAsync(SeriesCatalogue.Listing listing, CancellationToken cancellation)
     {
         var result = await FetchAsync(listing.Url, next => listing.Matches(SeriesCatalogue.Listing.Parse(next.AbsoluteUri)), cancellation)
             .ConfigureAwait(false);
-        if (result is not { } response) return null;
+        if (result is not { } response) return new SeriesCatalogue.ReadResult.Unverified();
         using var stream = new MemoryStream(response.Bytes, writable: false);
         using var document = await new HtmlParser().ParseDocumentAsync(stream, cancellation).ConfigureAwait(false);
         var scripts = document.QuerySelectorAll("script:not([src])");
         var queries = ReadStates(scripts).Where(state => state.Key == "__REACT_QUERY_STATE__")
             .SelectMany(state => Items(Prop(state.Root, "queries")).Take(129)).Take(129).ToArray();
-        if (queries.Length > 128) return null;
+        if (queries.Length > 128) return new SeriesCatalogue.ReadResult.Unverified();
         var links = document.QuerySelectorAll("a[href]").Select(link => link.GetAttribute("href"))
             .Select(href => Uri.TryCreate(response.Address, href, out var url) ? url.AbsoluteUri : null)
             .OfType<string>().Where(url => url.Contains("/tv-shows/", StringComparison.Ordinal)).Take(4097).ToArray();
-        if (links.Length > 4096) return null;
+        if (links.Length > 4096) return new SeriesCatalogue.ReadResult.Unverified();
         var canonical = document.QuerySelector("link[rel='canonical']")?.GetAttribute("href");
         return SeriesCatalogue.Read(listing, response.Address.AbsoluteUri,
             !string.IsNullOrWhiteSpace(canonical) && Uri.TryCreate(response.Address, canonical, out var link)
@@ -108,6 +193,11 @@ public sealed partial class PublicTitleLookup(HttpClient client)
     public static async Task<TitleDetails?> ParseAsync(Stream html, TitlePage page, Uri address, CancellationToken cancellation)
     {
         using var document = await new HtmlParser().ParseDocumentAsync(html, cancellation).ConfigureAwait(false);
+        return ParseDocument(document, page, address);
+    }
+
+    private static TitleDetails? ParseDocument(IDocument document, TitlePage page, Uri address)
+    {
         string? canonical = document.QuerySelector("link[rel='canonical']")?.GetAttribute("href");
         var scripts = document.QuerySelectorAll("script:not([src])");
         string id = page.Id.Split('/')[1];

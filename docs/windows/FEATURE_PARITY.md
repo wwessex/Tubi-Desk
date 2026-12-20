@@ -49,7 +49,7 @@ The macOS audit found no local artwork or numeric score fields in the portable f
 | Area | Windows implementation | Current evidence | Remaining gate |
 | --- | --- | --- | --- |
 | Discover, categories, navigation, account, My List, title commands | WinUI sidebar, menus and title toolbar, HtmlParser directory, single WebView2 profile, scoped bridge | Public category request passed again from macOS. Permitted routes and title metadata fixtures passed. The native x64 Trailer command opened the expected clips and played the available clip | Verify sign-in/out, persisted account sessions and live My List |
-| Trailer unavailable feedback | Native WinUI warning and SwiftUI banner use the same detector for the selected trailer’s Tubi badge | Signed Windows x64 passed both live cases through UI Automation. macOS VoiceOver and Windows ARM64 Narrator each announced the unavailable warning once, cleared the banner on navigation and played the available trailer without a new warning | Narrator on Windows x64 |
+| Trailer unavailable feedback | Native WinUI warning and SwiftUI banner use the same detector for the selected trailer’s Tubi badge | macOS VoiceOver, Windows ARM64 Narrator and [Windows x64 Narrator](#live-windows-x64-narrator-verification-20-december-2026) passed. The unavailable warning was announced once and cleared on navigation. The playable trailer played without a new warning | — |
 | Watchlist, Favourites, Collections, filters, sorting, Saved Views, Quick Open, Pick and Double Feature | Immutable snapshot, atomic local store and native commands | Offline library and matching tests passed. The probe on each architecture found the Watchlist and its accessible fixture title | Verify native context menus, selection, filters and Saved Views |
 | Watch Next and Diary | Ordered ID list, title/collection invariants, completion and diary edits with undo | Local persistence, atomic failure and undo, rewatches, historical records and backup merge tested. The probe on each architecture found the queued fixture | Verify the native calendar, daylight-saving behaviour and focus |
 | Continue Watching, Autoplay and Retry Resume | Separate position store for films and episodes, verified duration and identity, visible-player sampling and one scoped autoplay retry | Offline position, route and browser fixture tests passed. Both probes found the fixture, and a live film on both architectures recorded and resumed a position through Continue Watching. Live x64 and ARM64 trailer playback preserved the position file and created no trailer entry | Verify ad transitions, Watchlist and Watch Next resume, and Tubi error redirects |
@@ -186,6 +186,17 @@ Windows 11 26H2 build 26300.9457 ran in the isolated ARM64 QEMU guest on the Mac
 | --- | --- |
 | *Invasion of the Body Snatchers* trailer `480927` | **PASS.** Tubi displayed **Content Unavailable** and exposed no video. Windows UI Automation read the native **This trailer is currently unavailable on Tubi.** warning. Speech Recap gained exactly one copy of that warning. The warning bar cleared when the next film opened. |
 | *Wynonna Earp: Vengeance* trailer `600016981` | **PASS.** With autoplay off, pressing **Play** advanced the 90.09 s clip from 0.48 s to 6.54 s. WebView2 counted 146 additional video frames with zero dropped frames in that interval. The native warning stayed absent, Speech Recap gained no further copy of the warning through navigation and playback, and the Continue Watching hash matched. |
+
+#### Live Windows x64 Narrator verification, 20 December 2026
+
+The published v1.19.2 x64 portable ZIP matched its SHA-256, `8c6f24c1d03186f18f51fb98c3a6a5db7d06729b0147bce10fb51c08dd1af6de`. The app ran in the isolated Windows 11 26H2 guest, build 26300.9457, using QEMU software emulation on the Mac with Defender real-time protection active. Both cases used the native **Trailer** button in the signed-out UK catalogue with Narrator active.
+
+| Case | Published Windows x64 result |
+| --- | --- |
+| *Invasion of the Body Snatchers* trailer `480927` | **PASS.** Tubi reported **Content Unavailable** and exposed no video. The native warning was visible and Speech Recap gained exactly one **This trailer is currently unavailable on Tubi.** announcement. The warning cleared on navigation to *Wynonna Earp: Vengeance*. |
+| *Wynonna Earp: Vengeance* trailer `600016981` | **PASS.** With autoplay off, pressing **Play** advanced the 90.09 s clip from 0.65 s to 6.63 s, with video frames advancing and no media error. The native warning stayed absent and Speech Recap showed no additional trailer warning. |
+
+The guest profile was restored. The local run directory is `~/.local/share/tubi-windows-validation/trailer-narrator-x64.09Onqh/`. See `NARRATOR-VERIFICATION.md`, the guest `evidence/report.json` and the baseline, unavailable and playable Speech Recap captures under `evidence/`.
 
 ## Version 1.18.0 release verification, 9 December 2026
 

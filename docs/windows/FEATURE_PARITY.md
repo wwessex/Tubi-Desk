@@ -53,7 +53,7 @@ The macOS audit found no local artwork or numeric score fields in the portable f
 | Watchlist, Favourites, Collections, filters, sorting, Saved Views, Quick Open, Pick and Double Feature | Immutable snapshot, atomic local store and native commands | Offline library and matching tests passed. The probe on each architecture found the Watchlist and its accessible fixture title | Verify native context menus, selection, filters and Saved Views |
 | Watch Next and Diary | Ordered ID list, title/collection invariants, completion and diary edits with undo | Local persistence, atomic failure and undo, rewatches, historical records and backup merge tested. The probe on each architecture found the queued fixture | Verify the native calendar, daylight-saving behaviour and focus |
 | Continue Watching, Autoplay and Retry Resume | Separate position store for films and episodes, verified duration and identity, visible-player sampling and one scoped autoplay retry | Offline position, route and browser fixture tests passed. Both probes found the fixture, and a live film on both architectures recorded and resumed a position through Continue Watching. Live x64 and ARM64 trailer playback preserved the position file and created no trailer entry | Verify ad transitions, Watchlist and Watch Next resume, and Tubi error redirects |
-| Presentation | One WebView2 surface, in-page Theatre, AppWindow FullScreen and CompactOverlay, PiP request where Chromium allows | Managed API type-check and source checks. Live English captions passed in the emulated x64 desktop | Native video continuity, topmost state, PiP, hardware-dependent playback, and captions on ARM64 and hardware-accelerated x64 |
+| Presentation | One WebView2 surface, in-page Theatre, AppWindow FullScreen and CompactOverlay, PiP request where Chromium allows | Managed API type-check and source checks. Live English captions passed in the emulated x64 desktop and in the [isolated ARM64 guest](#live-english-captions-on-windows-arm64-20-december-2026) | Native video continuity, topmost state, PiP, hardware-dependent playback, and captions on hardware-accelerated x64 |
 | IMDb and TMDB | Dataset cache and integrity checks, rating matcher and API cache, Windows user-protected credentials | Live IMDb download/reopen and offline TMDB matching passed | Real credential lifecycle and authenticated TMDB request from Windows |
 | Portable backups | Versions 1–3, native pickers, preview, conflict resolution and atomic merge | Actual Swift-to-.NET and .NET-to-Swift codec tests passed | Native pickers and import preview accessibility |
 | Preferences and localisation | WinUI controls, persisted app settings and five PRI resource variants | Settings round-trip and resource key/format validation passed | Native resource loading, visual language pass, Narrator, multi-monitor and DPI |
@@ -273,3 +273,15 @@ The evidence paths below are relative to the local run directory, `~/.local/shar
 | Windows 11 26H2 build 26300.9457, QEMU ARM64 virtualisation | ARM64 portable ZIP | **PASS.** Edge rendered v1.19.2 at the exact release URL. | `Tubi-Desk-1.19.2-windows-arm64.zip`<br>`d03fb61d4519491a85535d4f37ee9caddaa45e4b448d4803c3e73476b01ce0d8` | `evidence/arm64-report.json`, `evidence/arm64-alert.png`, `evidence/arm64-browser.png` |
 
 Safari took focus during the macOS accessibility press. The harness confirmed the exact release URL in the selected tab. The macOS library and both Windows profiles were restored, and all three guests were shut down.
+
+## Live English captions on Windows ARM64, 20 December 2026
+
+The published v1.19.2 ARM64 portable build passed in the isolated Windows 11 26H2 guest, build 26300.9457, using QEMU hardware virtualisation on the Mac and WebView2 `159.0.4402.55`. The guest verified the ZIP’s SHA-256 and ARM64 executable before launching the app. The test used the live UK catalogue while signed out and played *Invasion of the Body Snatchers* (1978) through the embedded Tubi player.
+
+| Check | ARM64 result |
+| --- | --- |
+| English captions enabled | **PASS.** The Tubi player marked **English** as selected. English cues were visible during playback, including at 09:40. |
+| Captions after seeking | **PASS.** A timeline seek moved playback from about 10:01 to 20:44. English dialogue was visible at 21:02 without reselecting the track. |
+| Captions disabled | **PASS.** Selecting **Off** hid the visible cue on the same paused scene at 21:23.62. WebView2 reported the same playback position and video frame count before and after. |
+
+The guest profile was restored. The local run directory is `~/.local/share/tubi-windows-validation/live-captions-arm64.IyK43T/`. See `CAPTIONS-VERIFICATION.md`, the guest `evidence/guest-report.json`, and the English selection, post-seek and paired paused-frame captures under `evidence/`.

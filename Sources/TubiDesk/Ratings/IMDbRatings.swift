@@ -17,9 +17,9 @@ struct IMDbRatings {
         // Leave room for the official dataset to grow while bounding parser memory.
         static let standard = Self(
             expandedBytes: IMDbRatings.maximumFileBytes,
-            lineBytes: 1024,
+            lineBytes: 256,
             lineCount: 5_000_000,
-            entries: 4_000_000
+            entries: 3_000_000
         )
 
         let expandedBytes: Int
@@ -30,14 +30,18 @@ struct IMDbRatings {
 
     private let scores: [Int: UInt8]
 
-    init(contentsOf url: URL) throws {
+    fileprivate var count: Int { scores.count }
+
+    init(contentsOf url: URL, requireCompleteRows: Bool = false) throws {
+        guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              (1...Self.maximumFileBytes).contains(size) else { throw SourceError.invalidDataset }
         guard let file = url.withUnsafeFileSystemRepresentation({ gzopen($0, "rb") }) else {
             throw CocoaError(.fileReadUnknown)
         }
         defer { gzclose(file) }
 
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-        var parser = Parser(limits: .standard)
+        var parser = Parser(limits: .standard, requireCompleteRows: requireCompleteRows)
         while true {
             let count = buffer.withUnsafeMutableBytes { gzread(file, $0.baseAddress, UInt32($0.count)) }
             guard count >= 0 else { throw SourceError.invalidDataset }
@@ -67,7 +71,11 @@ struct IMDbRatings {
         private var hasHeader = false
         private var scores: [Int: UInt8] = [:]
 
-        init(limits: Limits) {
+        private let requireCompleteRows: Bool
+        private var incompleteLastRow = false
+
+        init(limits: Limits, requireCompleteRows: Bool = false) {
+            self.requireCompleteRows = requireCompleteRows
             self.limits = limits
         }
 
@@ -76,29 +84,44 @@ struct IMDbRatings {
             expandedBytes += bytes.count
 
             for byte in bytes {
+                let followsCR = previousWasCR
+                previousWasCR = byte == 0x0D
                 switch byte {
-                case 0x0A:
-                    if !previousWasCR { try finishLine() }
-                    previousWasCR = false
-                case 0x0D:
+                case 0x0A where followsCR:
+                    continue
+                case 0x0A...0x0D:
                     try finishLine()
-                    previousWasCR = true
+                // Keep partial UTF-8 separators across reads, including at the row limit.
+                case 0x85 where line.last == 0xC2:
+                    line.removeLast()
+                    try finishLine()
+                case 0xA8, 0xA9:
+                    if line.suffix(2).elementsEqual([0xE2, 0x80]) {
+                        line.removeLast(2)
+                        try finishLine()
+                    } else {
+                        try append(byte)
+                    }
                 default:
-                    previousWasCR = false
-                    guard line.count < limits.lineBytes else { throw SourceError.invalidDataset }
-                    line.append(byte)
+                    try append(byte)
                 }
             }
         }
 
+        private mutating func append(_ byte: UInt8) throws {
+            // At most two bytes can be pending before a separator is recognised.
+            guard line.count < limits.lineBytes + 2 else { throw SourceError.invalidDataset }
+            line.append(byte)
+        }
+
         mutating func finish() throws -> [Int: UInt8] {
             if !line.isEmpty { try finishLine() }
-            guard !scores.isEmpty else { throw SourceError.invalidDataset }
+            guard !incompleteLastRow, !scores.isEmpty else { throw SourceError.invalidDataset }
             return scores
         }
 
         private mutating func finishLine() throws {
-            guard lineCount < limits.lineCount else { throw SourceError.invalidDataset }
+            guard lineCount < limits.lineCount, line.count <= limits.lineBytes else { throw SourceError.invalidDataset }
             lineCount += 1
             guard !line.isEmpty else { return }
 
@@ -111,9 +134,16 @@ struct IMDbRatings {
             }
 
             let fields = text.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false)
+            // A complete record may omit its newline. Blank lines must not hide
+            // an incomplete tail. Downloaded rows must be well formed throughout.
             guard fields.count == 3, let id = IMDbTitleID.number(in: String(fields[0])),
-                  let score = Double(fields[1]), (1...10).contains(score),
-                  let votes = Int(fields[2]), votes > 0 else { return }
+                  let score = Double(fields[1]), let votes = Int(fields[2]) else {
+                if requireCompleteRows { throw SourceError.invalidDataset }
+                incompleteLastRow = true
+                return
+            }
+            incompleteLastRow = false
+            guard (1...10).contains(score), votes > 0 else { return }
             guard scores.count < limits.entries || scores[id] != nil else { throw SourceError.invalidDataset }
             scores[id] = UInt8((score * 10).rounded())
         }
@@ -139,8 +169,13 @@ actor IMDbRatingsSource {
     let file: URL
     private let session: URLSession
     private var ratings: IMDbRatings?
+    private let minimumDownloadCount: Int
 
-    init(file: URL, session: URLSession = URLSession(configuration: .ephemeral)) {
+    // The official feed had 1.75 million titles in December 2026. Keep this
+    // plausibility check separate from parsing small local and legacy caches.
+    init(file: URL, session: URLSession = URLSession(configuration: .ephemeral),
+         minimumDownloadCount: Int = 1_000_000) {
+        self.minimumDownloadCount = minimumDownloadCount
         self.file = file
         self.session = session
     }
@@ -174,8 +209,21 @@ actor IMDbRatingsSource {
         let candidate = folder.appending(component: UUID().uuidString)
         defer { try? manager.removeItem(at: candidate) }
         try manager.copyItem(at: source, to: candidate)
-        let parsed = try IMDbRatings(contentsOf: candidate)
+        let parsed = try IMDbRatings(contentsOf: candidate, requireCompleteRows: true)
+        guard parsed.count >= minimumDownloadCount else { throw IMDbRatings.SourceError.invalidDataset }
         if manager.fileExists(atPath: file.path(percentEncoded: false)) {
+            // Apply the same 10% maximum drop before the first lookup after launch.
+            var previousCount = ratings?.count
+            if previousCount == nil {
+                do {
+                    previousCount = try IMDbRatings(contentsOf: file).count
+                } catch IMDbRatings.SourceError.invalidDataset {
+                    // A corrupt dataset has no reliable count. Propagate other I/O errors.
+                }
+            }
+            if let previousCount, parsed.count * 10 < previousCount * 9 {
+                throw IMDbRatings.SourceError.invalidDataset
+            }
             _ = try manager.replaceItemAt(file, withItemAt: candidate)
         } else {
             try manager.moveItem(at: candidate, to: file)

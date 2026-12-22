@@ -116,6 +116,31 @@ class SmokeTest(GuestSmokeTest):
             require(actual.strip() == str(value), f"{title} has watched value {actual}, expected {value}.")
         require(self.status_snapshot() == expected, "Stored watched status differs from the expected values.")
 
+    def wait_for_film(self, title, title_id):
+        last_url = "unavailable"
+
+        def ready(tree):
+            nonlocal last_url
+            page = urlsplit(self.ax("web-url", check=False))
+            if page.hostname != "tubitv.com" or page.scheme != "https":
+                return False
+            # Keep query strings and fragments out of logs and CI reports.
+            last_url = f"https://tubitv.com{page.path}"
+            if re.fullmatch(r"/static/web500(?:_[a-z]{2}-[A-Za-z]{2})?\.html", page.path):
+                (self.report_dir / "last-window.txt").write_text(tree + "\n", encoding="utf-8")
+                raise SmokeFailure(
+                    f"Tubi displayed its internal error page while opening {title} "
+                    f"(movies/{title_id}) before upgrade."
+                )
+            return (f"AXHeading | {title}" in tree
+                    and "AXButton | Add to Local Watchlist" in tree
+                    and f"/movies/{title_id}/" in page.path)
+
+        try:
+            self.wait(ready, f"the catalogue fixture for {title} (movies/{title_id})", timeout=25)
+        except SmokeFailure as error:
+            raise SmokeFailure(f"{error} Last Tubi URL {last_url}") from error
+
     def seed(self):
         initial = self.records()
         require(not any(initial.values()), "The baseline must open an empty, disposable library.")
@@ -130,10 +155,7 @@ class SmokeTest(GuestSmokeTest):
             self.ax("set", "AXTextField", "Tubi URL", url)
             self.press("AXButton", "Open")
             title_id = re.search(r"/movies/(\d+)", urlsplit(url).path)[1]
-            self.wait(lambda tree: f"AXHeading | {title}" in tree
-                      and "AXButton | Add to Local Watchlist" in tree
-                      and f"/movies/{title_id}/" in self.ax("web-url", check=False),
-                      f"the catalogue fixture for {title}", timeout=25)
+            self.wait_for_film(title, title_id)
             self.press("AXButton", "Add to Local Watchlist")
             self.has("AXButton | Show Local Watchlist")
             self.press("AXButton", "Show Local Watchlist")

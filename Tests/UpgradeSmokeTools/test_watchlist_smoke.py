@@ -81,6 +81,15 @@ class WatchlistSmokeTests(unittest.TestCase):
         self.assertTrue(all(call.startswith("/usr/bin/shasum ") for call in calls))
         self.assertEqual(report["checks"]["Guest library restoration"], "NOT RUN")
 
+    @unittest.skipUnless(sys.platform == "darwin", "The Watchlist fixture uses SwiftData on macOS.")
+    def test_fixture_helper_compiles_with_the_library_schema(self):
+        with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
+            script = runpy.run_path(str(CLI))
+
+        script["write_fixture"](self.share)
+
+        self.assertTrue((self.share / "seed-watchlist").is_file())
+
     def test_fixture_includes_the_boundary_and_omits_the_unavailable_score(self):
         with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
             script = runpy.run_path(str(CLI))

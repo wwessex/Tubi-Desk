@@ -46,14 +46,15 @@ def write_fixture(report_dir):
     (report_dir / "IMDb-title-ratings.dataset").write_bytes(gzip.compress(data, mtime=0))
 
     sources = SCRIPTS.parent / "Sources" / "TubiDesk"
-    swift_sources = (
-        "Library/LibraryStore.swift", "Library/WatchlistOptions.swift",
-        "Site/TubiSite.swift", "Site/TubiTitleDetails.swift",
+    # LibraryStore opens the full SwiftData schema even when the fixture only saves films.
+    swift_sources = sorted((sources / "Library").glob("*.swift"))
+    swift_sources.extend(sources / path for path in (
+        "Site/TubiSite.swift", "Site/TubiTitleDetails.swift", "Site/TubiSeriesCatalogue.swift",
         "Ratings/FilmRatings.swift", "Ratings/IMDbRatings.swift", "Ratings/TMDBRatings.swift",
-    )
+    ))
     subprocess.run(
         ["xcrun", "swiftc", "-target", f"{platform.machine()}-apple-macosx15.0", "-O",
-         str(HELPERS / "WatchlistFixture.swift"), *(str(sources / path) for path in swift_sources),
+         str(HELPERS / "WatchlistFixture.swift"), *map(str, swift_sources),
          "-o", str(report_dir / "seed-watchlist")],
         check=True, timeout=120,
     )

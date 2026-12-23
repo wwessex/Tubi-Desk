@@ -139,7 +139,7 @@ public sealed partial class MainWindow
             ResetRatings();
             if (force) Notify(T("IMDb ratings updated."), InfoBarSeverity.Success);
         }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or OperationCanceledException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or HttpRequestException or UnauthorizedAccessException or OperationCanceledException)
         {
             if (!closing.IsCancellationRequested && (force || current == Page.Settings))
                 Notify(T("IMDb ratings could not be downloaded. Try again later."), InfoBarSeverity.Warning);

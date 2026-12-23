@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
@@ -159,6 +159,57 @@ class CatalogueNavigationTests(unittest.TestCase):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         self.test.report_dir = Path(workspace.name)
+
+    def test_homepage_wait_needs_the_live_home_and_loaded_content(self):
+        home = "AXWebArea | Watch Free Movies and TV Shows Online | Tubi\nAXButton | Play | Play"
+        replies = iter([home, "https://example.org/", home, "https://tubitv.com/search/",
+                        "AXWebArea | Watch Free", "https://tubitv.com/", home, "https://tubitv.com/"])
+        self.test.sidebar = Mock()
+        self.test.ax = Mock(side_effect=lambda command, *a, **kw: None if command == "select-row" else next(replies))
+        with patch("time.sleep"):
+            self.test.wait_for_legacy_home()
+        self.test.ax.assert_any_call("select-row", "Tubi Website")
+        self.assertIsNone(next(replies, None))
+
+    def test_only_legacy_baseline_waits_and_candidate_opens_saved_film_first(self):
+        for version in [("1.19.2", "47"), ("1.19.2", "48"), ("1.19.3", "49")]:
+            with self.subTest(version=version):
+                events = Mock()
+                self.test.stage = events.stage
+                self.test.wait_for_legacy_home = events.home
+                self.test.seed = events.seed
+                events.seed.return_value = ({}, {})
+                self.test.films = [("Mama", "https://tubitv.com/movies/585218/mama")]
+                self.test.results = {}
+                self.test.checkpoint = "Baseline fixture"
+                self.test.open_film = events.open_film
+                events.open_film.side_effect = self.failure("cold navigation failed")
+                with self.assertRaisesRegex(self.failure, "cold navigation failed"):
+                    self.test.run(version)
+                warmup = [call.home()] if version == ("1.19.2", "47") else []
+                self.assertEqual(events.mock_calls, [
+                    call.stage("prepare"), *warmup, call.seed(), call.stage("upgrade"),
+                    call.open_film(*self.test.films[0], saved=True),
+                ])
+                self.assertEqual(self.test.checkpoint, "Candidate cold start")
+                self.assertNotIn("Candidate cold start", self.test.results)
+
+    def test_candidate_requires_exact_saved_title_and_id(self):
+        tree = "AXHeading | Mama\nAXButton | Show Local Watchlist"
+        url = "https://tubitv.com/en-gb/movies/585218/mama"
+        self.test.ax = Mock(side_effect=[
+            tree.replace("Show", "Add to"), url, tree.replace("Mama", "Mama Mia"), url,
+            tree, url.replace("585218", "5852189"), tree, url,
+        ])
+        with patch("time.sleep"):
+            self.test.wait_for_film("Mama", "585218", saved=True)
+        self.assertEqual(self.test.ax.call_count, 8)
+
+    def test_candidate_web500_fails_on_first_observation(self):
+        self.test.ax = Mock(side_effect=["AXHeading | Error", "https://tubitv.com/static/web500.html"])
+        with self.assertRaisesRegex(self.failure, "on candidate cold start"):
+            self.test.wait_for_film("Mama", "585218", saved=True)
+        self.assertEqual(self.test.ax.call_count, 2)
 
     def test_internal_error_stops_before_timeout_and_saves_window(self):
         tree = "AXHeading | Plot twist!\nAXStaticText | Internal error"

@@ -129,12 +129,13 @@ class PostReleaseSmokeTests(unittest.TestCase):
         with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
             script = runpy.run_path(str(CLI))
         self.failure = script["SmokeFailure"]
+        self.command_failure = script["GuestCommandFailure"]
         self.preflight = script["preflight"]
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         self.directory = Path(workspace.name)
         self.test = script["PostReleaseSmokeTest"](
-            SimpleNamespace(guest="unused", guest_share="/QA", expected_tag="v1.5.0"), self.directory
+            SimpleNamespace(guest="unused", guest_share="/QA", expected_tag="v1.5.0", require_active_tab=False), self.directory
         )
         self.test.guest = Mock(return_value="abc  baseline.zip")
         self.test.stage = Mock()
@@ -177,6 +178,134 @@ class PostReleaseSmokeTests(unittest.TestCase):
         self.assertEqual(self.test.checkpoint, "View on GitHub")
         self.assertEqual(self.test.report["checks"]["Update Available"], "PASS")
         self.assertEqual(self.test.report["observedURL"], RELEASES + "/tag/v1.6.0")
+
+    def safari_case(self, *, selected=EXPECTED_URL, before=None, after=None, observed=RELEASES):
+        initial = dict(selectedURL=RELEASES, expectedReleaseInAnotherTab=False, tabCount=2)
+        final = dict(selectedURL=RELEASES, expectedReleaseInAnotherTab=True, matchSource="tabTitle", tabCount=3)
+        self.test.safari_snapshot = Mock(side_effect=[{**initial, **(before or {})}, {**final, **(after or {})}])
+        self.test.wait_for_browser = Mock(side_effect=[
+            ("Safari", RELEASES), ("Safari", observed), ("Safari", selected),
+        ])
+        self.test.run(Path("baseline.zip"), "abc")
+
+    def test_new_background_tab_requires_exact_web_area_after_selection(self):
+        self.safari_case()
+        self.test.guest.assert_called_with(self.test.share / "guest-ax-autoplay",
+                                           "safari-select-release-tab", EXPECTED_URL, timeout=5)
+        self.assertEqual(self.test.report["destination"], "background")
+        self.assertEqual(self.test.report["observedURL"], EXPECTED_URL)
+        self.assertEqual(self.test.report["checks"]["View on GitHub"], "PASS")
+
+    def test_wrong_selected_url_cannot_pass_even_with_tab_url_evidence(self):
+        with self.assertRaisesRegex(self.failure, "Safari tab did not open"):
+            self.safari_case(selected=EXPECTED_URL + "-preview", after={"matchSource": "tabURL"})
+        self.assertEqual(self.test.report["selectedTabURL"], EXPECTED_URL + "-preview")
+        self.assertNotEqual(self.test.report["checks"]["View on GitHub"], "PASS")
+
+    def test_pre_existing_match_blocks_activation(self):
+        with self.assertRaisesRegex(self.failure, "existing Safari"):
+            self.safari_case(before={"expectedReleaseInAnotherTab": True})
+        self.test.press.assert_not_called()
+
+    def test_uncertain_or_wrong_destination_never_selects_a_tab(self):
+        for changes in [
+            {"before": {"expectedReleaseInAnotherTab": None}}, {"after": {"tabCount": 2}},
+            {"after": {"tabCount": 4}}, {"after": {"selectedURL": EXPECTED_URL}},
+            {"observed": RELEASES + "/tag/v1.6.0"}, {"after": {"matchSource": None}},
+        ]:
+            with self.subTest(changes=changes), self.assertRaisesRegex(self.failure, "Observed"):
+                self.safari_case(**changes)
+            self.assertEqual(self.test.wait_for_browser.call_count, 2)
+
+    def test_strict_mode_rejects_background_tab(self):
+        self.test.require_active_tab = True
+        with self.assertRaisesRegex(self.failure, "Observed"):
+            self.safari_case()
+        self.assertEqual(self.test.wait_for_browser.call_count, 2)
+
+    def test_invalid_tab_count_is_not_trusted(self):
+        for count in (True, -1, "3", 1.5):
+            self.test.guest.return_value = json.dumps({"tabCount": count})
+            self.assertIn("error", self.test.safari_snapshot())
+
+    def test_exact_url_must_arrive_before_each_deadline(self):
+        for limit in (5, 25):
+            for offset in (-0.001, 0, 0.001, 1):
+                with self.subTest(limit=limit, offset=offset):
+                    self.test.report.clear()
+                    clock = SimpleNamespace(now=0.0)
+
+                    def advance(seconds):
+                        clock.now += seconds
+
+                    def read(*args, timeout):
+                        self.assertEqual(timeout, min(12, limit - clock.now))
+                        if clock.now < limit - 1:
+                            return f"Safari\n{RELEASES}"
+                        advance(1 + offset)
+                        return f"Safari\n{EXPECTED_URL}"
+
+                    self.test.guest.side_effect = read
+                    with patch("time.monotonic", lambda: clock.now), patch("time.sleep", advance):
+                        result = self.test.wait_for_browser(EXPECTED_URL, timeout=limit)
+                    if offset < 0:
+                        self.assertEqual(result, ("Safari", EXPECTED_URL))
+                        self.assertNotIn("lateBrowserPages", self.test.report)
+                    else:
+                        self.assertEqual(result, ("Safari", RELEASES))
+                        late, = self.test.report["lateBrowserPages"]
+                        self.assertEqual(late["url"], EXPECTED_URL)
+                        self.assertEqual(late["timeoutSeconds"], limit)
+                        self.assertAlmostEqual(late["elapsedSeconds"], limit + offset)
+
+    def test_final_sleep_uses_only_remaining_budget(self):
+        for limit in (5, 25):
+            with self.subTest(limit=limit):
+                self.test.guest.reset_mock()
+                with patch("time.monotonic", side_effect=[0, 0, limit - 0.125, limit]), patch("time.sleep") as sleep:
+                    self.assertEqual(self.test.wait_for_browser(EXPECTED_URL, limit), (None, None))
+                sleep.assert_called_once_with(0.125)
+                self.test.guest.assert_called_once()
+
+    def test_expired_budget_does_not_issue_a_guest_request(self):
+        with patch("time.monotonic", side_effect=[0, 5]):
+            self.assertEqual(self.test.wait_for_browser(EXPECTED_URL, 5), (None, None))
+        self.test.guest.assert_not_called()
+
+    def test_final_request_timeout_preserves_last_timely_page(self):
+        for limit in (5, 25):
+            with self.subTest(limit=limit):
+                self.test.guest.side_effect = [
+                    f"Safari\n{RELEASES}", subprocess.TimeoutExpired("browser-page", 0.125),
+                ]
+                times = [0, 0, limit - 0.375, limit - 0.125, limit]
+                with patch("time.monotonic", side_effect=times), patch("time.sleep"):
+                    self.assertEqual(self.test.wait_for_browser(EXPECTED_URL, limit), ("Safari", RELEASES))
+                self.assertEqual(self.test.guest.call_args.kwargs["timeout"], 0.125)
+
+    def test_transport_timeout_before_deadline_propagates(self):
+        self.test.guest.side_effect = subprocess.TimeoutExpired("browser-page", 12)
+        with patch("time.monotonic", side_effect=[0, 0, 12]), self.assertRaises(subprocess.TimeoutExpired):
+            self.test.wait_for_browser(EXPECTED_URL)
+        self.assertEqual(self.test.guest.call_args.kwargs["timeout"], 12)
+
+    def test_only_transient_browser_errors_are_retried(self):
+        self.test.guest.side_effect = [
+            self.command_failure(4, "not active"), self.command_failure(6, "page unavailable"),
+            self.command_failure(1, "transport failed"),
+        ]
+        with patch("time.sleep"), self.assertRaisesRegex(self.failure, "transport failed"):
+            self.test.wait_for_browser(EXPECTED_URL)
+        self.assertEqual(self.test.guest.call_count, 3)
+
+    def test_late_tab_read_cannot_verify_background_release(self):
+        before = dict(selectedURL=RELEASES, expectedReleaseInAnotherTab=False, tabCount=2)
+        after = dict(selectedURL=RELEASES, expectedReleaseInAnotherTab=True, matchSource="tabTitle", tabCount=3)
+        self.test.guest.side_effect = ["", f"Safari\n{EXPECTED_URL}"]
+        with patch("time.monotonic", side_effect=[0, 0, 6]), self.assertRaisesRegex(self.failure, "did not open"):
+            self.test.verify_background_tab(before, after)
+        self.assertNotIn("destination", self.test.report)
+        self.assertEqual(self.test.report["lateBrowserPages"][0]["url"], EXPECTED_URL)
 
     def test_browser_wait_requires_exact_url(self):
         self.test.guest.side_effect = [
@@ -253,9 +382,17 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
                         browser-page)
                             url='{RELEASES}'
                             if [ -f "$0.clicked" ]; then url='{browser_url}'; fi
+                            if [ -f "$0.selected" ]; then url='{EXPECTED_URL}'; fi
                             printf 'Safari\\n%s\\n' "$url" ;;
-                        safari-diagnostics)
+                        safari-select-release-tab)
+                            test "$3" = '{EXPECTED_URL}'
                             test -f "$0.clicked"
+                            touch "$0.selected" ;;
+                        safari-diagnostics)
+                            if [ ! -f "$0.clicked" ]; then
+                                echo '{{"selectedURL":"{RELEASES}","expectedReleaseInAnotherTab":false,"tabCount":2}}'
+                                exit 0
+                            fi
                             test "$3" = '{EXPECTED_URL}'
                             printf '%s\\n' 'safari-diagnostics' >> "$0.calls"
                             {diagnostics_response} ;;
@@ -319,7 +456,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
                 run_guest = test_class.guest
 
                 def check_diagnostics_timing(self, *args, **kwargs):
-                    if len(args) > 1 and args[1] == "safari-diagnostics":
+                    if len(args) > 1 and args[1] == "safari-diagnostics" and "viewOnGitHubMethod" in self.report:
                         assert clock.elapsed == 25, f"Diagnostics ran at {clock.elapsed}s."
                     return run_guest(self, *args, **kwargs)
 
@@ -447,6 +584,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.assertEqual(report["observedURL"], EXPECTED_URL)
         self.assertEqual(report["viewOnGitHubMethod"], "accessibility press")
         self.assertNotIn("safariDiagnostics", report)
+        self.assertEqual(report["destination"], "foreground")
         self.assertEqual(report["checks"], {
             "Test build": "PASS",
             "Update Available": "PASS",
@@ -572,7 +710,19 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         self.assertEqual(self.library.read_text(encoding="utf-8"), "original library\n")
         self.assertFalse(self.guest.with_suffix(".backup").exists())
 
-    def test_background_release_tab_is_reported_and_keeps_the_check_failed(self):
+    def test_background_tab_verified_in_cli_and_library_restored(self):
+        diagnostics = dict(selectedURL=RELEASES, expectedReleaseInAnotherTab=True,
+                           matchSource="tabTitle", tabCount=3)
+        result, path = self.run_cli(RELEASES, advance_browser_clock=True, safari_diagnostics=diagnostics)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(path.read_text())
+        self.assertEqual(report["destination"], "background")
+        self.assertEqual(report["safariDiagnostics"]["selectedURL"], RELEASES)
+        self.assertEqual(report["selectedTabURL"], EXPECTED_URL)
+        self.assertEqual(report["checks"]["Guest library restoration"], "PASS")
+        self.assertEqual(self.library.read_text(), "original library\n")
+
+    def test_background_tab_without_count_cannot_pass(self):
         diagnostics = {
             "selectedURL": RELEASES,
             "expectedReleaseInAnotherTab": True,
@@ -580,8 +730,7 @@ class PostReleaseSmokeCLITests(unittest.TestCase):
         }
         result, report_path = self.run_cli(RELEASES, advance_browser_clock=True, safari_diagnostics=diagnostics)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn(f"Safari selected URL after timeout {RELEASES}", result.stdout)
-        self.assertIn("Expected release found in another Safari tab by tab title.", result.stdout)
+        self.assertIn("Safari reported a possible release tab.", result.stdout)
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(report["safariDiagnostics"], diagnostics)
         self.assertEqual(report["observedURL"], RELEASES)

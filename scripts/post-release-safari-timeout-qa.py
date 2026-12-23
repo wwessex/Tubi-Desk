@@ -302,6 +302,7 @@ def run_qa(args):
     result = subprocess.run([*command, "--preflight-only", "--json", *archive_args], capture_output=True, text=True)
     require(result.returncode == 0, result.stderr.strip() or "The archive preflight failed.")
     preflight = json.loads(result.stdout)
+    command.append("--require-active-tab")
     if args.check_guard:
         run_guard_check(args, command, archive_args, preflight)
     else:

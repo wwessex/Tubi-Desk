@@ -2,7 +2,11 @@ namespace TubiDesk.Infrastructure;
 
 public static class AtomicFile
 {
-    public static async Task WriteAsync(string path, ReadOnlyMemory<byte> data, CancellationToken cancellation = default)
+    public static Task WriteAsync(string path, ReadOnlyMemory<byte> data, CancellationToken cancellation = default) =>
+        WriteAsync(path, stream => stream.WriteAsync(data, cancellation).AsTask(), cancellation, FileAccess.Write);
+
+    internal static async Task WriteAsync(string path, Func<Stream, Task> prepare, CancellationToken cancellation,
+        FileAccess access = FileAccess.ReadWrite)
     {
         path = Path.GetFullPath(path);
         string directory = Path.GetDirectoryName(path)!;
@@ -10,10 +14,10 @@ public static class AtomicFile
         string temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
         try
         {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, access, FileShare.None,
                 bufferSize: 65_536, FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
-                await stream.WriteAsync(data, cancellation).ConfigureAwait(false);
+                await prepare(stream).ConfigureAwait(false);
                 await stream.FlushAsync(cancellation).ConfigureAwait(false);
             }
             cancellation.ThrowIfCancellationRequested();

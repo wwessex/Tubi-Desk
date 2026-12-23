@@ -106,6 +106,7 @@ private struct SafariDiagnostics: Encodable {
     let selectedURL: String?
     let expectedReleaseInAnotherTab: Bool?
     let matchSource: String?
+    let tabCount: Int?
 }
 
 private func safariTabs(in element: AXUIElement, depth: Int = 0) -> [AXUIElement] {
@@ -212,13 +213,17 @@ private func safariDiagnostics(expectedURL: String) throws {
     }
 
     let selectedURL = safariAddress(in: window)
-    let windows = attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? [window]
-    var inspectedTabs = false
+    let windows = attribute(root, kAXWindowsAttribute) as? [AXUIElement]
+    var count = 0
+    var complete = windows?.count == 1
     var matchSource: String?
-    for candidate in windows {
+    for candidate in windows ?? [window] {
         for tab in safariTabs(in: candidate) {
-            guard let selected = attribute(tab, kAXValueAttribute) as? NSNumber else { continue }
-            inspectedTabs = true
+            guard let selected = attribute(tab, kAXValueAttribute) as? NSNumber else {
+                complete = false
+                continue
+            }
+            count += 1
             guard !selected.boolValue || !CFEqual(candidate, window) else { continue }
             if let match = releaseTabMatch(tab, release: release), matchSource != "tabURL" {
                 matchSource = match
@@ -227,8 +232,9 @@ private func safariDiagnostics(expectedURL: String) throws {
     }
     let diagnostics = SafariDiagnostics(
         selectedURL: selectedURL,
-        expectedReleaseInAnotherTab: inspectedTabs ? matchSource != nil : nil,
-        matchSource: matchSource
+        expectedReleaseInAnotherTab: count > 0 ? matchSource != nil : nil,
+        matchSource: matchSource,
+        tabCount: complete && count > 0 ? count : nil
     )
     print(String(decoding: try JSONEncoder().encode(diagnostics), as: UTF8.self))
 }

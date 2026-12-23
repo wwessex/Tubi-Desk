@@ -402,6 +402,8 @@ python3 scripts/upgrade-smoke.py \
 
 The default guest mount is `/Volumes/My Shared Files/QA`. Set `--guest-share` if your mount differs. The test uses *Black Friday* (2021) and *Mama* (2013) from Tubi. If the guest catalogue changes, pass `--film "Title" "https://tubitv.com/movies/…"` twice to supply two available films with different names. TMDB access is unnecessary.
 
+For v1.19.2 build 47 only, the test selects **Tubi Website** and waits up to 25 seconds for the homepage and its Play controls before opening the first film. This lets the older app finish its automatic homepage navigation. The candidate opens the first saved film immediately after launch, without a warm-up or retry. **Candidate cold start** requires the correct film ID, heading and **Show Local Watchlist** button.
+
 The test sets the guest's existing library aside, creates the fixture in the previous app, and swaps in the candidate at the same path. It checks the Watchlist, Favourites, both collection memberships and watched status after upgrade and relaunch. Builds that already support watched status also have that value checked across the upgrade.
 
 Each run prints its report directory and writes `report.json` with the result of each check. An incomplete or failed run exits non-zero. The test restores the guest's original library on exit. If the process is forcibly stopped, use the staged guest script from that run to restore the library before retrying. Replace `upgrade-smoke-RUN` with the reported directory name.
@@ -462,7 +464,11 @@ The command checks that **Update Available** names the expected version and that
 
 The command prints separate results for both controls and writes `report.json` with the input build and SHA-256, expected tag and URL, the URL observed in the browser and the elapsed browser wait. Any failed or incomplete check exits non-zero. Use `--guest-share` if the guest mount differs from `/Volumes/My Shared Files/QA`.
 
-If **View on GitHub** times out after 25 seconds, the report includes `safariDiagnostics` with Safari’s selected address and whether another accessible Safari tab matches the expected release. A `matchSource` of `tabTitle` indicates a match based on the title exposed by Safari. The check still requires the exact release URL in the active browser page within the timeout.
+For Safari, use one window with the tab bar visible and close any existing tab for the target release. The test checks for a match before clicking. If the releases list stays selected for 25 seconds, the test can verify a single new background tab. It selects the unique match and allows five seconds for the active web page to show the exact tagged URL. A matching title alone cannot pass. A wrong release URL, ambiguous match or missing tab count prevents background verification.
+
+The 25-second foreground and five-second post-selection checks accept only replies received before their respective deadlines. The report lists any complete replies received at or after the cutoff under `lateBrowserPages`.
+
+The report records a successful `destination` as `foreground` or `background`. For a background tab, compare `safariBeforeClick`, `safariDiagnostics` and `selectedTabURL`. Use `--require-active-tab` to require the exact URL within the original 25 seconds without selecting a tab. The controlled Safari check below uses this strict mode.
 
 #### Controlled Safari background-tab check
 

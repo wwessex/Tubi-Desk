@@ -52,6 +52,7 @@ class PostReleaseSmokeTest(GuestSmokeTest):
     def __init__(self, args, report_dir):
         super().__init__(args, report_dir)
         self.version = args.expected_tag[1:]
+        self.require_active_tab = args.require_active_tab
         self.report = {
             "expectedTag": args.expected_tag,
             "expectedURL": f"{RELEASES}/tag/{args.expected_tag}",
@@ -60,20 +61,45 @@ class PostReleaseSmokeTest(GuestSmokeTest):
         self.checkpoint = CHECKS[0]
 
     def wait_for_browser(self, expected_url, timeout=25):
-        deadline = time.monotonic() + timeout
+        started = time.monotonic()
+        deadline = started + timeout
         browser = observed_url = None
-        while time.monotonic() < deadline:
-            page = self.guest(self.share / "guest-ax-autoplay", "browser-page", check=False).splitlines()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                page = self.guest(self.share / "guest-ax-autoplay", "browser-page",
+                                  timeout=min(12, remaining)).splitlines()
+            except GuestCommandFailure as error:
+                # Safari may still be activating or have no accessible web area.
+                if error.returncode not in (4, 6):
+                    raise
+                page = []
+            except subprocess.TimeoutExpired:
+                if time.monotonic() < deadline:
+                    raise  # The transport timed out before the browser deadline.
+                break
+
+            # A poll started in time can still return too late. Only earlier
+            # observations may establish the foreground or background result.
+            received = time.monotonic()
+            if received >= deadline:
+                if len(page) == 2:
+                    self.report.setdefault("lateBrowserPages", []).append({
+                        "expectedURL": expected_url, "timeoutSeconds": timeout,
+                        "elapsedSeconds": received - started, "browser": page[0], "url": page[1],
+                    })
+                break
             if len(page) == 2:
                 browser, observed_url = page
                 if observed_url == expected_url:
-                    break
-            time.sleep(0.25)
+                    return browser, observed_url
+            time.sleep(min(0.25, deadline - received))
         return browser, observed_url
 
-    def record_safari_diagnostics(self):
+    def safari_snapshot(self):
         diagnostics = {"selectedURL": None, "expectedReleaseInAnotherTab": None}
-        self.report["safariDiagnostics"] = diagnostics
         try:
             payload = self.guest(
                 self.share / "guest-ax-autoplay", "safari-diagnostics", self.report["expectedURL"], timeout=5
@@ -84,26 +110,42 @@ class PostReleaseSmokeTest(GuestSmokeTest):
             selected_url = snapshot.get("selectedURL")
             other_tab = snapshot.get("expectedReleaseInAnotherTab")
             match_source = snapshot.get("matchSource")
-            if ((selected_url is not None and not isinstance(selected_url, str))
+            count = snapshot.get("tabCount")
+            if ((count is not None and (type(count) is not int or count < 1))
+                    or (selected_url is not None and not isinstance(selected_url, str))
                     or (other_tab is not None and not isinstance(other_tab, bool))
                     or match_source not in (None, "tabURL", "tabTitle")):
                 raise ValueError("The helper returned invalid Safari diagnostics.")
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             diagnostics["error"] = str(error)
             print(f"Safari diagnostics unavailable. {error}", flush=True)
-            return
+            return diagnostics
 
+        if count is not None:
+            diagnostics["tabCount"] = count
         diagnostics.update(selectedURL=selected_url, expectedReleaseInAnotherTab=other_tab)
         if match_source is not None:
             diagnostics["matchSource"] = match_source
-        print(f"Safari selected URL after timeout {selected_url or 'unavailable'}", flush=True)
-        if other_tab is True:
-            evidence = {"tabTitle": " by tab title", "tabURL": " by tab URL"}.get(match_source, "")
-            print(f"Expected release found in another Safari tab{evidence}.", flush=True)
-        elif other_tab is False:
-            print("No other accessible Safari tab matched the expected release.", flush=True)
-        else:
-            print("Could not inspect Safari’s other tabs for the expected release.", flush=True)
+        return diagnostics
+
+    def verify_background_tab(self, before, after):
+        # A title is only a way to locate a tab. Require a single new tab
+        # and verify its actual frontmost web area after selecting it.
+        if not (before.get("selectedURL") == after.get("selectedURL") == RELEASES
+                and before.get("expectedReleaseInAnotherTab") is False
+                and after.get("expectedReleaseInAnotherTab") is True
+                and after.get("matchSource") in ("tabURL", "tabTitle")
+                and "tabCount" in before and after.get("tabCount") == before["tabCount"] + 1):
+            return False
+        target = self.report["expectedURL"]
+        self.guest(self.share / "guest-ax-autoplay", "safari-select-release-tab", target, timeout=5)
+        browser, url = self.wait_for_browser(target, timeout=5)
+        self.report["selectedTabURL"] = url
+        require(browser == "Safari" and url == target,
+                f"Safari tab did not open {target}. Observed {url or 'no accessible page'}.")
+        self.report.update(destination="background", observedURL=url)
+        print("Verified the exact release URL after selecting a new Safari background tab.")
+        return True
 
     def run(self, archive, sha256):
         checks = self.report["checks"]
@@ -114,7 +156,7 @@ class PostReleaseSmokeTest(GuestSmokeTest):
         self.stage("prepare-update")
         self.report["guestOS"] = self.guest("/usr/bin/sw_vers", "-productVersion")
         self.guest("/usr/bin/open", RELEASES)
-        _, initial_url = self.wait_for_browser(RELEASES)
+        initial_browser, initial_url = self.wait_for_browser(RELEASES)
         require(initial_url == RELEASES,
                 "Could not verify the releases page in the guest’s default browser before testing. "
                 f"Observed {initial_url or 'no accessible page'}.")
@@ -134,6 +176,13 @@ class PostReleaseSmokeTest(GuestSmokeTest):
         checks[self.checkpoint] = "PASS"
 
         self.checkpoint = "View on GitHub"
+        before = {}
+        if initial_browser == "Safari" and not self.require_active_tab:
+            before = self.safari_snapshot()
+            self.report["safariBeforeClick"] = before
+            require(before.get("expectedReleaseInAnotherTab") is not True
+                    and before.get("selectedURL") != self.report["expectedURL"],
+                    "Close the existing Safari release tab before testing View on GitHub.")
         self.report["viewOnGitHubMethod"] = "accessibility press"
         try:
             self.press("AXButton", "View on GitHub")
@@ -153,10 +202,16 @@ class PostReleaseSmokeTest(GuestSmokeTest):
         self.report["browserWaitSeconds"] = time.monotonic() - wait_started
         self.report["browser"] = browser
         self.report["observedURL"] = url
-        if url != self.report["expectedURL"]:
-            self.record_safari_diagnostics()
-        require(url == self.report["expectedURL"],
-                f"Expected {self.report['expectedURL']} in the guest browser. Observed {url or 'no accessible page'}.")
+        if url == self.report["expectedURL"]:
+            self.report["destination"] = "foreground"
+        else:
+            after = self.safari_snapshot()
+            self.report["safariDiagnostics"] = after
+            if after.get("expectedReleaseInAnotherTab"):
+                print("Safari reported a possible release tab. Its title alone cannot verify the destination.")
+            require(browser == "Safari" and url == RELEASES and before
+                    and self.verify_background_tab(before, after),
+                    f"Expected {self.report['expectedURL']} in the guest browser. Observed {url or 'no accessible page'}.")
         checks[self.checkpoint] = "PASS"
 
 
@@ -189,6 +244,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preflight-only", action="store_true", help="Check the ZIP without using a guest")
     parser.add_argument("--json", action="store_true", help="Print a JSON report in --preflight-only mode")
+    parser.add_argument("--require-active-tab", action="store_true",
+                        help="Require the release to become active without selecting a background tab")
     parser.add_argument("--guest", type=Path, help="Executable transport required for the guest smoke test")
     parser.add_argument("--share", type=Path, help="Read-only guest mount source required for the guest smoke test")
     parser.add_argument("--guest-share", default="/Volumes/My Shared Files/QA", help="Mount path inside the guest")

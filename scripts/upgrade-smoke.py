@@ -20,7 +20,7 @@ FILMS = (
     ("Mama", "https://tubitv.com/movies/585218/mama"),
 )
 CHECKS = (
-    "Baseline fixture", "Saved titles", "Favourites", "Collections",
+    "Baseline fixture", "Candidate cold start", "Saved titles", "Favourites", "Collections",
     "Watched status on upgrade", "Watched status after relaunch", "Guest library restoration",
 )
 
@@ -116,13 +116,15 @@ class SmokeTest(GuestSmokeTest):
             require(actual.strip() == str(value), f"{title} has watched value {actual}, expected {value}.")
         require(self.status_snapshot() == expected, "Stored watched status differs from the expected values.")
 
-    def wait_for_film(self, title, title_id):
+    def wait_for_film(self, title, title_id, *, saved=False):
+        phase = "on candidate cold start" if saved else "before upgrade"
+        button = "Show" if saved else "Add to"
         last_url = "unavailable"
 
         def ready(tree):
             nonlocal last_url
             page = urlsplit(self.ax("web-url", check=False))
-            if page.hostname != "tubitv.com" or page.scheme != "https":
+            if page.netloc != "tubitv.com" or page.scheme != "https":
                 return False
             # Keep query strings and fragments out of logs and CI reports.
             last_url = f"https://tubitv.com{page.path}"
@@ -130,16 +132,40 @@ class SmokeTest(GuestSmokeTest):
                 (self.report_dir / "last-window.txt").write_text(tree + "\n", encoding="utf-8")
                 raise SmokeFailure(
                     f"Tubi displayed its internal error page while opening {title} "
-                    f"(movies/{title_id}) before upgrade."
+                    f"(movies/{title_id}) {phase}."
                 )
-            return (f"AXHeading | {title}" in tree
-                    and "AXButton | Add to Local Watchlist" in tree
-                    and f"/movies/{title_id}/" in page.path)
+            labels = {line.strip() for line in tree.splitlines()}
+            return (f"AXHeading | {title}" in labels
+                    and f"AXButton | {button} Local Watchlist" in labels
+                    and re.match(rf"^/(?:[a-z]{{2}}-[a-zA-Z]{{2}}/)?movies/{title_id}/", page.path))
 
         try:
             self.wait(ready, f"the catalogue fixture for {title} (movies/{title_id})", timeout=25)
         except SmokeFailure as error:
             raise SmokeFailure(f"{error} Last Tubi URL {last_url}") from error
+
+    def wait_for_legacy_home(self):
+        # Build 47 starts a homepage load even while Discover is visible.
+        self.sidebar()
+        self.ax("select-row", "Tubi Website")
+
+        def loaded(tree):
+            page = urlsplit(self.ax("web-url", check=False))
+            return (page.scheme == "https" and page.netloc == "tubitv.com"
+                    and page.path == "/" and "AXWebArea | Watch Free" in tree
+                    and "AXButton | Play" in tree)
+
+        self.wait(loaded, "legacy Tubi homepage and playable catalogue entries", timeout=25)
+
+    def open_film(self, title, url, *, saved):
+        self.menu("Discover")
+        self.has("AXButton | Open Link")
+        self.press("AXButton", "Open Link")
+        self.has("AXTextField | Tubi URL")
+        self.ax("set", "AXTextField", "Tubi URL", url)
+        self.press("AXButton", "Open")
+        title_id = re.search(r"/movies/(\d+)", urlsplit(url).path)[1]
+        self.wait_for_film(title, title_id, saved=saved)
 
     def seed(self):
         initial = self.records()
@@ -148,14 +174,7 @@ class SmokeTest(GuestSmokeTest):
         self.favourites_label = self.label(menu, "AXMenuItem", r"Favo[u]?rites")
         saved = set()
         for title, url in self.films:
-            self.menu("Discover")
-            self.has("AXButton | Open Link")
-            self.press("AXButton", "Open Link")
-            self.has("AXTextField | Tubi URL")
-            self.ax("set", "AXTextField", "Tubi URL", url)
-            self.press("AXButton", "Open")
-            title_id = re.search(r"/movies/(\d+)", urlsplit(url).path)[1]
-            self.wait_for_film(title, title_id)
+            self.open_film(title, url, saved=False)
             self.press("AXButton", "Add to Local Watchlist")
             self.has("AXButton | Show Local Watchlist")
             self.press("AXButton", "Show Local Watchlist")
@@ -220,16 +239,22 @@ class SmokeTest(GuestSmokeTest):
         if pass_checks:
             self.results[self.checkpoint] = "PASS"
 
-    def run(self):
+    def run(self, baseline):
         self.stage("prepare")
+        if baseline == ("1.19.2", "47"):
+            print("Waiting for the build 47 homepage before creating the fixture.", flush=True)
+            self.wait_for_legacy_home()
         before, before_watched = self.seed()
         (self.report_dir / "baseline-library.json").write_text(
             json.dumps({"records": before, "watched": before_watched}, indent=2) + "\n", encoding="utf-8"
         )
         self.results[self.checkpoint] = "PASS"
 
-        self.checkpoint = "Saved titles"
+        self.checkpoint = "Candidate cold start"
         self.stage("upgrade")
+        # No warm-up, retry or intervening library navigation on the candidate.
+        self.open_film(*self.films[0], saved=True)
+        self.results[self.checkpoint] = "PASS"
         self.check_library(before, pass_checks=False)
 
         self.checkpoint = "Watched status on upgrade"
@@ -286,7 +311,7 @@ def main():
         print(f"Upgrade smoke test from {before[0]} ({before[1]}) to {after[0]} ({after[1]})", flush=True)
         shutil.copyfile(Path(__file__).with_name("upgrade-smoke-guest.sh"), report_dir / test.remote_script.name)
         restore_needed = True
-        test.run()
+        test.run(before)
     except (RuntimeError, OSError, subprocess.SubprocessError, ValueError, KeyError, KeyboardInterrupt) as failure:
         error = str(failure) or "Interrupted"
         test.results[test.checkpoint] = "FAIL"

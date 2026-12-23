@@ -141,14 +141,11 @@ final class TubiBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         ]
     }
 
-    func prepareHome() {
-        guard currentURL == nil, requestedURL == nil, failure == nil else { return }
-        webView.setAllMediaPlaybackSuspended(true) { [weak self] in
-            Task { @MainActor in
-                guard let self, self.currentURL == nil, self.requestedURL == nil else { return }
-                self.open(TubiSite.home)
-            }
-        }
+    // Discover must not preload the homepage. Its scripts can redirect a subsequent
+    // film request to Tubi's error page while the homepage is still starting up.
+    func openWebsiteIfNeeded(resuming page: URL?) {
+        guard currentURL == nil, requestedURL == nil, !isLoading, failure == nil else { return }
+        open(page ?? TubiSite.home)
     }
 
     func open(_ url: URL, isTrailer: Bool = false) {

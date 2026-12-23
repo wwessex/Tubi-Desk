@@ -11,6 +11,46 @@ struct RetryResumeTests {
     private static let errorURL = URL(string: "https://tubitv.com/static/web500_en-US.html")!
 
     @Test(arguments: [true, false])
+    func websiteSelectionPreservesFirstExplicitNavigation(autoplay: Bool) async throws {
+        for url in [Self.filmURL, TubiSite.search("Mama")] {
+            let fixture = BrowserFixture(pages: [.film])
+            let browser = fixture.browser(autoplay: autoplay)
+            // Open Link and search start navigation before switching the sidebar.
+            browser.open(url)
+            browser.openWebsiteIfNeeded(resuming: nil)
+            try await waitForPage(in: browser, at: url)
+            browser.openWebsiteIfNeeded(resuming: Self.anotherURL)
+            #expect(fixture.requestedURLs == [url])
+            #expect(!browser.canGoBack)
+        }
+    }
+
+    @Test
+    func websiteLoadsOnlyOnDemandAndOnce() async throws {
+        for page in [nil, Self.filmURL] {
+            let fixture = BrowserFixture(pages: [.film])
+            let browser = fixture.browser(autoplay: false)
+            #expect(fixture.requestedURLs.isEmpty)
+            browser.openWebsiteIfNeeded(resuming: page)
+            browser.openWebsiteIfNeeded(resuming: nil)
+            try await waitForPage(in: browser, at: page ?? TubiSite.home)
+            #expect(fixture.requestedURLs == [page ?? TubiSite.home])
+        }
+    }
+
+    @Test
+    func websiteSelectionDoesNotReplaceFailedResume() {
+        let fixture = BrowserFixture(pages: [])
+        let browser = fixture.browser(autoplay: false)
+        let saved = PlaybackPosition(url: Self.filmURL, name: "Black Friday",
+                                     releaseYear: 2021, seconds: 25, duration: 5077)
+        browser.showResumeFailure(saved)
+        browser.openWebsiteIfNeeded(resuming: nil)
+        #expect(fixture.requestedURLs.isEmpty)
+        #expect(browser.failedResume == saved)
+    }
+
+    @Test(arguments: [true, false])
     func repeatsTheFilmRequestAndRetainsItsOffsetAndQueueOrder(autoplay: Bool) async throws {
         let fixture = BrowserFixture(pages: [.error, .error, .film])
         let browser = fixture.browser(autoplay: autoplay)

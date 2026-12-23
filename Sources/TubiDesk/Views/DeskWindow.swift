@@ -137,7 +137,6 @@ struct DeskWindow: View {
             .task {
                 prepareLibrary()
                 prepareContinueWatching()
-                if destination == .discover, resumePage == nil { browser.prepareHome() }
             }
             .task(id: CatalogueDetailsRequest(url: browser.ratingTitlePage?.url, documentRevision: browser.documentRevision)) {
                 await readCatalogueDetails()
@@ -251,10 +250,8 @@ struct DeskWindow: View {
             Task { await browser.leavePresentationForNavigation() }
         }
 
-        guard new == .website, browser.currentURL == nil, !browser.isLoading, browser.failure == nil else {
-            return
-        }
-        browser.open(resumePage ?? TubiSite.home)
+        guard new == .website else { return }
+        browser.openWebsiteIfNeeded(resuming: resumePage)
         resumePage = nil
     }
 

@@ -150,6 +150,49 @@ class UpgradeSmokePreflightTests(unittest.TestCase):
                 self.assert_rejected(baseline, candidate, f"Invalid {field}")
 
 
+class CatalogueNavigationTests(unittest.TestCase):
+    def setUp(self):
+        with patch.object(sys, "path", [str(CLI.parent), *sys.path]):
+            module = runpy.run_path(str(CLI))
+        self.failure = module["SmokeFailure"]
+        self.test = module["SmokeTest"].__new__(module["SmokeTest"])
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.test.report_dir = Path(workspace.name)
+
+    def test_internal_error_stops_before_timeout_and_saves_window(self):
+        tree = "AXHeading | Plot twist!\nAXStaticText | Internal error"
+        for path in ("/static/web500_en-US.html", "/static/web500.html"):
+            with self.subTest(path=path):
+                url = "https://tubitv.com" + path
+                replies = iter([tree, url + "?private=1#hidden"])
+                self.test.ax = lambda *args, **kwargs: next(replies)
+                with self.assertRaisesRegex(self.failure, "internal error page") as error:
+                    self.test.wait_for_film("Mama", "585218")
+                message = str(error.exception)
+                self.assertIn("before upgrade", message)
+                self.assertIn("movies/585218", message)
+                self.assertTrue(message.endswith(url))
+                self.assertEqual((self.test.report_dir / "last-window.txt").read_text(), tree + "\n")
+
+    def test_matching_film_can_be_saved_even_if_playback_is_unavailable(self):
+        tree = "AXHeading | Mama\nAXStaticText | CONTENT UNAVAILABLE\nAXButton | Add to Local Watchlist"
+        replies = iter([tree, "https://tubitv.com/movies/666643/mama?next=/movies/585218/",
+                        tree, "https://tubitv.com/movies/585218/mama"])
+        self.test.ax = lambda *args, **kwargs: next(replies)
+        with patch("time.sleep"):
+            self.test.wait_for_film("Mama", "585218")
+        self.assertIsNone(next(replies, None))
+
+    def test_timeout_reports_last_page_without_query_or_fragment(self):
+        replies = iter(["AXHeading | Browse", "https://tubitv.com/search/Mama?q=secret#hidden"])
+        self.test.ax = lambda *args, **kwargs: next(replies)
+        with patch("time.monotonic", side_effect=[0, 1, 26]), patch("time.sleep"):
+            with self.assertRaisesRegex(self.failure, "Timed out") as error:
+                self.test.wait_for_film("Mama", "585218")
+        self.assertTrue(str(error.exception).endswith("https://tubitv.com/search/Mama"))
+
+
 class UpgradeSmokeLibraryTests(unittest.TestCase):
     def test_film_row_labels_accept_optional_year_and_runtime(self):
         script = CLI.with_name("smoke_guest.py")

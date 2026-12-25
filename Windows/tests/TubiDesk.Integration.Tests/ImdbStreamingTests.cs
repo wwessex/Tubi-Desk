@@ -119,45 +119,47 @@ public sealed class ImdbStreamingTests : IDisposable
     [InlineData(false)]
     public async Task ProtectsWarmAndColdCacheAndAcceptsExactlyTenPercentDrop(bool warm)
     {
+        var cancellation = TestContext.Current.CancellationToken;
         byte[] old = Dataset(10);
         File.WriteAllBytes(Cache, old);
         var handler = new Reply(Dataset(8, "7.2"));
         using var client = new HttpClient(handler);
         var ratings = new ImdbRatings(Cache, client) { Bounds = new(MinimumDownload: 2) };
-        if (warm) await ratings.LoadAsync(default);
+        if (warm) await ratings.LoadAsync(cancellation);
         foreach (var invalid in new[] { handler.Data, Dataset(9)[..^3], Compress($"{Header}\nbad\n{Record}") })
         {
             handler.Data = invalid;
-            await Assert.ThrowsAsync<InvalidDataException>(() => ratings.RefreshAsync(true, default));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ratings.RefreshAsync(true, cancellation));
             Assert.Equal(old, File.ReadAllBytes(Cache));
             Assert.Single(directory.GetFiles());
             if (warm) Assert.Equal(8.3, ratings.Score("tt0000001"));
         }
         handler.Data = Dataset(9, "7.2");
-        await ratings.RefreshAsync(true, default);
+        await ratings.RefreshAsync(true, cancellation);
         Assert.Equal(7.2, ratings.Score("tt0000001"));
         Assert.Null(ratings.Score("tt0000010"));
         Assert.Equal(handler.Data, File.ReadAllBytes(Cache));
-        await ratings.RefreshAsync(false, default);
+        await ratings.RefreshAsync(false, cancellation);
         Assert.Equal(4, handler.Requests);
         var reopened = new ImdbRatings(Cache, client);
-        await reopened.LoadAsync(default);
+        await reopened.LoadAsync(cancellation);
         Assert.Equal(7.2, reopened.Score("tt0000001"));
     }
 
     [Fact]
     public async Task MinimumAppliesOnFirstInstallAndCorruptCacheCanRecover()
     {
+        var cancellation = TestContext.Current.CancellationToken;
         var handler = new Reply(Dataset(1));
         using var client = new HttpClient(handler);
-        await Assert.ThrowsAsync<InvalidDataException>(() => new ImdbRatings(Cache, client).RefreshAsync(true, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => new ImdbRatings(Cache, client).RefreshAsync(true, cancellation));
         Assert.Empty(directory.GetFiles());
         File.WriteAllBytes(Cache, [1, 2, 3]);
         var ratings = new ImdbRatings(Cache, client) { Bounds = new(MinimumDownload: 2) };
-        await Assert.ThrowsAsync<InvalidDataException>(() => ratings.RefreshAsync(true, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ratings.RefreshAsync(true, cancellation));
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Cache));
         handler.Data = Dataset(2);
-        await ratings.RefreshAsync(true, default);
+        await ratings.RefreshAsync(true, cancellation);
         Assert.Equal(8.3, ratings.Score("tt0000002"));
     }
 
@@ -169,6 +171,7 @@ public sealed class ImdbStreamingTests : IDisposable
     [InlineData("unknown")]
     public async Task InvalidResponseCannotReplaceCache(string kind)
     {
+        var cancellation = TestContext.Current.CancellationToken;
         byte[] old = Dataset(1);
         File.WriteAllBytes(Cache, old);
         byte[] data = Dataset(4);
@@ -186,7 +189,7 @@ public sealed class ImdbStreamingTests : IDisposable
         {
             Bounds = new(SourceBytes: kind is "oversize" or "unknown" ? data.Length - 1 : data.Length, MinimumDownload: 1)
         };
-        await Assert.ThrowsAsync<InvalidDataException>(() => ratings.RefreshAsync(true, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ratings.RefreshAsync(true, cancellation));
         Assert.Equal(old, File.ReadAllBytes(Cache));
         Assert.Single(directory.GetFiles());
     }
@@ -214,6 +217,7 @@ public sealed class ImdbStreamingTests : IDisposable
     [Fact]
     public async Task InterruptedRefreshKeepsScoresAndCanBeRetried()
     {
+        var testCancellation = TestContext.Current.CancellationToken;
         byte[] old = Dataset(2);
         File.WriteAllBytes(Cache, old);
         using var cancellation = new CancellationTokenSource();
@@ -228,12 +232,12 @@ public sealed class ImdbStreamingTests : IDisposable
         };
         using var client = new HttpClient(handler);
         var ratings = new ImdbRatings(Cache, client) { Bounds = new(MinimumDownload: 2) };
-        await ratings.LoadAsync(default);
+        await ratings.LoadAsync(testCancellation);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ratings.RefreshAsync(true, cancellation.Token));
         Assert.Equal(old, File.ReadAllBytes(Cache));
         Assert.Single(directory.GetFiles());
         Assert.Equal(8.3, ratings.Score("tt0000001"));
-        await ratings.RefreshAsync(true, default);
+        await ratings.RefreshAsync(true, testCancellation);
         Assert.Equal(7.2, ratings.Score("tt0000001"));
     }
 

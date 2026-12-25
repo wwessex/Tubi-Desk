@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using TubiDesk.Infrastructure;
 
 namespace TubiDesk.Integration.Tests;
@@ -5,7 +6,9 @@ namespace TubiDesk.Integration.Tests;
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class PublicServiceFactAttribute : FactAttribute
 {
-    public PublicServiceFactAttribute()
+    public PublicServiceFactAttribute(
+        [CallerFilePath] string? sourceFilePath = null,
+        [CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (Environment.GetEnvironmentVariable("TUBI_DESK_LIVE_PUBLIC_SMOKE") != "1")
             Skip = "Explicit opt-in is required for requests to Tubi and IMDb.";

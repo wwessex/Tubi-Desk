@@ -1,12 +1,35 @@
 [CmdletBinding()]
-param([switch]$Audit)
+param([switch]$Audit, [string]$ParityResultsDirectory)
 $ErrorActionPreference = 'Stop'
+if ($ParityResultsDirectory) {
+    if ($env:TUBI_DESK_LIVE_PUBLIC_SMOKE -eq '1') {
+        throw 'Clear TUBI_DESK_LIVE_PUBLIC_SMOKE before collecting offline parity results.'
+    }
+    $ParityResultsDirectory = [IO.Path]::GetFullPath($ParityResultsDirectory, (Get-Location).Path)
+    New-Item -ItemType Directory -Path $ParityResultsDirectory -Force | Out-Null
+    $python = if ($IsWindows) { 'python' } else { 'python3' }
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $root
 try {
-    foreach ($project in @('tests/TubiDesk.Core.Tests', 'tests/TubiDesk.Integration.Tests')) {
-        dotnet test $project --configuration Release --nologo
-        if ($LASTEXITCODE -ne 0) { throw "Tests failed for $project." }
+    foreach ($suite in 'TubiDesk.Core.Tests', 'TubiDesk.Integration.Tests') {
+        $project = "tests/$suite/$suite.csproj"
+        $testArguments = @('test', '--project', $project, '--configuration', 'Release', '--nologo')
+        if ($ParityResultsDirectory) {
+            $results = (New-Item -ItemType Directory -Path (Join-Path $ParityResultsDirectory $suite)).FullName
+            $discovery = Join-Path $results 'discovery.txt'
+            $testArguments += @('--no-ansi', '--environment', 'XUNIT_PRINT_MAX_STRING_LENGTH=0')
+            & dotnet @testArguments --list-tests | Tee-Object -FilePath $discovery
+            if ($LASTEXITCODE -ne 0) { throw "Test discovery failed for $suite." }
+            $testArguments += @('--no-build', '--results-directory', $results, '--',
+                '--report-trx', '--report-trx-filename', 'tests.trx')
+        }
+        & dotnet @testArguments
+        if ($LASTEXITCODE -ne 0) { throw "Tests failed for $suite." }
+        if ($ParityResultsDirectory) {
+            & $python scripts/verify-test-parity.py $suite $discovery (Join-Path $results 'tests.trx')
+            if ($LASTEXITCODE -ne 0) { throw "Test parity failed for $suite." }
+        }
     }
     if ($Audit) {
         dotnet package list --project TubiDesk.Windows.sln --include-transitive --vulnerable --format json > audit.json

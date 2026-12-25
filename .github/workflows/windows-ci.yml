@@ -41,8 +41,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Verify runner toolchain
         shell: pwsh
+        working-directory: Windows
         run: |
-          dotnet --info
+          $dotnetInfo = dotnet --info
+          $dotnetInfo
+          if ($LASTEXITCODE -ne 0 -or -not ($dotnetInfo -match '^\s*Architecture:\s+${{ matrix.architecture }}\s*$')) {
+            throw 'The .NET host must match the runner architecture.'
+          }
           $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
           if (!(Test-Path (Join-Path $kits '10.0.26100.0'))) {
             throw 'Windows SDK 26100 is required on the runner.'
@@ -51,9 +56,16 @@ jobs:
         run: python Windows/scripts/validate-resources.py
       - name: Test playback bridge fixtures
         run: node --test Windows/tests/browser.test.cjs
-      - name: Run offline .NET tests and dependency audit
+      - name: Run offline .NET tests, check parity and audit dependencies
         shell: pwsh
-        run: ./Windows/scripts/test.ps1 -Audit
+        run: ./Windows/scripts/test.ps1 -Audit -ParityResultsDirectory "$env:RUNNER_TEMP/tubi-windows-tests"
+      - name: Upload test discovery and TRX results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Tubi-Desk-Windows-${{ matrix.architecture }}-tests
+          path: ${{ runner.temp }}/tubi-windows-tests
+          if-no-files-found: warn
       - name: Build and inspect the unsigned MSIX
         shell: pwsh
         run: ./Windows/scripts/package.ps1 -Architecture '${{ matrix.architecture }}'

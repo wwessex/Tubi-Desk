@@ -4,13 +4,22 @@
 
 Run `Windows/scripts/test.ps1 -Audit` from PowerShell. The .NET suites exercise route validation, Smart Watchlist and Quick Open, picking, library persistence, collections and views, queue and diary undo, progress and settings persistence, metadata, ratings, update selection, malformed imports and merge behaviour. Node fixtures exercise timeline identity, ambiguous streams and the autoplay retry. The resource validator checks key coverage and format fields for the five locales.
 
+The .NET 10 test projects use xUnit v3 with Microsoft.Testing.Platform. To reproduce the CI parity checks from the repository root, run this on a native Windows x64 or ARM64 runner with the live checks disabled.
+
+```powershell
+$results = Join-Path ([IO.Path]::GetTempPath()) "tubi-windows-tests-$([guid]::NewGuid())"
+./Windows/scripts/test.ps1 -Audit -ParityResultsDirectory $results
+```
+
+Both CI jobs upload a discovery listing and a TRX report per suite. The check compares discovered case names with the MTP results and checks per-method row counts and outcomes against the [VSTest reference inventory](../../Windows/tests/vstest-parity-baseline.json). The reference records 48 Core passes and 78 Integration passes, with the two live Integration checks skipped. Keep the inventory in step with intentional test additions, removals or skip changes.
+
 The files under `Shared/TestFixtures/Library` contain fictional catalogue entries. The Swift tests generate v2 and v3 through the production Swift encoder. The v1 fixture uses the v2 body with the queue field removed. The .NET tests consume all three versions, and Swift reads the v3 file emitted by .NET.
 
 To repeat the live codec exchange from a Mac, use a temporary output path.
 
 ```bash
 export TUBI_DESK_WINDOWS_BACKUP_OUTPUT="$(mktemp -t tubi-backup)"
-dotnet test Windows/tests/TubiDesk.Core.Tests
+(cd Windows && dotnet test --project tests/TubiDesk.Core.Tests/TubiDesk.Core.Tests.csproj)
 /usr/bin/swift test --filter SharedBackupFixturesTests
 rm "$TUBI_DESK_WINDOWS_BACKUP_OUTPUT"
 unset TUBI_DESK_WINDOWS_BACKUP_OUTPUT
@@ -18,7 +27,7 @@ unset TUBI_DESK_WINDOWS_BACKUP_OUTPUT
 
 ## Public service checks
 
-Use `TUBI_DESK_LIVE_PUBLIC_SMOKE=1` with `dotnet test Windows/tests/TubiDesk.Integration.Tests --filter Category=Live` to check the public Tubi directory and download and reopen the IMDb dataset. These requests use the current network region and a temporary directory. Account, media, protected playback and optional TMDB credentials are checked separately on Windows.
+Set `TUBI_DESK_LIVE_PUBLIC_SMOKE=1` and run `dotnet test --project tests/TubiDesk.Integration.Tests/TubiDesk.Integration.Tests.csproj -- --filter-trait "Category=Live"` from `Windows/` to check the public Tubi directory and download and reopen the IMDb dataset. These requests use the current network region and a temporary directory. Account, media, protected playback and optional TMDB credentials are checked separately on Windows.
 
 ## Windows desktop checks
 

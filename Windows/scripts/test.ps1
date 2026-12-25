@@ -10,15 +10,22 @@ if ($ParityResultsDirectory) {
     $python = if ($IsWindows) { 'python' } else { 'python3' }
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$previousNoLogo = $env:DOTNET_NOLOGO
+$previousPrintMaxStringLength = $env:XUNIT_PRINT_MAX_STRING_LENGTH
 Push-Location $root
 try {
+    # SDK 10.0.100 needs these settings in the inherited environment for MTP.
+    $env:DOTNET_NOLOGO = '1'
+    if ($ParityResultsDirectory) {
+        $env:XUNIT_PRINT_MAX_STRING_LENGTH = '0'
+    }
     foreach ($suite in 'TubiDesk.Core.Tests', 'TubiDesk.Integration.Tests') {
         $project = "tests/$suite/$suite.csproj"
-        $testArguments = @('test', '--project', $project, '--configuration', 'Release', '--nologo')
+        $testArguments = @('test', '--project', $project, '--configuration', 'Release')
         if ($ParityResultsDirectory) {
             $results = (New-Item -ItemType Directory -Path (Join-Path $ParityResultsDirectory $suite)).FullName
             $discovery = Join-Path $results 'discovery.txt'
-            $testArguments += @('--no-ansi', '--environment', 'XUNIT_PRINT_MAX_STRING_LENGTH=0')
+            $testArguments += '--no-ansi'
             & dotnet @testArguments --list-tests | Tee-Object -FilePath $discovery
             if ($LASTEXITCODE -ne 0) { throw "Test discovery failed for $suite." }
             $testArguments += @('--no-build', '--results-directory', $results, '--',
@@ -48,4 +55,8 @@ try {
         }
     }
 }
-finally { Pop-Location }
+finally {
+    $env:DOTNET_NOLOGO = $previousNoLogo
+    $env:XUNIT_PRINT_MAX_STRING_LENGTH = $previousPrintMaxStringLength
+    Pop-Location
+}

@@ -11,7 +11,9 @@ $results = Join-Path ([IO.Path]::GetTempPath()) "tubi-windows-tests-$([guid]::Ne
 ./Windows/scripts/test.ps1 -Audit -ParityResultsDirectory $results
 ```
 
-Both CI jobs upload a discovery listing and a TRX report per suite. The check compares discovered case names with the MTP results and checks per-method row counts and outcomes against the [VSTest reference inventory](../../Windows/tests/vstest-parity-baseline.json). The reference records 48 Core passes and 78 Integration passes, with the two live Integration checks skipped. Keep the inventory in step with intentional test additions, removals or skip changes.
+Both CI jobs check the full names and outcomes of individual cases, including every theory row, against the [test case inventory](../../Windows/tests/test-parity-baseline.json). A separate job compares the uploaded x64 and ARM64 discovery listings and TRX reports after both test jobs pass.
+
+The inventory uses full case names from matching Windows MTP runs. Its method counts and outcomes were verified against the original VSTest baseline, with 48 Core passes, 78 Integration passes and two live Integration checks skipped. Update the inventory when intentionally adding, removing or changing a case or its expected outcome.
 
 The files under `Shared/TestFixtures/Library` contain fictional catalogue entries. The Swift tests generate v2 and v3 through the production Swift encoder. The v1 fixture uses the v2 body with the queue field removed. The .NET tests consume all three versions, and Swift reads the v3 file emitted by .NET.
 

@@ -21,8 +21,27 @@ struct PlayerPresentationTests {
         #expect(context.exception == nil)
     }
 
-    @Test
-    func fullScreenHidesPagePanelsAndPreservesThePlayerAndItsControls() async throws {
+    enum PlayerShell: CaseIterable {
+        case macOS, windows
+
+        @MainActor
+        func script() throws -> WKUserScript {
+            switch self {
+            case .macOS:
+                return TubiPlayerPresentation.script
+            case .windows:
+                let scriptURL = URL(fileURLWithPath: #filePath)
+                    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                    .appending(path: "Windows/src/TubiDesk.Windows/Browser/Presentation.js")
+                let source = try String(contentsOf: scriptURL, encoding: .utf8)
+                return WKUserScript(source: "globalThis.presentWindowsPlayer = \(source);",
+                                    injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient)
+            }
+        }
+    }
+
+    @Test(arguments: PlayerShell.allCases)
+    func theatreHidesPagePanelsAndPreservesThePlayerAndItsControls(shell: PlayerShell) async throws {
         let view = try await loadPlayer("""
             <!doctype html><title>Player presentation fixture</title>
             <nav id="site-nav"><svg data-test-id="icons-menu"></svg>Site navigation</nav>
@@ -38,21 +57,24 @@ struct PlayerPresentationTests {
                 <button>Details</button>
               </aside>
             </main>
-            """)
+            """, script: shell.script())
 
+        let isWindows = shell == .windows
         for (mode, siteNavVisible, detailsVisible) in [
-            ("browsing", true, true), ("fullScreen", false, false),
-            ("browsing", true, true), ("theatre", true, true),
-            ("fullScreen", false, false), ("theatre", true, true),
-            ("floating", false, true), ("browsing", true, true)
+            ("browsing", true, true), ("fullScreen", isWindows, isWindows),
+            ("browsing", true, true), ("theatre", false, false),
+            ("fullScreen", isWindows, isWindows), ("theatre", false, false),
+            ("floating", isWindows, true), ("browsing", true, true),
+            ("theatre", false, false), ("browsing", true, true),
         ] {
             let result = try await view.callAsyncJavaScript("""
                 const visible = element => element.getClientRects().length > 0 &&
                     getComputedStyle(element).visibility === "visible";
                 const video = document.querySelector("video");
-                if (!tubiDeskPresentation.expand(mode)) return null;
+                const present = globalThis.presentWindowsPlayer ?? tubiDeskPresentation.expand;
+                if (!present(windows ? mode.toLowerCase() : mode)) return null;
 
-                // Page content can be mounted after the user enters full screen.
+                // The site may mount another panel after the player is expanded.
                 const panel = document.createElement("aside");
                 panel.textContent = "Recommendations";
                 document.body.append(panel);
@@ -62,7 +84,7 @@ struct PlayerPresentationTests {
                 ];
                 panel.remove();
                 return visibility;
-                """, arguments: ["mode": mode], in: nil, contentWorld: .defaultClient)
+                """, arguments: ["mode": mode, "windows": isWindows], in: nil, contentWorld: .defaultClient)
             #expect(result as? [Bool] == [siteNavVisible, detailsVisible, true, true, true, detailsVisible], "Layout: \(mode)")
         }
     }
@@ -292,16 +314,16 @@ struct PlayerPresentationTests {
         }
     }
 
-    private func loadPlayer(_ html: String) async throws -> WKWebView {
+    private func loadPlayer(_ html: String, script: WKUserScript = TubiPlayerPresentation.script) async throws -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.userContentController.addUserScript(TubiPlayerPresentation.script)
+        configuration.userContentController.addUserScript(script)
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 960, height: 580), configuration: configuration)
         view.loadHTMLString(html, baseURL: URL(string: "https://tubitv.com/movies/1/fixture"))
 
         for _ in 0..<60 {
             let loaded = try? await view.evaluateJavaScript(
-                "document.readyState === 'complete' && Boolean(globalThis.tubiDeskPresentation && document.querySelector('video')?.clientWidth)",
+                "document.readyState === 'complete' && Boolean(document.querySelector('video')?.clientWidth)",
                 in: nil, contentWorld: .defaultClient
             ) as? Bool
             if loaded == true { return view }

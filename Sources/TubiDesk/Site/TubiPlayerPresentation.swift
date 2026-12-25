@@ -249,7 +249,7 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
             style.textContent = `
                 html[data-tubi-desk-expanded] { overflow: hidden !important; background: #000 !important; }
                 /* Hide page branches beside the player while keeping its ancestors and controls in place. */
-                html[data-tubi-desk-expanded="fullScreen"]
+                html:is([data-tubi-desk-expanded="theatre"], [data-tubi-desk-expanded="fullScreen"])
                     :is(body, body :has([data-tubi-desk-stage])) > :not([data-tubi-desk-stage], :has([data-tubi-desk-stage])) {
                     display: none !important;
                 }

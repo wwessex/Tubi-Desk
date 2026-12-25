@@ -13,10 +13,15 @@
     const stage = video?.closest("section");
     if (!stage || !stage.parentElement) return false;
 
-    stage.setAttribute(marker, "");
+    stage.setAttribute(marker, mode);
     const style = document.createElement("style");
     style.id = "tubi-desk-stage-style";
     style.textContent = `
+        /* Hide branches outside the theatre stage while it is present. */
+        :is(body, body *):has([data-tubi-desk-stage="theatre"])
+            > :not([data-tubi-desk-stage], :has([data-tubi-desk-stage])) {
+            display: none !important;
+        }
         [data-tubi-desk-stage] {
             position: fixed !important; inset: 0 !important;
             width: 100vw !important; height: 100vh !important;

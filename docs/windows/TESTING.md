@@ -29,6 +29,13 @@ On each architecture, build on an isolated Windows 11 desktop. Run the build in 
 powershell.exe -NoProfile -Sta -File ./Windows/tests/TubiDesk.UI.Tests/Smoke.ps1 -Executable '<debug executable path>' -IsolatedDesktop
 ```
 
+Run the compact caption drawer regression with an unpackaged Windows build in the named isolated guest. The test supplies a compact WebView2 fixture, enters Theatre Mode and sends a desktop pointer click to the drawer's close button. It verifies that the drawer closes and Theatre Mode stays active. The runner restores the guest's portable profile on exit.
+
+```powershell
+powershell.exe -NoProfile -Sta -ExecutionPolicy RemoteSigned -File ./Windows/tests/TubiDesk.UI.Tests/TheatreCaptionSmoke.ps1 `
+    -Executable '<portable executable path>' -GuestComputerName TUBI-X64 -IsolatedDesktop
+```
+
 Use the same desktop for the MSIX check, with a disposable Windows user and two signed packages for its native architecture. The packages need the same identity and publisher and increasing manifest versions. Windows must already trust the signing certificate. The script installs the baseline and opens a fixture, applies the newer package, checks the library, settings and playback-position files, then opens the upgraded app to verify the accessible fixture again. It removes the test registration at the end.
 
 ```powershell

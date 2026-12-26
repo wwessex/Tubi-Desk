@@ -342,3 +342,18 @@ The committed `TheatreCaptionSmoke.ps1` runner loaded its synthetic WebView2 fix
 The separate native Release control build omitted only the **Restore Window** row assignment. The runner sent the click at 624 × 376 CSS pixels and timed out waiting for the drawer to close. The final state at 624 × 512 CSS pixels showed the drawer still open, zero trusted closes, and Theatre Mode still active. The earlier v1.19.4 ARM64 ZIP stopped during setup when UI Automation could not find **Open Tubi Link…**, so that run did not reach the drawer assertion. Both runs restored the guest profile. See `evidence/control.log` and `evidence/pre-fix-zip.log`.
 
 This run used the fixture. Live episode playback is covered in the 25 December QA entry above. The ARM64 guest was shut down after testing. The local evidence is under `dist/theatre-caption-regression-arm64.NLQQflTl/` in the Theatre Mode worktree.
+
+## Compact caption drawer regression with viewport settling, 26 December 2026
+
+The updated runner waits for the open drawer's compact Theatre Mode viewport and close button position to stay unchanged for one second before sending the desktop click. A viewport resize restarts the wait, including when the viewport returns to the same dimensions between samples. The fixture verifies that the trusted click closes the drawer and leaves Theatre Mode active.
+
+| Isolated Windows 11 26H2 guest | Fixed build | Result |
+| --- | --- | --- |
+| ARM64, QEMU hardware virtualisation, build 26300.9457 | Native unpackaged `win-arm64` Release from `2ccbd6a` with the updated runner and fixture | **Pass.** The viewport settled at 624 × 468 CSS pixels. The drawer closed, Theatre Mode stayed active and the guest profile was restored. |
+| x64, QEMU software emulation, build 26300.9457 | Checksum-verified staged `8a6b41a` Release ZIP with the updated runner and fixture | **Pass.** The viewport settled at 624 × 556 CSS pixels. The drawer closed, Theatre Mode stayed active and the guest profile was restored. |
+
+A separate timing check in the x64 guest used simulated fixture samples. In each case the runner waited another full second after an intervening resize with unchanged final dimensions, a change in the close button's position, or the drawer closing and reopening.
+
+The pre-fix x64 ZIP reached the stable viewport at 624 × 600 CSS pixels. The same click exited Theatre Mode, so the updated regression failed as expected. Its guest profile was restored.
+
+These runs used the synthetic fixture. The local logs are under `dist/theatre-caption-settled.Ccz7Pktz/` in the Theatre Mode worktree. See `arm64/evidence/fixed.log`, `x64/evidence/fixed.log`, `x64/evidence/baseline.log` and `x64/evidence/status.txt`.

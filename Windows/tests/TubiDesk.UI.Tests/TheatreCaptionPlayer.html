@@ -24,6 +24,8 @@
     const drawer = document.querySelector('#drawer');
     const close = document.querySelector('#close');
     let trustedCloses = 0;
+    let viewportRevision = 0;
+    window.addEventListener('resize', () => { viewportRevision++; });
     captions.addEventListener('click', () => { drawer.hidden = false; });
     close.addEventListener('click', event => {
         if (event.isTrusted) trustedCloses++;
@@ -37,6 +39,7 @@
             trustedCloses,
             width: innerWidth,
             height: innerHeight,
+            viewportRevision,
             closeFromRight: (innerWidth - closeBounds.left - closeBounds.width / 2) * devicePixelRatio,
             closeFromBottom: (innerHeight - closeBounds.top - closeBounds.height / 2) * devicePixelRatio
         };

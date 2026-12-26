@@ -29,7 +29,9 @@ On each architecture, build on an isolated Windows 11 desktop. Run the build in 
 powershell.exe -NoProfile -Sta -File ./Windows/tests/TubiDesk.UI.Tests/Smoke.ps1 -Executable '<debug executable path>' -IsolatedDesktop
 ```
 
-Run the compact caption drawer regression with an unpackaged Windows build in the named isolated guest. The test supplies a compact WebView2 fixture, enters Theatre Mode and sends a desktop pointer click to the drawer's close button. It verifies that the drawer closes and Theatre Mode stays active. The runner restores the guest's portable profile on exit.
+Run the compact caption drawer regression with an unpackaged Windows build in the named isolated guest. The test supplies a compact WebView2 fixture and enters Theatre Mode. It waits for the open drawer's viewport and close button position to stay unchanged for one second, then sends a desktop pointer click. It verifies that the drawer closes and Theatre Mode stays active. The runner restores the guest's portable profile on exit.
+
+Use `TUBI-X64` for the x64 QA guest or `TUBI-ARM64` for the ARM64 QA guest.
 
 ```powershell
 powershell.exe -NoProfile -Sta -ExecutionPolicy RemoteSigned -File ./Windows/tests/TubiDesk.UI.Tests/TheatreCaptionSmoke.ps1 `

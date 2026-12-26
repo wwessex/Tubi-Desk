@@ -12,8 +12,10 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'PostReleaseSupport.ps1')
 
 function Wait-TubiCaptionFixture($Browser, $Application, [scriptblock]$Condition, [string]$Failure,
-                                [int]$TimeoutSeconds = 45) {
-    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+                                [int]$TimeoutSeconds = 45, [int]$StableGeometryMilliseconds = 0) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $previousGeometry = $null
+    $stableSince = 0
     do {
         if ($Application.HasExited) { throw 'Tubi Desk exited during the caption fixture.' }
         $sample = Invoke-TubiSmokeBrowser $Browser 'Runtime.evaluate' @{
@@ -22,9 +24,23 @@ function Wait-TubiCaptionFixture($Browser, $Application, [scriptblock]$Condition
         }
         if ($sample.exceptionDetails) { throw 'WebView2 could not read the caption fixture.' }
         $page = $sample.result.value
-        if ($page.url -ceq $address -and $page.fixture -and (& $Condition $page.fixture)) { return $page.fixture }
+        $state = $page.fixture
+        if ($page.url -ceq $address -and $state -and (& $Condition $state)) {
+            if (!$StableGeometryMilliseconds) { return $state }
+            $geometry = '{0},{1},{2},{3},{4}' -f $state.viewportRevision, $state.width, $state.height,
+                $state.closeFromRight, $state.closeFromBottom
+            $now = $timer.ElapsedMilliseconds
+            if ($geometry -cne $previousGeometry) {
+                $previousGeometry = $geometry
+                $stableSince = $now
+            } elseif ($now - $stableSince -ge $StableGeometryMilliseconds) {
+                return $state
+            }
+        } else {
+            $previousGeometry = $null
+        }
         Start-Sleep -Milliseconds 200
-    } while ([DateTime]::UtcNow -lt $deadline)
+    } while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds)
     throw "$Failure Last browser state: $($page | ConvertTo-Json -Compress)"
 }
 
@@ -165,11 +181,16 @@ try {
             $null = Invoke-TubiSmokeBrowser $browser 'Runtime.evaluate' @{
                 expression = "document.querySelector('#captions').click()"
             }
+            $settleMilliseconds = 1000
             $opened = Wait-TubiCaptionFixture $browser $application {
-                param($state) $state.theatre -and $state.drawerOpen -and $state.trustedCloses -eq 0
-            } 'The compact caption drawer did not open.'
+                param($state)
+                $state.theatre -and $state.drawerOpen -and $state.trustedCloses -eq 0 `
+                    -and $state.width -le 720 -and $state.height -gt $browsing.height
+            } 'The open caption drawer did not settle in the compact Theatre Mode viewport.' `
+                -StableGeometryMilliseconds $settleMilliseconds
             # The Theatre WebView fills the bottom-right of the client area. Send the click
             # through the desktop so the native Restore Window button can intercept it.
+            Write-Host "Theatre Mode viewport and close button stayed stable for at least $settleMilliseconds ms."
             Write-Host "Clicking the compact caption drawer close button at $($opened.width) x $($opened.height) CSS pixels."
             [TubiCaptionPointer]::ClickFromBottomRight($application.MainWindowHandle,
                 $opened.closeFromRight, $opened.closeFromBottom)

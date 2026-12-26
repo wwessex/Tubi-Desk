@@ -332,3 +332,13 @@ The 1.19.3 Windows x64 Release ZIP built directly from `8a6b41a` is staged under
 | Playback continuity | The playhead advanced from 23.849 s to 28.743 s on wide entry, from 89.531 s to 91.880 s on wide exit, and from 160.062 s to 162.802 s on compact exit. The total video frame count rose each time. Samples showed the same episode and document across each transition, with no pause or seek reported. |
 
 Frame drops occurred under emulation. The largest gap in the transition samples was 5.8 seconds on wide entry. Host audio pass-through was disabled. Physical x64 playback remains pending. The local report, screenshots and playback measurements are under `dist/guest-theatre-x64-release.vJPjg0hu/` in the Theatre Mode worktree. See `VERIFICATION.md`.
+
+## Windows ARM64 compact caption drawer regression, 26 December 2026
+
+**Pass in the isolated QEMU ARM64 guest.** The guest ran Windows 11 26H2 (26300.9457) at 800 × 600 on a disposable disk overlay. The test used an unpackaged native `win-arm64` Release build from `2ccbd6a`, built in the guest with .NET SDK 10.0.402. Its Theatre Mode and caption menu code matches `8a6b41a`.
+
+The committed `TheatreCaptionSmoke.ps1` runner loaded its synthetic WebView2 fixture at 624 × 468 CSS pixels in Theatre Mode. A desktop pointer click closed the compact caption drawer, the fixture registered one trusted close, and Theatre Mode stayed active. The runner exited successfully and restored the guest profile. See `evidence/fixed.log` and `evidence/native-build.json`.
+
+The separate native Release control build omitted only the **Restore Window** row assignment. The runner sent the click at 624 × 376 CSS pixels and timed out waiting for the drawer to close. The final state at 624 × 512 CSS pixels showed the drawer still open, zero trusted closes, and Theatre Mode still active. The earlier v1.19.4 ARM64 ZIP stopped during setup when UI Automation could not find **Open Tubi Link…**, so that run did not reach the drawer assertion. Both runs restored the guest profile. See `evidence/control.log` and `evidence/pre-fix-zip.log`.
+
+This run used the fixture. Live episode playback is covered in the 25 December QA entry above. The ARM64 guest was shut down after testing. The local evidence is under `dist/theatre-caption-regression-arm64.NLQQflTl/` in the Theatre Mode worktree.

@@ -125,6 +125,7 @@ public sealed class SeriesResolverTests
     [InlineData("missing-successor")]
     public async Task ResolvesTheCapturedCatalogueWithoutChangingProgress(string fixture)
     {
+        var cancellation = TestContext.Current.CancellationToken;
         using var captures = LoadFixture(fixture);
         foreach (var capture in captures.RootElement.GetProperty("observations").EnumerateArray())
         {
@@ -137,7 +138,7 @@ public sealed class SeriesResolverTests
             using var handler = new CatalogueHandler(observation);
             using var client = new HttpClient(handler);
             var lookup = new PublicTitleLookup(client);
-            var details = await lookup.LoadAsync(page, CancellationToken.None);
+            var details = await lookup.LoadAsync(page, cancellation);
             Assert.Equal(String(anchor, "series_id"), details?.Episode?.SeriesId);
 
             var directory = Directory.CreateTempSubdirectory("tubi-series-");
@@ -146,11 +147,11 @@ public sealed class SeriesResolverTests
                 var file = Path.Combine(directory.FullName, "progress.json");
                 var position = new PlaybackPosition(page.Url, page.DefaultName, null, 48, 1200, details!.Episode);
                 var store = new PlaybackStore(file);
-                await store.RecordAsync(position, true, CancellationToken.None);
-                byte[] before = await File.ReadAllBytesAsync(file);
+                await store.RecordAsync(position, true, cancellation);
+                byte[] before = await File.ReadAllBytesAsync(file, cancellation);
 
                 handler.Requested.Clear();
-                var result = await lookup.NextEpisodeAsync(page, Url(series), CancellationToken.None);
+                var result = await lookup.NextEpisodeAsync(page, Url(series), cancellation);
                 Assert.Equal(target is null ? null : Url(target), result?.Url);
                 if (target is not null)
                 {
@@ -167,12 +168,12 @@ public sealed class SeriesResolverTests
                     // The parent listing can be unavailable even while the anchor retains a usable page.
                     handler.Requested.Clear();
                     handler.AllowUnavailableAnchor = true;
-                    Assert.Null(await lookup.NextEpisodeAsync(page, Url(series), CancellationToken.None));
+                    Assert.Null(await lookup.NextEpisodeAsync(page, Url(series), cancellation));
                     Assert.Equal([String(anchor, "canonical_path"), series], handler.Requested);
                 }
-                Assert.Equal(before, await File.ReadAllBytesAsync(file));
+                Assert.Equal(before, await File.ReadAllBytesAsync(file, cancellation));
                 var reopened = new PlaybackStore(file);
-                await reopened.LoadAsync(CancellationToken.None);
+                await reopened.LoadAsync(cancellation);
                 Assert.Equal(position, reopened.Find(page.Id));
             }
             finally { directory.Delete(recursive: true); }

@@ -21,8 +21,11 @@ The `verify` mode builds and checks for the executable. Use the default mode onl
 Install or use the .NET 10 SDK. The library, backup and infrastructure projects can be built and tested from macOS. Run the native macOS suite with `make test` using the Swift toolchain bundled with Xcode.
 
 ```bash
-dotnet test Windows/tests/TubiDesk.Core.Tests
-dotnet test Windows/tests/TubiDesk.Integration.Tests
+(
+  cd Windows
+  dotnet test --project tests/TubiDesk.Core.Tests/TubiDesk.Core.Tests.csproj
+  dotnet test --project tests/TubiDesk.Integration.Tests/TubiDesk.Integration.Tests.csproj
+)
 node --test Windows/tests/browser.test.cjs
 python3 Windows/scripts/validate-resources.py
 ```

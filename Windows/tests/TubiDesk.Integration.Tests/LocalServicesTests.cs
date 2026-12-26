@@ -244,7 +244,9 @@ public sealed class LocalServicesTests : IDisposable
     {
         using var compressed = new MemoryStream();
         await using (var gzip = new GZipStream(compressed, CompressionMode.Compress, leaveOpen: true))
-            await gzip.WriteAsync(Encoding.UTF8.GetBytes("tconst\taverageRating\tnumVotes\ntt0123456\t8.3\t900\ntt0123457\t6.2\t0\n"));
+            await gzip.WriteAsync(
+                Encoding.UTF8.GetBytes("tconst\taverageRating\tnumVotes\ntt0123456\t8.3\t900\ntt0123457\t6.2\t0\n"),
+                Xunit.TestContext.Current.CancellationToken);
         compressed.Position = 0;
         var rating = Assert.Single(await ImdbRatings.ReadAsync(compressed, TestContext()));
         Assert.Equal(123456, rating.Key);

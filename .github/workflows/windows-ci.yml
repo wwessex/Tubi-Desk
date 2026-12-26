@@ -41,8 +41,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Verify runner toolchain
         shell: pwsh
+        working-directory: Windows
         run: |
-          dotnet --info
+          $dotnetInfo = dotnet --info
+          $dotnetInfo
+          if ($LASTEXITCODE -ne 0 -or -not ($dotnetInfo -match '^\s*Architecture:\s+${{ matrix.architecture }}\s*$')) {
+            throw 'The .NET host must match the runner architecture.'
+          }
           $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
           if (!(Test-Path (Join-Path $kits '10.0.26100.0'))) {
             throw 'Windows SDK 26100 is required on the runner.'
@@ -51,9 +56,16 @@ jobs:
         run: python Windows/scripts/validate-resources.py
       - name: Test playback bridge fixtures
         run: node --test Windows/tests/browser.test.cjs
-      - name: Run offline .NET tests and dependency audit
+      - name: Run offline .NET tests, check parity and audit dependencies
         shell: pwsh
-        run: ./Windows/scripts/test.ps1 -Audit
+        run: ./Windows/scripts/test.ps1 -Audit -ParityResultsDirectory "$env:RUNNER_TEMP/tubi-windows-tests"
+      - name: Upload test discovery and TRX results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Tubi-Desk-Windows-${{ matrix.architecture }}-tests
+          path: ${{ runner.temp }}/tubi-windows-tests
+          if-no-files-found: warn
       - name: Build and inspect the unsigned MSIX
         shell: pwsh
         run: ./Windows/scripts/package.ps1 -Architecture '${{ matrix.architecture }}'
@@ -70,6 +82,28 @@ jobs:
             Windows/artifacts/${{ matrix.architecture }}/*.msix
             Windows/artifacts/${{ matrix.architecture }}/*.sha256
           if-no-files-found: error
+
+  windows-test-parity:
+    name: Compare Windows test cases
+    needs: windows
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Test the parity verifier
+        run: python3 -B -m unittest discover -s Windows/tests -p test_verify_test_parity.py
+      - name: Download Windows test reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Tubi-Desk-Windows-*-tests
+          path: ${{ runner.temp }}/tubi-windows-tests
+      - name: Compare x64 and ARM64 test cases and outcomes
+        shell: bash
+        run: |
+          for suite in TubiDesk.Core.Tests TubiDesk.Integration.Tests; do
+            x64="$RUNNER_TEMP/tubi-windows-tests/Tubi-Desk-Windows-x64-tests/$suite"
+            arm64="$RUNNER_TEMP/tubi-windows-tests/Tubi-Desk-Windows-arm64-tests/$suite"
+            python3 Windows/scripts/verify-test-parity.py "$suite" "$x64/discovery.txt" "$x64/tests.trx" --compare-with "$arm64"
+          done
 
   swift-contract:
     name: Swift backup contract

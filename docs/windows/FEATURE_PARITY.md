@@ -313,3 +313,22 @@ The isolated QEMU x64 guest ran Windows 11 26H2 (26300.9457) at 1280 × 800. The
 The episode and document stayed the same across both transitions. The WebView2 samples reported no pause or seek during either transition. The emulated renderer dropped frames, and the exit samples had a 14-second gap. These results confirm playback position advanced across each change. Frame pacing on physical x64 hardware and the final distribution packages remain to be verified. Host audio pass-through was disabled.
 
 The local report, screenshots and WebView2 samples are under `dist/guest-theatre-x64.MYHDQ7/` in the Theatre Mode worktree. See `VERIFICATION.md`.
+
+### Physical Windows x64 release candidate
+
+**Physical playback not run (26 December 2026).** No accessible physical Windows x64 QA session was available for the staged `8a6b41a` ZIP. The overlay, English caption menu and playback continuity on entry and exit remain pending on physical hardware.
+
+The 1.19.3 Windows x64 Release ZIP built directly from `8a6b41a` is staged under `~/.codex/tubi-desk-releases/v1.19.3-theatre-8a6b41a.BXrTUUxA/`. Package preflight reconfirmed its SHA-256 (`995a52c6b45d8d6a138f2f99040a986d232926a13fba6b8f6862ee7f516c9e01`), ZIP integrity and AMD64 binaries. Its presentation script matches the commit, and the compiled presenter includes the caption-menu layout fix. See `PHYSICAL-QA.md` in the staging directory for the package, checksum and the *Dogsitter: The Beginning* playback steps. The two earlier v1.19.4 x64 ZIPs bundled the presentation script from before this fix.
+
+## Staged Windows x64 Release ZIP in the VM, 26 December 2026
+
+**Pass in the isolated QEMU x64 guest.** The Windows 11 26H2 guest (26300.9457, WebView2 159.0.4402.55 installed, 1280 × 800 desktop) verified the staged `8a6b41a` ZIP's SHA-256 before extracting and launching it in a disposable, signed-out profile. The extracted Release assembly and presentation script matched the staged package. [Jiya Kapur Films S01:E03, *Dogsitter: The Beginning*](https://tubitv.com/tv-shows/200439383/s01-e03-dogsitter-the-beginning-horror-short-film)
+
+| Check | VM result |
+| --- | --- |
+| Overlay | Site navigation, episode details and tabs disappeared on Theatre Mode entry and returned on exit. |
+| Player and English captions | Pause held at 31.020 s, and Play resumed. The wide menu accepted **English** and closed from the captions button. English cues rendered in Theatre Mode around 01:27 and again in the restored browsing layout around 03:05. |
+| Compact caption drawer | At a 638 × 675 CSS pixel viewport, the drawer opened on retry with English still selected. Its close button worked below the separate **Restore Window** row, and Theatre Mode stayed active. Play resumed before the compact exit. |
+| Playback continuity | The playhead advanced from 23.849 s to 28.743 s on wide entry, from 89.531 s to 91.880 s on wide exit, and from 160.062 s to 162.802 s on compact exit. The total video frame count rose each time. Samples showed the same episode and document across each transition, with no pause or seek reported. |
+
+Frame drops occurred under emulation. The largest gap in the transition samples was 5.8 seconds on wide entry. Host audio pass-through was disabled. Physical x64 playback remains pending. The local report, screenshots and playback measurements are under `dist/guest-theatre-x64-release.vJPjg0hu/` in the Theatre Mode worktree. See `VERIFICATION.md`.

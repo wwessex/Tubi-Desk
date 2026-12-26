@@ -2,7 +2,7 @@
 
 The Windows GitHub preview ships as separate x64 and ARM64 portable ZIPs. Each contains the self-contained WinUI app and a SHA-256 file is distributed alongside it. The Windows workflow also builds and inspects unsigned MSIX packages for CI.
 
-For v1.19.3, the project version is `1.19.3` and the development MSIX identity version is `1.19.3.0`. The public Windows assets are the two portable ZIPs and their matching `.zip.sha256` files. Verify both archives against the [v1.19.3 checksums](../../README.md#downloads). Keep unsigned MSIX packages for local testing and CI.
+The v1.19.4 release uses project version `1.19.4` and development MSIX identity version `1.19.4.0`. Get the [v1.19.4 x64 and ARM64 ZIPs and their matching checksum files](../../README.md#downloads) from the Downloads table. Keep unsigned MSIX packages for local testing and CI.
 
 Run the packaging script on Windows in PowerShell 7 with the .NET 10 SDK. The script uses the SDK selected by `Windows/global.json` and the Windows SDK packaging tools restored with the WinUI project.
 

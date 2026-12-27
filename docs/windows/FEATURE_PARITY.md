@@ -494,3 +494,23 @@ The ARM64 Windows builder published the exact `edaacc8` source for `win-x64` in 
 Guest profile restoration passed on both launches. The x64 guest shut down, its disposable disk was removed and the persistent guest-base fingerprints matched their pre-run values.
 
 Local evidence is under `dist/theatre-x64-edaacc8-ufc.2Noe7fKX/x64/evidence/`. See `manifest.json`, `verified-result.txt`, `samples.jsonl`, `first-attempt/f11-declined.png`, `ufc-programme-resumed.png` and `guest-cleanup.txt`.
+
+## Windows ARM64 and x64 Theatre Mode recovery when a player is hidden, 27 December 2026
+
+The isolated Windows 11 guests both ran 26H2 (build 26300.9457). The ARM64 builder published native `win-arm64` and `win-x64` Release builds with .NET SDK 10.0.402 from `08e08fe` and the working changes now committed as `b56e415`. The build manifests match the reviewed Windows sources, including the presentation script. The x64 guest verified the staged ZIP, executable, assembly and presentation script before launch.
+
+Each fixture entered Theatre Mode through the native Playback menu. The original video stayed mounted while its player was hidden. Theatre Mode followed a visible replacement in the same document and the replacement covered the viewport. The fixture then hid the replacement through CSS visibility, leaving both videos mounted. When no visible player appeared, the app restored site navigation and the native Playback menu after the eight-second grace period.
+
+| Route | ARM64 guest | x64 guest |
+| --- | --- | --- |
+| On-demand episode | **Pass.** Followed the replacement and returned to browsing after 9.11 s. | **Pass.** Followed the replacement and returned to browsing after 9.23 s. |
+| Direct live channel | **Pass.** Followed the replacement and returned to browsing after 9.15 s. | **Pass.** Followed the replacement and returned to browsing after 9.18 s. |
+| Direct live channel with a locale prefix | **Pass.** Followed the replacement and returned to browsing after 9.14 s. | **Pass.** Followed the replacement and returned to browsing after 9.06 s. |
+
+The regression covers all three route variants, including a replacement that remains transparent until it becomes visible and a fresh grace period when that player is hidden. The review reran the offscreen presentation suite (13 passed), the Windows browser suite (10 passed) and the offline .NET suites (126 passed, two live public-service checks skipped).
+
+**Paid commercial check remains open.** These guest runs used synthetic player pages. An identifiable paid commercial is still needed to verify advert completion and the return to programme in Theatre Mode.
+
+Guest profile restoration passed on both architectures. Both guests shut down, their disposable disks were removed and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-hidden-recovery.aGX6pJux/` in the Theatre Mode worktree. See `build/arm64-recovery.log`, `build/arm64-manifest.json`, `x64/evidence/x64-recovery.log`, `x64/evidence/manifest.json` and the `guest-cleanup.txt` files in each guest's evidence directory.

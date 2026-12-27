@@ -252,6 +252,19 @@ internal sealed class WebSession(ContentControl host, string profile)
         return result?.ValueKind == JsonValueKind.True;
     }
 
+    public async Task<bool> TheatreStageTimedOutAsync()
+    {
+        var result = await EvaluateAsync("""
+            (() => {
+                const style = document.getElementById("tubi-desk-stage-style");
+                const missingSince = style?.dataset.stageMissingSince;
+                return style?.dataset.mode === "theatre" && missingSince !== undefined &&
+                    performance.now() - Number(missingSince) >= 8000;
+            })()
+            """);
+        return result?.ValueKind == JsonValueKind.True;
+    }
+
     public async Task<bool> PictureInPictureAsync()
     {
         // Chromium can require transient activation inside the page for entering PiP.

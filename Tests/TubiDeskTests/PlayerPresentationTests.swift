@@ -41,7 +41,7 @@ struct PlayerPresentationTests {
     }
 
     @Test(arguments: PlayerShell.allCases)
-    func theatreHidesPagePanelsAndPreservesThePlayerAndItsControls(shell: PlayerShell) async throws {
+    func theatreCoversPagePanelsAndPreservesThePlayerAndItsControls(shell: PlayerShell) async throws {
         let view = try await loadPlayer("""
             <!doctype html><title>Player presentation fixture</title>
             <nav id="site-nav"><svg data-test-id="icons-menu"></svg>Site navigation</nav>
@@ -57,6 +57,7 @@ struct PlayerPresentationTests {
                 <button>Details</button>
               </aside>
             </main>
+            <div id="advert-check" style="width: 1px; height: 1px"></div>
             """, script: shell.script())
 
         let isWindows = shell == .windows
@@ -77,17 +78,150 @@ struct PlayerPresentationTests {
                 // The site may mount another panel after the player is expanded.
                 const panel = document.createElement("aside");
                 panel.textContent = "Recommendations";
+                panel.style.cssText = "position: fixed; left: 0; bottom: 0; z-index: 10";
                 document.body.append(panel);
+                const stage = video.closest("section");
+                const panelsCovered = mode !== "theatre" ||
+                    [document.getElementById("site-nav"), document.getElementById("details"), panel].every(element => {
+                        const { x, y, width, height } = element.getBoundingClientRect();
+                        return width > 0 && height > 0 && stage.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+                    });
+                const advertCheck = document.getElementById("advert-check");
+                const { width, height } = advertCheck.getBoundingClientRect();
                 const visibility = [
                     ...["site-nav", "details", "player-nav", "ad"].map(id => visible(document.getElementById(id))),
-                    visible(video), visible(panel)
+                    visible(video), visible(panel), panelsCovered, visible(advertCheck) && width === 1 && height === 1
                 ];
                 panel.remove();
                 return visibility;
                 """, arguments: ["mode": mode, "windows": isWindows], in: nil, contentWorld: .defaultClient)
-            #expect(result as? [Bool] == [siteNavVisible, detailsVisible, true, true, true, detailsVisible], "Layout: \(mode)")
+            let keepsPageLayout = isWindows || mode == "theatre"
+            #expect(result as? [Bool] == [keepsPageLayout || siteNavVisible, keepsPageLayout || detailsVisible,
+                                           true, true, true, keepsPageLayout || detailsVisible, true,
+                                           isWindows || mode != "fullScreen"], "Layout: \(mode)")
         }
     }
+
+    @Test
+    func windowsTheatreKeepsPagePanelsCoveredWhenThePlayerSectionIsReplaced() async throws {
+        let view = try await loadPlayer("""
+            <!doctype html><title>Replacement player fixture</title>
+            <main id="player" style="position: relative; z-index: 0">
+              <section><video style="width:320px;height:180px"></video></section>
+            </main>
+            <aside id="details" style="position: fixed; top: 0; right: 0; z-index: 10">Episode details</aside>
+            <div id="advert-check" style="width: 1px; height: 1px"></div>
+            """, script: PlayerShell.windows.script())
+        let result = try await view.callAsyncJavaScript("""
+            const player = document.querySelector("#player");
+            const details = document.querySelector("#details");
+            const advertCheck = document.querySelector("#advert-check");
+            const original = player.querySelector("section");
+            const next = original.cloneNode(true);
+            const advertCheckHasLayout = () => {
+                const { width, height } = advertCheck.getBoundingClientRect();
+                return width === 1 && height === 1 && getComputedStyle(advertCheck).visibility === "visible";
+            };
+            const hitDetailsPosition = () => {
+                const { x, y, width, height } = details.getBoundingClientRect();
+                return document.elementFromPoint(x + width / 2, y + height / 2);
+            };
+            const entered = presentWindowsPlayer("theatre");
+            const advertCheckAtEntry = advertCheckHasLayout();
+            const pageScrollLocked = getComputedStyle(document.documentElement).overflow === "hidden";
+            original.remove();
+            await Promise.resolve();
+            const hiddenWhileWaiting = getComputedStyle(document.body).opacity === "0";
+            const style = document.getElementById("tubi-desk-stage-style");
+            const startedMissing = style.dataset.stageMissingSince !== undefined;
+
+            player.append(next);
+            await Promise.resolve();
+            const followed = next.getAttribute("data-tubi-desk-stage") === "theatre";
+            const coveredAfterReplacement = next.contains(hitDetailsPosition());
+            const advertCheckAfterReplacement = advertCheckHasLayout();
+            const playerVisible = getComputedStyle(document.body).opacity === "1" &&
+                next.querySelector("video").getBoundingClientRect().width > 0;
+            const clearedMissing = style.dataset.stageMissingSince === undefined;
+
+            presentWindowsPlayer("browsing");
+            next.replaceWith(original);
+            await Promise.resolve();
+            const browsingRestored = details.contains(hitDetailsPosition()) &&
+                !original.hasAttribute("data-tubi-desk-stage") &&
+                getComputedStyle(document.documentElement).overflow !== "hidden";
+            return { entered, advertCheckAtEntry, hiddenWhileWaiting, startedMissing, followed, coveredAfterReplacement,
+                     advertCheckAfterReplacement, playerVisible, clearedMissing, pageScrollLocked, browsingRestored };
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let expected = ["entered", "advertCheckAtEntry", "hiddenWhileWaiting", "startedMissing", "followed",
+                        "coveredAfterReplacement", "advertCheckAfterReplacement", "playerVisible", "clearedMissing",
+                        "pageScrollLocked", "browsingRestored"]
+        #expect(result as? [String: Bool] == Dictionary(uniqueKeysWithValues: expected.map { ($0, true) }))
+    }
+
+    @Test(arguments: ["/live/400000176/hardcore-pawn", "/en-gb/live/400000176/hardcore-pawn"])
+    func windowsTheatreStagesTheDirectLiveChannelAndFollowsItsReplacement(path: String) async throws {
+        let view = try await loadPlayer(liveChannelFixture, script: PlayerShell.windows.script(), path: path)
+        let result = try await view.callAsyncJavaScript("""
+            const stage = document.querySelector("#live-player");
+            const video = stage.querySelector("video");
+            const controls = stage.querySelector("#live-controls");
+            const coversSite = element => element.contains(document.elementFromPoint(innerWidth - 10, 10));
+            const entered = presentWindowsPlayer("theatre") &&
+                stage.getAttribute("data-tubi-desk-stage") === "theatre" && coversSite(stage);
+            const declinedSwitchKeepsTheatre = presentWindowsPlayer("fullscreen") === false &&
+                stage.getAttribute("data-tubi-desk-stage") === "theatre" && coversSite(stage);
+            controls.innerHTML = '<button>Playback options</button><div role="status">Advertisement</div>';
+            const advert = controls.querySelector("[role='status']");
+            const { x, y, width, height } = controls.querySelector("button").getBoundingClientRect();
+            const samePlayer = stage.querySelector("video") === video &&
+                controls.contains(document.elementFromPoint(x + width / 2, y + height / 2)) &&
+                advert.getBoundingClientRect().height > 0;
+
+            const replacement = stage.cloneNode(true);
+            stage.remove();
+            await Promise.resolve();
+            const style = document.getElementById("tubi-desk-stage-style");
+            const waited = style.dataset.stageMissingSince !== undefined;
+            document.querySelector("#channel").append(replacement);
+            await Promise.resolve();
+            const followed = replacement.getAttribute("data-tubi-desk-stage") === "theatre" &&
+                !stage.hasAttribute("data-tubi-desk-stage") && coversSite(replacement) &&
+                style.dataset.stageMissingSince === undefined;
+            const restored = presentWindowsPlayer("browsing") &&
+                !replacement.hasAttribute("data-tubi-desk-stage") && !coversSite(replacement);
+            replacement.querySelector("#live-controls").remove();
+            const ignoresVideosWithoutLiveControls = presentWindowsPlayer("theatre") === false;
+            return { entered, declinedSwitchKeepsTheatre, samePlayer, waited, followed, restored, ignoresVideosWithoutLiveControls };
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        #expect(result as? [String: Bool] == ["entered": true, "declinedSwitchKeepsTheatre": true, "samePlayer": true,
+                                             "waited": true, "followed": true, "restored": true,
+                                             "ignoresVideosWithoutLiveControls": true])
+    }
+
+    @Test
+    func windowsTheatreLeavesTheLiveGuideInBrowsing() async throws {
+        let view = try await loadPlayer(liveChannelFixture, script: PlayerShell.windows.script(), path: "/en-gb/live")
+        let result = try await view.callAsyncJavaScript("""
+            return presentWindowsPlayer("theatre") === false &&
+                !document.querySelector("[data-tubi-desk-stage]");
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        #expect(result as? Bool == true)
+    }
+
+    private let liveChannelFixture = """
+        <!doctype html><title>Direct live channel fixture</title>
+        <nav style="position: fixed; inset: 0 0 auto; height: 40px; z-index: 10">Site navigation</nav>
+        <main>
+          <div id="channel" style="position: relative; z-index: 0">
+            <div id="live-player">
+              <video style="width: 640px; height: 360px"></video>
+              <div id="live-controls" style="position: absolute; bottom: 0; left: 0"></div>
+            </div>
+          </div>
+          <aside><div><video style="width: 160px; height: 90px"></video></div>Programme schedule</aside>
+        </main>
+        """
 
     @Test
     func floatingPlayerFollowsReplacementAndKeepsThePageVisibleWhileWaiting() throws {
@@ -314,12 +448,14 @@ struct PlayerPresentationTests {
         }
     }
 
-    private func loadPlayer(_ html: String, script: WKUserScript = TubiPlayerPresentation.script) async throws -> WKWebView {
+    private func loadPlayer(
+        _ html: String, script: WKUserScript = TubiPlayerPresentation.script, path: String = "/movies/1/fixture"
+    ) async throws -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(script)
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 960, height: 580), configuration: configuration)
-        view.loadHTMLString(html, baseURL: URL(string: "https://tubitv.com/movies/1/fixture"))
+        view.loadHTMLString(html, baseURL: URL(string: "https://tubitv.com\(path)"))
 
         for _ in 0..<60 {
             let loaded = try? await view.evaluateJavaScript(

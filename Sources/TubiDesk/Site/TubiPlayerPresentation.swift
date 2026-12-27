@@ -248,8 +248,11 @@ final class TubiPlayerPresentation: NSObject, WKScriptMessageHandler {
             style = document.createElement("style");
             style.textContent = `
                 html[data-tubi-desk-expanded] { overflow: hidden !important; background: #000 !important; }
-                /* Hide page branches beside the player while keeping its ancestors and controls in place. */
-                html:is([data-tubi-desk-expanded="theatre"], [data-tubi-desk-expanded="fullScreen"])
+                /* Raise the Theatre stage's stacking layers and preserve Tubi's advert layout. */
+                html[data-tubi-desk-expanded="theatre"] body :has([data-tubi-desk-stage]) {
+                    z-index: 2147483646 !important;
+                }
+                html[data-tubi-desk-expanded="fullScreen"]
                     :is(body, body :has([data-tubi-desk-stage])) > :not([data-tubi-desk-stage], :has([data-tubi-desk-stage])) {
                     display: none !important;
                 }

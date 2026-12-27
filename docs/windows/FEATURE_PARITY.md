@@ -514,3 +514,26 @@ The regression covers all three route variants, including a replacement that rem
 Guest profile restoration passed on both architectures. Both guests shut down, their disposable disks were removed and the persistent guest-base fingerprints matched their pre-run values.
 
 Local evidence is under `dist/theatre-hidden-recovery.aGX6pJux/` in the Theatre Mode worktree. See `build/arm64-recovery.log`, `build/arm64-manifest.json`, `x64/evidence/x64-recovery.log`, `x64/evidence/manifest.json` and the `guest-cleanup.txt` files in each guest's evidence directory.
+
+## Windows ARM64 and x64 integration Release ZIPs, 27 December 2026
+
+The packages were built from detached integration tree `777be9976341213e736411421f1408fdadcf157b`, combining `origin/main` at `4a9e604` with `CC/tubi-theatre-overlay` at `daf002c`. The ARM64 Windows builder used .NET SDK 10.0.402 to publish self-contained Release builds for `win-arm64` and `win-x64`. The portable ZIPs use the source tree's 1.19.3 version metadata. Both ZIPs passed archive integrity and architecture checks. The ZIP SHA-256 checksums and the executable, assembly and presentation script hashes matched the build manifests.
+
+```text
+659d0ec4b278a52effffcc8afc755f04e20f6d866a6f1beee6e71640fe709323  Tubi-Desk-1.19.3-windows-arm64.zip
+946e326bced51ac86939a610d8d4ddba312bc8fefe3c78935df8ab01b913a411  Tubi-Desk-1.19.3-windows-x64.zip
+```
+
+Both isolated Windows 11 guests (26H2, build 26300.9457) ran the app extracted from their Release ZIP. Theatre Mode followed a visible replacement while the hidden original stayed mounted, then restored site navigation and the native Playback menu when neither mounted player was visible.
+
+| Route | ARM64 return to browsing | x64 return to browsing |
+| --- | --- | --- |
+| On-demand episode | **Pass**, 9.16 s | **Pass**, 9.31 s |
+| Direct live channel | **Pass**, 9.08 s | **Pass**, 9.20 s |
+| Direct live channel with a locale prefix | **Pass**, 9.12 s | **Pass**, 9.39 s |
+
+Guest profile restoration passed. Both guests shut down, their disposable disks were removed and their persistent guest-base fingerprints matched their pre-run values.
+
+**Paid commercial check remains open.** This verification used synthetic player pages. An identifiable paid commercial is still needed to verify advert completion and the return to programme in Theatre Mode.
+
+The ZIPs, checksum files and manifests are under `dist/windows-integration-qa/packages/` in the detached `tubi-theatre-integration.rrKVeK9k` worktree. The same QA directory holds `source.json`, `build/arm64-recovery.log` and `x64/evidence/x64-recovery.log`.

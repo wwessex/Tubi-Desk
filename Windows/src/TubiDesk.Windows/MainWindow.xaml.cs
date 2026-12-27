@@ -525,11 +525,25 @@ public sealed partial class MainWindow : Window
 
     private async Task ReadBrowserAsync()
     {
-        if (current != Page.Browser || readingBrowser || browser.Page is not { } page || closing.IsCancellationRequested)
+        if (current != Page.Browser || readingBrowser || closing.IsCancellationRequested)
+            return;
+        var page = browser.Page;
+        if (page is null && presentation != Presentation.Theatre)
             return;
         readingBrowser = true;
         try
         {
+            if (presentation == Presentation.Theatre && !changingPresentation)
+            {
+                var presentationSession = browser;
+                var address = presentationSession.Address;
+                if (await presentationSession.TheatreStageTimedOutAsync() && ReferenceEquals(browser, presentationSession)
+                    && presentationSession.Address == address && current == Page.Browser
+                    && presentation == Presentation.Theatre && !changingPresentation)
+                    await RestoreAsync();
+            }
+            if (page is null)
+                return;
             if (await browser.CheckTrailerAvailabilityAsync(page))
                 UpdateBrowserStatus();
             if (DateTimeOffset.UtcNow >= nextDetails)

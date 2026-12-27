@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Compact caption drawer fixture</title>
+<link rel="icon" href="data:,">
+<style>
+    body { margin: 0; font: 16px system-ui; }
+    section { position: relative; }
+    video { display: block; width: 320px; height: 180px; }
+    #captions { position: absolute; bottom: 16px; left: 16px; }
+    #drawer { position: absolute; inset: 0; padding: 16px; background: #17202a; color: white; }
+    #close { position: absolute; top: 16px; right: 16px; width: 24px; height: 24px; }
+</style>
+<section>
+    <video></video>
+    <button id="captions" type="button">Captions</button>
+    <div id="drawer" role="dialog" aria-label="Closed captions and subtitles" hidden>
+        <button id="close" type="button" aria-label="Close caption drawer">&#215;</button>
+        <p>English</p>
+    </div>
+</section>
+<script>
+    const player = document.querySelector('section');
+    const captions = document.querySelector('#captions');
+    const drawer = document.querySelector('#drawer');
+    const close = document.querySelector('#close');
+    let trustedCloses = 0;
+    let viewportRevision = 0;
+    window.addEventListener('resize', () => { viewportRevision++; });
+    captions.addEventListener('click', () => { drawer.hidden = false; });
+    close.addEventListener('click', event => {
+        if (event.isTrusted) trustedCloses++;
+        drawer.hidden = true;
+    });
+    window.theatreCaptionFixture = () => {
+        const closeBounds = close.getBoundingClientRect();
+        return {
+            theatre: player.hasAttribute('data-tubi-desk-stage'),
+            drawerOpen: !drawer.hidden,
+            trustedCloses,
+            width: innerWidth,
+            height: innerHeight,
+            viewportRevision,
+            closeFromRight: (innerWidth - closeBounds.left - closeBounds.width / 2) * devicePixelRatio,
+            closeFromBottom: (innerHeight - closeBounds.top - closeBounds.height / 2) * devicePixelRatio
+        };
+    };
+</script>

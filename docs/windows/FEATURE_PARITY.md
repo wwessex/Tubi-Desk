@@ -53,7 +53,7 @@ The macOS audit found no local artwork or numeric score fields in the portable f
 | Watchlist, Favourites, Collections, filters, sorting, Saved Views, Quick Open, Pick and Double Feature | Immutable snapshot, atomic local store and native commands | Offline library and matching tests passed. The probe on each architecture found the Watchlist and its accessible fixture title | Verify native context menus, selection, filters and Saved Views |
 | Watch Next and Diary | Ordered ID list, title/collection invariants, completion and diary edits with undo | Local persistence, atomic failure and undo, rewatches, historical records and backup merge tested. The probe on each architecture found the queued fixture | Verify the native calendar, daylight-saving behaviour and focus |
 | Continue Watching, Autoplay and Retry Resume | Separate position store for films and episodes, verified duration and identity, visible-player sampling and one scoped autoplay retry | Offline position, route and browser fixture tests passed. Both probes found the fixture, and a live film on both architectures recorded and resumed a position through Continue Watching. Live x64 and ARM64 trailer playback preserved the position file and created no trailer entry | Verify ad transitions, Watchlist and Watch Next resume, and Tubi error redirects |
-| Presentation | One WebView2 surface, in-page Theatre, AppWindow FullScreen and CompactOverlay, PiP request where Chromium allows | Managed API type-check and source checks. Live English captions passed in the emulated x64 desktop and in the [isolated ARM64 guest](#live-english-captions-on-windows-arm64-20-december-2026) | Native video continuity, topmost state, PiP, hardware-dependent playback, and captions on hardware-accelerated x64 |
+| Presentation | One WebView2 surface, in-page Theatre, AppWindow FullScreen and CompactOverlay, PiP request where Chromium allows | Managed API type-check and source checks passed. Live Theatre Mode transitions and English captions passed in the [ARM64 guest](#live-theatre-mode-on-macos-and-windows-arm64-25-december-2026) and [emulated x64 guest](#live-theatre-mode-on-windows-x64-26-december-2026). The [ARM64 caption check](#live-english-captions-on-windows-arm64-20-december-2026) also covered seeking and disabling captions. | Native full screen, CompactOverlay topmost behaviour, PiP, hardware-dependent playback and captions on hardware-accelerated x64 |
 | IMDb and TMDB | Dataset cache and integrity checks, rating matcher and API cache, Windows user-protected credentials | Live IMDb download/reopen and offline TMDB matching passed | Real credential lifecycle and authenticated TMDB request from Windows |
 | Portable backups | Versions 1–3, native pickers, preview, conflict resolution and atomic merge | Actual Swift-to-.NET and .NET-to-Swift codec tests passed | Native pickers and import preview accessibility |
 | Preferences and localisation | WinUI controls, persisted app settings and five PRI resource variants | Settings round-trip and resource key/format validation passed | Native resource loading, visual language pass, Narrator, multi-monitor and DPI |
@@ -285,3 +285,255 @@ The published v1.19.2 ARM64 portable build passed in the isolated Windows 11 26H
 | Captions disabled | **PASS.** Selecting **Off** hid the visible cue on the same paused scene at 21:23.62. WebView2 reported the same playback position and video frame count before and after. |
 
 The guest profile was restored. The local run directory is `~/.local/share/tubi-windows-validation/live-captions-arm64.IyK43T/`. See `CAPTIONS-VERIFICATION.md`, the guest `evidence/guest-report.json`, and the English selection, post-seek and paired paused-frame captures under `evidence/`.
+
+## Live Theatre Mode on macOS and Windows ARM64, 25 December 2026
+
+Local Tubi Desk 1.19.3 builds from `CC/tubi-theatre-overlay`, based on `04dff2a`, played the same episode in signed-out sessions in both isolated guests. The macOS candidate was build 49. The Windows candidate was a native WinUI Debug build published for `win-arm64` with .NET SDK 10.0.402. [Jiya Kapur Films S01:E03, *Dogsitter: The Beginning*](https://tubitv.com/tv-shows/200439383/s01-e03-dogsitter-the-beginning-horror-short-film)
+
+| Guest | Overlay and player controls | Playback across transitions |
+| --- | --- | --- |
+| macOS 26.6.2 (25G83), Apple silicon Tart | Site navigation and episode details disappeared in Theatre Mode and returned on exit. On-screen Play and Pause worked. An English caption rendered at 01:27, and English stayed selected after exit. The forward seek passed through Accessibility. The scripted pointer attempt did not seek. | In the 1024 × 682 point split layout, the playhead advanced from 02:07 to 02:11 on entry and from 03:20 to 03:23 on exit. |
+| Windows 11 26H2 (26300.9457), QEMU ARM64, 800 × 600 | Site navigation, episode details and tabs disappeared in Theatre Mode and returned on exit. Clicks on Play, Pause and Forward 30 seconds worked. An English caption rendered at 01:28. The caption menu closed while Theatre Mode stayed active after Restore Window moved into a separate row above the player. | The playhead advanced from 2.576 s to 4.271 s on entry and from 97.767 s to 99.466 s on exit. The decoded-frame count increased across both transitions, and the samples reported no pause or seek. |
+
+Both guests were shut down after testing. Host audio pass-through was disabled. These checks cover local development builds. Final distribution packages remain to be verified.
+
+The local reports, screenshots and playback samples are under `dist/guest-theatre.4V3yWI/` and `dist/guest-theatre-arm64.EdmPsa/` in the Theatre Mode worktree. Each run contains `VERIFICATION.md`.
+
+## Live Theatre Mode on Windows x64, 26 December 2026
+
+The isolated QEMU x64 guest ran Windows 11 26H2 (26300.9457) at 1280 × 800. The WinUI 1.19.3 Debug app was built from commit `8a6b41a` for `win-x64` with .NET SDK 10.0.402. The executable identified as AMD64 and the bundled presentation script matched the commit. The run used a disposable, signed-out WebView2 profile. [Jiya Kapur Films S01:E03, *Dogsitter: The Beginning*](https://tubitv.com/tv-shows/200439383/s01-e03-dogsitter-the-beginning-horror-short-film)
+
+| Check | Result |
+| --- | --- |
+| Overlay | **Pass.** Entering Theatre Mode from the native Playback menu hid the site navigation, episode details and episode tabs. Restore Window returned them to the browsing layout. |
+| Caption menu and playback controls | **Pass.** Pause held playback at 56.712 s. The caption menu opened, accepted **English**, and closed via the captions button while Theatre Mode stayed active. Play resumed, an English caption rendered at about 01:27, and English captions were still visible on returning to browsing. |
+| Playback on entry | **Pass.** The playhead advanced from 21.410 s to 24.040 s and WebView2's total video frame count rose from 521 to 582. |
+| Playback on exit | **Pass.** The playhead advanced from 175.934 s to 185.445 s and the total video frame count rose from 4,228 to 4,456. |
+
+The episode and document stayed the same across both transitions. The WebView2 samples reported no pause or seek during either transition. The emulated renderer dropped frames, and the exit samples had a 14-second gap. These results confirm playback position advanced across each change. Frame pacing on physical x64 hardware and the final distribution packages remain to be verified. Host audio pass-through was disabled.
+
+The local report, screenshots and WebView2 samples are under `dist/guest-theatre-x64.MYHDQ7/` in the Theatre Mode worktree. See `VERIFICATION.md`.
+
+### Physical Windows x64 release candidate
+
+**Physical playback not run (26 December 2026).** No accessible physical Windows x64 QA session was available for the staged `8a6b41a` ZIP. The overlay, English caption menu and playback continuity on entry and exit remain pending on physical hardware.
+
+The 1.19.3 Windows x64 Release ZIP built directly from `8a6b41a` is staged under `~/.codex/tubi-desk-releases/v1.19.3-theatre-8a6b41a.BXrTUUxA/`. Package preflight reconfirmed its SHA-256 (`995a52c6b45d8d6a138f2f99040a986d232926a13fba6b8f6862ee7f516c9e01`), ZIP integrity and AMD64 binaries. Its presentation script matches the commit, and the compiled presenter includes the caption-menu layout fix. See `PHYSICAL-QA.md` in the staging directory for the package, checksum and the *Dogsitter: The Beginning* playback steps. The two earlier v1.19.4 x64 ZIPs bundled the presentation script from before this fix.
+
+## Staged Windows x64 Release ZIP in the VM, 26 December 2026
+
+**Pass in the isolated QEMU x64 guest.** The Windows 11 26H2 guest (26300.9457, WebView2 159.0.4402.55 installed, 1280 × 800 desktop) verified the staged `8a6b41a` ZIP's SHA-256 before extracting and launching it in a disposable, signed-out profile. The extracted Release assembly and presentation script matched the staged package. [Jiya Kapur Films S01:E03, *Dogsitter: The Beginning*](https://tubitv.com/tv-shows/200439383/s01-e03-dogsitter-the-beginning-horror-short-film)
+
+| Check | VM result |
+| --- | --- |
+| Overlay | Site navigation, episode details and tabs disappeared on Theatre Mode entry and returned on exit. |
+| Player and English captions | Pause held at 31.020 s, and Play resumed. The wide menu accepted **English** and closed from the captions button. English cues rendered in Theatre Mode around 01:27 and again in the restored browsing layout around 03:05. |
+| Compact caption drawer | At a 638 × 675 CSS pixel viewport, the drawer opened on retry with English still selected. Its close button worked below the separate **Restore Window** row, and Theatre Mode stayed active. Play resumed before the compact exit. |
+| Playback continuity | The playhead advanced from 23.849 s to 28.743 s on wide entry, from 89.531 s to 91.880 s on wide exit, and from 160.062 s to 162.802 s on compact exit. The total video frame count rose each time. Samples showed the same episode and document across each transition, with no pause or seek reported. |
+
+Frame drops occurred under emulation. The largest gap in the transition samples was 5.8 seconds on wide entry. Host audio pass-through was disabled. Physical x64 playback remains pending. The local report, screenshots and playback measurements are under `dist/guest-theatre-x64-release.vJPjg0hu/` in the Theatre Mode worktree. See `VERIFICATION.md`.
+
+## Windows ARM64 compact caption drawer regression, 26 December 2026
+
+**Pass in the isolated QEMU ARM64 guest.** The guest ran Windows 11 26H2 (26300.9457) at 800 × 600 on a disposable disk overlay. The test used an unpackaged native `win-arm64` Release build from `2ccbd6a`, built in the guest with .NET SDK 10.0.402. Its Theatre Mode and caption menu code matches `8a6b41a`.
+
+The committed `TheatreCaptionSmoke.ps1` runner loaded its synthetic WebView2 fixture at 624 × 468 CSS pixels in Theatre Mode. A desktop pointer click closed the compact caption drawer, the fixture registered one trusted close, and Theatre Mode stayed active. The runner exited successfully and restored the guest profile. See `evidence/fixed.log` and `evidence/native-build.json`.
+
+The separate native Release control build omitted only the **Restore Window** row assignment. The runner sent the click at 624 × 376 CSS pixels and timed out waiting for the drawer to close. The final state at 624 × 512 CSS pixels showed the drawer still open, zero trusted closes, and Theatre Mode still active. The earlier v1.19.4 ARM64 ZIP stopped during setup when UI Automation could not find **Open Tubi Link…**, so that run did not reach the drawer assertion. Both runs restored the guest profile. See `evidence/control.log` and `evidence/pre-fix-zip.log`.
+
+This run used the fixture. Live episode playback is covered in the 25 December QA entry above. The ARM64 guest was shut down after testing. The local evidence is under `dist/theatre-caption-regression-arm64.NLQQflTl/` in the Theatre Mode worktree.
+
+## Compact caption drawer regression with viewport settling, 26 December 2026
+
+The updated runner waits for the open drawer's compact Theatre Mode viewport and close button position to stay unchanged for one second before sending the desktop click. A viewport resize restarts the wait, including when the viewport returns to the same dimensions between samples. The fixture verifies that the trusted click closes the drawer and leaves Theatre Mode active.
+
+| Isolated Windows 11 26H2 guest | Fixed build | Result |
+| --- | --- | --- |
+| ARM64, QEMU hardware virtualisation, build 26300.9457 | Native unpackaged `win-arm64` Release from `2ccbd6a` with the updated runner and fixture | **Pass.** The viewport settled at 624 × 468 CSS pixels. The drawer closed, Theatre Mode stayed active and the guest profile was restored. |
+| x64, QEMU software emulation, build 26300.9457 | Checksum-verified staged `8a6b41a` Release ZIP with the updated runner and fixture | **Pass.** The viewport settled at 624 × 556 CSS pixels. The drawer closed, Theatre Mode stayed active and the guest profile was restored. |
+
+A separate timing check in the x64 guest used simulated fixture samples. In each case the runner waited another full second after an intervening resize with unchanged final dimensions, a change in the close button's position, or the drawer closing and reopening.
+
+The pre-fix x64 ZIP reached the stable viewport at 624 × 600 CSS pixels. The same click exited Theatre Mode, so the updated regression failed as expected. Its guest profile was restored.
+
+These runs used the synthetic fixture. The local logs are under `dist/theatre-caption-settled.Ccz7Pktz/` in the Theatre Mode worktree. See `arm64/evidence/fixed.log`, `x64/evidence/fixed.log`, `x64/evidence/baseline.log` and `x64/evidence/status.txt`.
+
+## Live Windows x64 Theatre Mode auto-next and recovery, 26 December 2026
+
+An unpackaged `win-x64` Release build from `ecf4fa5` and the local replacement-player and browsing-fallback changes ran in the isolated QEMU x64 guest. The guest ran Windows 11 26H2 (26300.9457) and built the app with .NET SDK 10.0.402. The executable identified as AMD64, and the bundled presentation script matched the local source checksum.
+
+| Check | Result |
+| --- | --- |
+| Auto-next in Theatre Mode | **Pass for the layout hand-off.** On two runs, *Dogsitter: The Beginning* (S01:E03) reached its end and Tubi automatically opened *The Man at the Door* (S01:E04) in the same WebView2 document. The fix marked each replacement player section and kept the site panels hidden. |
+| Browsing fallback | **Pass.** Tubi removed the replacement player in both Theatre Mode runs. The window returned to browsing automatically after approximately 10.1 s and 10.2 s without a player section, revealing Tubi's ad-blocker warning. Both failures occurred during live playback attempts. |
+| Episode 4 playback | **Open in Theatre Mode.** Episode 4 began playing in the intervening browsing-mode control and reached 16.8 s. Both Theatre Mode runs stopped at the warning before episode 4 began playing. The trigger of the warning remains undetermined. |
+
+The guest profile was restored and the guest was shut down. The local evidence is under `dist/theatre-x64-fixed-live.12Qzy3kf/x64/evidence/` in the Theatre Mode worktree. See `build.log`, `manifest.json`, `verified-results.txt`, `timeline.log`, and the browsing control and fallback screenshots.
+
+## Windows x64 Theatre Mode advert-warning investigation, 26 December 2026
+
+An unpackaged `win-x64` Release rebuild used the same checksum-verified source archive from `ecf4fa5` and the local replacement-player and browsing-fallback changes. The isolated QEMU x64 guest ran Windows 11 26H2 (26300.9457), .NET SDK 10.0.402 and WebView2 reporting `Edg/159.0.4402.55`. The published presentation script matched the previous run's SHA-256.
+
+With autoplay enabled in a signed-out session, *Dogsitter: The Beginning* (S01:E03) was played briefly from 10:00, then allowed to finish from 30 seconds before the end. The first Theatre Mode run and the browsing control used the same WebView2 document. The Theatre Mode repeat followed a page reload in the same session. All three runs used the live auto-next transition to *The Man at the Door* (S01:E04).
+
+| Run | Player and advert observations | Outcome |
+| --- | --- | --- |
+| Theatre Mode, two auto-next attempts | The fix marked each replacement section. A `div` matching the probe's advert-related selectors was outside that section and had `display: none` in both attempts. Each video emitted `loadstart` and was removed after about 2.1 s and 1.2 s, respectively, before `loadedmetadata`. | Both videos stayed at 0 s with zero frames. The app returned to browsing about 10 s after each removal and revealed Tubi's ad-blocker warning. |
+| Browsing control | A `div` matching the same selector set had a visible box at the equivalent point. The replacement video emitted `loadedmetadata` and `playing`, and the media CDN returned HTTP 200 and 206 responses. | Episode 4 played to 20.47 s with 494 video frames observed. The previous browsing run reached 16.8 s. |
+
+In the eight seconds before and after the first sample on the episode 4 route, the main WebView2 target reported zero request failures or HTTP error responses in all three runs. The `mcdn.tubitv.com` fetch returned HTTP 200 in both modes. The browsing control recorded 48 successful media responses in that window, while both Theatre runs recorded zero media responses. No request matched the probe's advert-host or path rules, and no advert playback or advert countdown was observed. This trace covers browser events delivered to the main target. The element's role and Tubi's advert decision remain unconfirmed.
+
+The same warning also appeared during the first retry setup after returning to episode 3. Playback had reached about 6 s when Theatre Mode was entered. Tubi removed the player about 2.7 s after the stage was marked, before the planned seek or another auto-next. Reloading in browsing restored episode 3 playback. The warning text is confirmed by screenshots because the probe's text selector missed that page element.
+
+Theatre Mode auto-next playback remained unverified at this stage. The rule that hid branches outside the player was a plausible trigger. The later [advert layout comparison](#theatre-mode-advert-layout-and-auto-next-follow-up-26-december-2026) tested that rule separately. Guest profile restoration passed and the guest was shut down.
+
+Local evidence is under `dist/theatre-x64-ad-investigation.tQEN8Guz/x64/evidence/` in the Theatre Mode worktree. See `comparison.txt`, `samples.jsonl`, `status.log`, `manifest.json`, `theatre-handoff.png`, `browsing-handoff.png`, `retry-episode-three.png` and `theatre-handoff-retry.png`.
+
+## Theatre Mode advert layout and auto-next follow-up, 26 December 2026
+
+The controlled comparison ran in one WebView2 159.0.4402.55 document at 723 × 481 CSS pixels in the isolated Windows 11 x64 guest. Both runs let *Dogsitter: The Beginning* finish naturally after the same seek targets, with autoplay enabled. The x64 Release build used the checksum-verified `ecf4fa5` source snapshot with the local player replacement and browsing fallback.
+
+| Theatre Mode run | Episode 4 result |
+| --- | --- |
+| Original CSS | Tubi removed the replacement player before it loaded metadata. The warning was present in the document while Theatre Mode waited for another player and became visible after the automatic fallback to browsing. |
+| Test session with only the outside-branch `display: none` rule removed | Tubi's `.pub_300x250` element outside the player retained a 1 × 1 pixel box. Episode 4 started and reached 64.30 s while Theatre Mode stayed active. Tubi's fixed navigation returned over the player. |
+
+The Theatre Mode fix raises the player's stacking layers above the site panels. This preserves the page layout used by the advert check across player replacements. Windows also locks page scrolling during Theatre Mode to keep the site scrollbar out of the player. The macOS Theatre presentation used the same broad rule, so its Theatre CSS received the equivalent stacking change. The presentation fixture suite passed for both implementations, covering the overlay, player controls, advert-check geometry and restoration. The Windows browser suite also passed.
+
+The fixed x64 verification reused the same executable and assembly and checked the updated presentation script's SHA-256 before launch. The guest reported WebView2 159.0.4402.78. With the stacking and scroll changes, playback advanced from *Dogsitter: The Beginning* to *The Man at the Door* in Theatre Mode. Episode 4 loaded metadata and played through 30.32 s in Theatre Mode, then continued when restoring browsing. The advert-check element kept its 1 × 1 pixel box. The player covered the navigation and panels at all five sampled viewport points and occupied the full 723 CSS pixels of viewport width without a scrollbar. Live playback verification used the Windows x64 guest. The macOS change was verified with the offscreen presentation fixtures.
+
+**Live advert playback remains open.** Playback was monitored for 6 min 10 s into episode 4 in the stacking-only check and 10 min 37 s into *Priest* on the final build. Neither run produced an identifiable live advert break in the player or request trace. The fixture verified that an in-player advert indicator stayed visible and that an element outside the player retained its dimensions.
+
+The probe recovered the disposable profile after the first launch stalled before the controlled comparison. The experiment and final verification both passed profile restoration. Evidence is under `dist/theatre-x64-ad-layout.tUK15ckJ/x64/evidence/`. See `experiment-comparison.txt`, `final-comparison.txt`, `advert-observation.txt`, `manifest.json` and `final-dogsitter-auto-next.png`.
+
+## Windows x64 live advert follow-up, 26 December 2026
+
+The isolated Windows 11 x64 guest (26H2, build 26300.9457) published the final native `win-x64` Release checkout with .NET SDK 10.0.402 and ran it with WebView2 159.0.4402.55. The guest verified the AMD64 executable and the published presentation script's SHA-256 against the final checkout (`6ee595b09b51ab54e40042eb5f4cfaadb396983109e3aa0f943f57f55fcb078b`). Testing used a disposable, signed-out profile.
+
+| Title or route | Result |
+| --- | --- |
+| *Hellboy* (Tubi title `100016127`) | Manually started in Theatre Mode. The film reached 20 min 22 s with video frames advancing and the player covering all five sampled viewport points. The trace recorded no advert countdown, identifiable advert request or ad-blocker warning. |
+| *The Librarians*, S01:E01, *And the Crown of King Arthur* (Tubi title `200374095`) | Manually started in Theatre Mode. The episode reached 10 min 22 s with video frames advancing and the player covering all five sampled viewport points. The trace recorded no advert countdown, identifiable advert request or ad-blocker warning. |
+| UK Live TV guide, *Tipping Point UK Season 03* | The guide's video loaded outside a player section. The app's Theatre Mode command reported that a Tubi video must be open and left the guide in browsing mode. |
+| Direct *Hardcore Pawn* channel (`/live/400000176/hardcore-pawn`) | The stream played in browsing after enabling Autoplay in the disposable profile. The video was outside a player section and the Theatre Mode command returned the same message while the programme continued in browsing. |
+
+**Live advert playback remains open.** The two on-demand checks covered 30 min 44 s of programme playback in Theatre Mode, with no identifiable advert break. Advert completion and return to programme in Theatre Mode remain unverified. Guest profile restoration passed. Local evidence is under `dist/theatre-x64-live-ad.L6CSmopV/x64/evidence/`. See `playback-summary.txt`, `samples.jsonl`, `manifest.json`, `status.log`, `live-theatre-attempt.png` and `direct-channel-theatre-attempt.png`.
+
+## Windows x64 direct Hardcore Pawn channel, 26 December 2026
+
+The isolated Windows 11 x64 guest (26H2, build 26300.9457) opened the direct *Hardcore Pawn* channel at `/live/400000176/hardcore-pawn` in a disposable, signed-out profile. The guest built the native x64 Release app with .NET SDK 10.0.402 and ran it with WebView2 159.0.4402.55. The comparison used the same executable and assembly. The guest verified the final presentation script against the local checkout SHA-256 `a457fd30a066e1f34c24d5f1739e362e6f9e2e4c96cd33e676115a91c77b6b43`.
+
+The original selector required a video inside a `section`. The direct channel places its video and controls layer in the same `div`, so the app reported that a Tubi video must be open while the stream continued playing. The live badge was available only when the controls were shown. The final selector uses the persistent sibling layout on direct channel routes, and the Windows timeout can restore browsing after stage loss on a live route without a catalogue title.
+
+| Check | Guest result |
+| --- | --- |
+| Enter Theatre Mode through the native menu with the controls hidden | Passed. At entry the same video advanced from 74.65 s to 76.42 s and the stage covered all five viewport sample points. |
+| Channel breaks and return | Passed for two channel-branded breaks. The first countdown advanced from 1 min 10 s at entry to 6 s, then *Hardcore Pawn* resumed automatically. During the second break, Theatre Mode stayed active from the episode credits through the countdown and into the next episode. Both transitions used the same video and stage. |
+| Restore browsing during the programme | Passed. The same video advanced from 164.27 s to 166.50 s across the switch, and the Tubi navigation returned. Theatre Mode also re-entered during the programme. |
+
+The presentation suite passed all 12 tests, including direct live routes with and without a locale prefix, entry with the controls faded out, stage replacement and the Live TV guide. The Windows browser suite passed all 10 tests.
+
+Over 16 min 40 s of live observation, the player covered all five points in every Theatre Mode sample. The video and source identities stayed the same, and the trace recorded no advert UI or ad-blocker warning. **Paid advert playback remains open.** The sampled break footage showed channel-branded countdowns, with no identifiable paid advert.
+
+Guest profile restoration passed. The guest was shut down and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-x64-live-stage.pxQh7PFH/x64/evidence/`. See `baseline-theatre-attempt.png`, `baseline-live-dom.json`, `manifest.json`, `playback-summary.txt`, `fixed-theatre-entry.png`, `fixed-browsing-restored.png`, `channel-break-resume.png`, and the `second-break-*.png` sequence.
+
+## Windows x64 paid advert QA, 27 December 2026
+
+The isolated Windows 11 x64 guest (26H2, build 26300.9457) published a local Release build from `CC/tubi-theatre-overlay` with .NET SDK 10.0.402. The guest verified the AMD64 executable and the checkout's presentation script SHA-256 (`a457fd30a066e1f34c24d5f1739e362e6f9e2e4c96cd33e676115a91c77b6b43`). The default-consent run used WebView2 159.0.4402.55 in a disposable, signed-out profile.
+
+The app entered Theatre Mode before the first programme frame of *Sidelined 3: End Game*. With optional advertising cookies declined, it played through 10 min 16 s. The player covered all five viewport sample points in each of the 641 Theatre Mode samples. The probe recorded no advert UI, advert-classified requests or ad-blocker warning. [Tubi title page](https://tubitv.com/en-gb/movies/100066346/sidelined-3-end-game)
+
+The authorised retry used the same checksum-verified executable, assembly and presentation script with WebView2 159.0.4402.78. In the disposable profile, Tubi's preference controls were set to Personalised Advertising, storage or access on the device, and use of limited data to select advertising. The app played the opening of the same film to about 3 min 14 s in Theatre Mode, then used Tubi's seek bar to resume from 8 min 26 s. Playback reached 12 min 35 s before restoring browsing. No paid advert was identified in the observed playback windows.
+
+During the preference setup, Windows Defender flagged the command that retrieved a temporary consent inspection script from the local QA relay as `Trojan:Win32/SuspClickFix.A`. The command is identified in the guest's Defender event. Preference changes for the retry were made through Tubi's visible controls.
+
+The same retry played the direct *Christmas Movies by Lifetime* channel (`/live/400000191/christmas-movies-by-lifetime`) for six minutes in Theatre Mode. A scheduled break showed a channel-branded countdown from 1 min 58 s, followed by trailers for the channel's own programmes. The film resumed automatically with the same video, media source and Theatre Mode stage. The player covered all five viewport sample points in all 324 Theatre Mode samples, including the break and resumption.
+
+**Paid advert completion remains unverified.** No identifiable paid commercial was observed in the app runs. The trace recorded no advert-classified requests or ad-blocker warning.
+
+Guest profile restoration passed for every app session. The shutdown request left the virtual machine running, so the disposable guest was closed through QEMU after the app and monitor had exited. Its disposable disk, including the advertising cookie profile, was removed. The persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-x64-paid-ad.czvEKYKZ/x64/evidence/`. See `default-consent/playback-summary.txt`, `opt-in-playback-summary.txt`, `opt-in-choices.json`, `manifest.json`, `guest-defender-event.png`, `lifetime-break-countdown-118s.png`, `lifetime-channel-promo.png` and `lifetime-break-resume.png`.
+
+## Windows x64 paid commercial follow-up, 27 December 2026
+
+The isolated Windows 11 x64 guest (26H2, build 26300.9457) published a Release build from `ecf4fa5` and the uncommitted Theatre Mode changes on `CC/tubi-theatre-overlay`, using .NET SDK 10.0.402. The guest verified the AMD64 executable and presentation script SHA-256 (`a457fd30a066e1f34c24d5f1739e362e6f9e2e4c96cd33e676115a91c77b6b43`). The first launch timed out while finding the Open Tubi Link menu item through UI Automation. The retry verified and reused the same binary hashes, opened the links through the visible native menu and used WebView2 159.0.4402.55 in a fresh signed-out profile with optional advertising cookies declined.
+
+In the guest browser, Tubi returned **Content Unavailable** for *Soft & Quiet* and the *Everybody Hates Chris* pilot. The direct *UFC* channel played for about six minutes during browser discovery with no identifiable commercial in the sampled footage. Tubi Desk also showed **Content Unavailable** for *Kissing Is the Easy Part*.
+
+The native app played the direct *UFC* channel (`/live/400000106/ufc`) for 4 min 33 s in Theatre Mode. The break displayed the channel's own “Break in progress” slate. The captures show the countdown at 67 s and 2 s, then the Diaz–McGregor programme resuming automatically. The same video, media source and Theatre Mode stage persisted across the break. The player covered all five viewport sample points in each of the 250 Theatre Mode samples.
+
+The app then played *A Walk Among the Tombstones* (Tubi title `100044436`) from the opening through 15 min 16 s without seeking. The player covered all five viewport sample points in all 921 Theatre Mode samples. Neither native run produced an identifiable paid commercial. The trace recorded no advert UI, advert-classified request or ad-blocker warning.
+
+**Paid commercial check remains open.** An identifiable paid commercial is still needed to verify advert completion and the return to programme in Theatre Mode.
+
+The guest profile restoration passed on both launches. The guest shut down, its disposable disk was removed and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-x64-confirmed-commercial.GZC3rXeK/x64/evidence/`. See `manifest.json`, `playback-summary.txt`, `samples.jsonl`, `ufc-break-slate-67s.png`, `ufc-break-slate-2s.png`, `ufc-programme-resumed.png` and `tombstones-theatre-end-of-observation.png`.
+
+## Theatre Mode review verification, 27 December 2026
+
+The review of `edaacc8` found that a declined Full Screen Video request could dismantle Theatre Mode on a direct live channel. The Windows presentation script now checks whether the requested mode can use the player before changing the active stage. The regression fixture reproduced the failure on direct live URLs with and without a locale prefix. Both cases passed after the change, including following a replacement player after the declined switch.
+
+All 12 offscreen presentation tests and 10 Windows browser tests passed. The offline .NET suites passed 126 tests, with two live public-service checks skipped. The x64 live playback entries above use the earlier presentation script revisions recorded in their manifests.
+
+The isolated Windows 11 ARM64 guest (26H2, build 26300.9457) published the reviewed source with .NET SDK 10.0.402 and verified the native executable and bundled presentation script. The compact caption fixture held the viewport and close button steady for at least one second at 624 × 468 CSS pixels. A desktop pointer click closed the drawer while Theatre Mode stayed active. Guest profile restoration passed. The guest shut down, its disposable disk was removed and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-arm64-final-review.j4jPszLb/arm64/evidence/`. See `native-build.json`, `fixed.log`, `presentation-fixtures.log` and `guest-cleanup.txt`.
+
+## Windows x64 Full Screen Video decline on UFC, 27 December 2026
+
+The ARM64 Windows builder published the exact `edaacc8` source for `win-x64` in Release configuration with .NET SDK 10.0.402. The isolated Windows 11 x64 guest (26H2, build 26300.9457) verified the ZIP, AMD64 executable, application assembly and presentation script checksums before launch. The first QA monitor timed out before collecting samples. The corrected harness reused the same verified ZIP, and the playback run used WebView2 159.0.4402.55 in a fresh signed-out profile with optional advertising cookies declined.
+
+**Passed.** On the direct *UFC* channel (`/live/400000106/ufc`), the native Playback menu entered Theatre Mode and F11 invoked Full Screen Video. Tubi Desk displayed “Open a Tubi video to use this playback mode.” The Theatre Mode stage, video and media source stayed the same in all 19 samples spanning the request. Playback advanced from 168.60 s to 194.62 s and the reported video frame count rose from 3,798 to 4,578. The player covered all five sampled WebView points throughout. The same stage, video and source persisted through 149 samples from before the request to the programme's return after the channel slate.
+
+**Paid commercial check remains open.** This run verified the declined playback-mode switch on the direct live channel.
+
+Guest profile restoration passed on both launches. The x64 guest shut down, its disposable disk was removed and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-x64-edaacc8-ufc.2Noe7fKX/x64/evidence/`. See `manifest.json`, `verified-result.txt`, `samples.jsonl`, `first-attempt/f11-declined.png`, `ufc-programme-resumed.png` and `guest-cleanup.txt`.
+
+## Windows ARM64 and x64 Theatre Mode recovery when a player is hidden, 27 December 2026
+
+The isolated Windows 11 guests both ran 26H2 (build 26300.9457). The ARM64 builder published native `win-arm64` and `win-x64` Release builds with .NET SDK 10.0.402 from `08e08fe` and the working changes now committed as `b56e415`. The build manifests match the reviewed Windows sources, including the presentation script. The x64 guest verified the staged ZIP, executable, assembly and presentation script before launch.
+
+Each fixture entered Theatre Mode through the native Playback menu. The original video stayed mounted while its player was hidden. Theatre Mode followed a visible replacement in the same document and the replacement covered the viewport. The fixture then hid the replacement through CSS visibility, leaving both videos mounted. When no visible player appeared, the app restored site navigation and the native Playback menu after the eight-second grace period.
+
+| Route | ARM64 guest | x64 guest |
+| --- | --- | --- |
+| On-demand episode | **Pass.** Followed the replacement and returned to browsing after 9.11 s. | **Pass.** Followed the replacement and returned to browsing after 9.23 s. |
+| Direct live channel | **Pass.** Followed the replacement and returned to browsing after 9.15 s. | **Pass.** Followed the replacement and returned to browsing after 9.18 s. |
+| Direct live channel with a locale prefix | **Pass.** Followed the replacement and returned to browsing after 9.14 s. | **Pass.** Followed the replacement and returned to browsing after 9.06 s. |
+
+The regression covers all three route variants, including a replacement that remains transparent until it becomes visible and a fresh grace period when that player is hidden. The review reran the offscreen presentation suite (13 passed), the Windows browser suite (10 passed) and the offline .NET suites (126 passed, two live public-service checks skipped).
+
+**Paid commercial check remains open.** These guest runs used synthetic player pages. An identifiable paid commercial is still needed to verify advert completion and the return to programme in Theatre Mode.
+
+Guest profile restoration passed on both architectures. Both guests shut down, their disposable disks were removed and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-hidden-recovery.aGX6pJux/` in the Theatre Mode worktree. See `build/arm64-recovery.log`, `build/arm64-manifest.json`, `x64/evidence/x64-recovery.log`, `x64/evidence/manifest.json` and the `guest-cleanup.txt` files in each guest's evidence directory.
+
+## Windows ARM64 and x64 integration Release ZIPs, 27 December 2026
+
+The packages were built from detached integration tree `777be9976341213e736411421f1408fdadcf157b`, combining `origin/main` at `4a9e604` with `CC/tubi-theatre-overlay` at `daf002c`. The ARM64 Windows builder used .NET SDK 10.0.402 to publish self-contained Release builds for `win-arm64` and `win-x64`. The portable ZIPs use the source tree's 1.19.3 version metadata. Both ZIPs passed archive integrity and architecture checks. The ZIP SHA-256 checksums and the executable, assembly and presentation script hashes matched the build manifests.
+
+```text
+659d0ec4b278a52effffcc8afc755f04e20f6d866a6f1beee6e71640fe709323  Tubi-Desk-1.19.3-windows-arm64.zip
+946e326bced51ac86939a610d8d4ddba312bc8fefe3c78935df8ab01b913a411  Tubi-Desk-1.19.3-windows-x64.zip
+```
+
+Both isolated Windows 11 guests (26H2, build 26300.9457) ran the app extracted from their Release ZIP. Theatre Mode followed a visible replacement while the hidden original stayed mounted, then restored site navigation and the native Playback menu when neither mounted player was visible.
+
+| Route | ARM64 return to browsing | x64 return to browsing |
+| --- | --- | --- |
+| On-demand episode | **Pass**, 9.16 s | **Pass**, 9.31 s |
+| Direct live channel | **Pass**, 9.08 s | **Pass**, 9.20 s |
+| Direct live channel with a locale prefix | **Pass**, 9.12 s | **Pass**, 9.39 s |
+
+Guest profile restoration passed. Both guests shut down, their disposable disks were removed and their persistent guest-base fingerprints matched their pre-run values.
+
+**Paid commercial check remains open.** This verification used synthetic player pages. An identifiable paid commercial is still needed to verify advert completion and the return to programme in Theatre Mode.
+
+The ZIPs, checksum files and manifests are under `dist/windows-integration-qa/packages/` in the detached `tubi-theatre-integration.rrKVeK9k` worktree. The same QA directory holds `source.json`, `build/arm64-recovery.log` and `x64/evidence/x64-recovery.log`.

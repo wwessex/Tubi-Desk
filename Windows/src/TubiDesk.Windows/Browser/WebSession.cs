@@ -252,6 +252,14 @@ internal sealed class WebSession(ContentControl host, string profile)
         return result?.ValueKind == JsonValueKind.True;
     }
 
+    public async Task<bool> TheatreStageTimedOutAsync()
+    {
+        var result = await EvaluateAsync("""
+            document.getElementById("tubi-desk-stage-style")?.theatreStageTimedOut?.() === true
+            """);
+        return result?.ValueKind == JsonValueKind.True;
+    }
+
     public async Task<bool> PictureInPictureAsync()
     {
         // Chromium can require transient activation inside the page for entering PiP.

@@ -409,6 +409,8 @@ public sealed partial class MainWindow
             Navigation.IsPaneVisible = standard;
             BrowserCommands.Visibility = standard ? Visibility.Visible : Visibility.Collapsed;
             TitleCommands.Visibility = standard && currentTitle is not null ? Visibility.Visible : Visibility.Collapsed;
+            // Keep Restore Window clear of the player's controls, including the caption dialog's close button.
+            Grid.SetRow(RestorePlayer, target == Presentation.Theatre ? 0 : 3);
             RestorePlayer.Visibility = standard ? Visibility.Collapsed : Visibility.Visible;
             if (!standard) BrowserStatus.IsOpen = false;
         }

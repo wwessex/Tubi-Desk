@@ -482,3 +482,15 @@ All 12 offscreen presentation tests and 10 Windows browser tests passed. The off
 The isolated Windows 11 ARM64 guest (26H2, build 26300.9457) published the reviewed source with .NET SDK 10.0.402 and verified the native executable and bundled presentation script. The compact caption fixture held the viewport and close button steady for at least one second at 624 × 468 CSS pixels. A desktop pointer click closed the drawer while Theatre Mode stayed active. Guest profile restoration passed. The guest shut down, its disposable disk was removed and the persistent guest-base fingerprints matched their pre-run values.
 
 Local evidence is under `dist/theatre-arm64-final-review.j4jPszLb/arm64/evidence/`. See `native-build.json`, `fixed.log`, `presentation-fixtures.log` and `guest-cleanup.txt`.
+
+## Windows x64 Full Screen Video decline on UFC, 27 December 2026
+
+The ARM64 Windows builder published the exact `edaacc8` source for `win-x64` in Release configuration with .NET SDK 10.0.402. The isolated Windows 11 x64 guest (26H2, build 26300.9457) verified the ZIP, AMD64 executable, application assembly and presentation script checksums before launch. The first QA monitor timed out before collecting samples. The corrected harness reused the same verified ZIP, and the playback run used WebView2 159.0.4402.55 in a fresh signed-out profile with optional advertising cookies declined.
+
+**Passed.** On the direct *UFC* channel (`/live/400000106/ufc`), the native Playback menu entered Theatre Mode and F11 invoked Full Screen Video. Tubi Desk displayed “Open a Tubi video to use this playback mode.” The Theatre Mode stage, video and media source stayed the same in all 19 samples spanning the request. Playback advanced from 168.60 s to 194.62 s and the reported video frame count rose from 3,798 to 4,578. The player covered all five sampled WebView points throughout. The same stage, video and source persisted through 149 samples from before the request to the programme's return after the channel slate.
+
+**Paid commercial check remains open.** This run verified the declined playback-mode switch on the direct live channel.
+
+Guest profile restoration passed on both launches. The x64 guest shut down, its disposable disk was removed and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-x64-edaacc8-ufc.2Noe7fKX/x64/evidence/`. See `manifest.json`, `verified-result.txt`, `samples.jsonl`, `first-attempt/f11-declined.png`, `ufc-programme-resumed.png` and `guest-cleanup.txt`.

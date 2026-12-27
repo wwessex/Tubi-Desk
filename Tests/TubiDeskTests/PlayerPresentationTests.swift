@@ -199,6 +199,59 @@ struct PlayerPresentationTests {
                                              "ignoresVideosWithoutLiveControls": true])
     }
 
+    @Test(arguments: ["/movies/1/fixture", "/live/400000176/hardcore-pawn", "/en-gb/live/400000176/hardcore-pawn"])
+    func windowsTheatreRecoversWhenTheOriginalPlayerStaysMountedButBecomesHidden(path: String) async throws {
+        let playerTag = path.contains("/live/") ? "div" : "section"
+        let view = try await loadPlayer("""
+            <!doctype html><title>Hidden player fixture</title>
+            <main><\(playerTag) id="original">
+                <video style="width:320px;height:180px"></video><div>Player controls</div>
+            </\(playerTag)></main>
+            """, script: PlayerShell.windows.script(), path: path)
+        let result = try await view.callAsyncJavaScript("""
+            const marker = "data-tubi-desk-stage";
+            const original = document.getElementById("original");
+            const replacement = original.cloneNode(true);
+            replacement.id = "replacement";
+            replacement.style.opacity = "0";
+            let now = 1000;
+            Object.defineProperty(performance, "now", { value: () => now });
+            const entered = presentWindowsPlayer("theatre");
+            const style = document.getElementById("tubi-desk-stage-style");
+            const timedOut = () => style.theatreStageTimedOut?.() === true;
+
+            original.hidden = true;
+            original.after(replacement);
+            await Promise.resolve();
+            const waitsForVisiblePlayer = original.isConnected && !original.hasAttribute(marker) &&
+                !replacement.hasAttribute(marker) && !timedOut() && style.dataset.stageMissingSince === "1000";
+
+            now = 8999;
+            const waitsBeforeDeadline = !timedOut() && style.dataset.stageMissingSince === "1000";
+            replacement.style.opacity = "";
+            now = 9000;
+            const followedVisibleReplacement = !timedOut() && replacement.getAttribute(marker) === "theatre" &&
+                style.dataset.stageMissingSince === undefined && getComputedStyle(document.body).opacity === "1";
+
+            replacement.querySelector("video").style.visibility = "hidden";
+            const waitsAgain = !timedOut() && replacement.isConnected && !replacement.hasAttribute(marker) &&
+                style.dataset.stageMissingSince === "9000";
+            now = 16999;
+            const waitsForFullGracePeriod = !timedOut();
+            now = 17000;
+            const canReturnToBrowsing = timedOut();
+            if (canReturnToBrowsing) presentWindowsPlayer("browsing");
+            const restored = !document.getElementById("tubi-desk-stage-style") &&
+                !document.querySelector("[" + marker + "]") &&
+                getComputedStyle(document.body).opacity === "1";
+            return { entered, waitsForVisiblePlayer, waitsBeforeDeadline, followedVisibleReplacement,
+                     waitsAgain, waitsForFullGracePeriod, canReturnToBrowsing, restored };
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let expected = ["entered", "waitsForVisiblePlayer", "waitsBeforeDeadline", "followedVisibleReplacement",
+                        "waitsAgain", "waitsForFullGracePeriod", "canReturnToBrowsing", "restored"]
+        #expect(result as? [String: Bool] == Dictionary(uniqueKeysWithValues: expected.map { ($0, true) }))
+    }
+
     @Test
     func windowsTheatreLeavesTheLiveGuideInBrowsing() async throws {
         let view = try await loadPlayer(liveChannelFixture, script: PlayerShell.windows.script(), path: "/en-gb/live")

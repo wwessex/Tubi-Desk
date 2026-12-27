@@ -5,17 +5,28 @@
     const marker = "data-tubi-desk-stage";
     const isDirectLiveChannel = () => mode === "theatre" &&
         /^\/(?:[a-z]{2}-[a-z]{2}\/)?live\/[0-9]+(?:\/|$)/i.test(location.pathname);
-    const findStage = () => {
-        const live = isDirectLiveChannel();
+    const stageFor = video => (isDirectLiveChannel() ? video?.parentElement : video?.closest("section")) ?? null;
+    const isPresentable = video => {
+        const { width, height } = video.getBoundingClientRect();
+        if (width <= 0) return false;
+        if (mode !== "theatre") return true;
+        if (height <= 0 || getComputedStyle(video).visibility !== "visible") return false;
+        // Theatre Mode fades the body while waiting, including any newly mounted replacement.
+        for (let layer = video; layer && layer !== document.body; layer = layer.parentElement) {
+            if (getComputedStyle(layer).opacity === "0") return false;
+        }
+        return true;
+    };
+    const findVideo = () => {
         // The live controls layer is a sibling of the video, even when the controls have faded out.
-        const videos = Array.from(document.querySelectorAll(live ? "main div > video:has(~ div)" : "section video"))
-            .filter(video => video.getBoundingClientRect().width > 0);
+        const selector = isDirectLiveChannel() ? "main div > video:has(~ div)" : "section video";
+        const videos = Array.from(document.querySelectorAll(selector)).filter(isPresentable);
         const active = videos.filter(video => !video.paused);
-        const video = active.length === 1 ? active[0] : videos.length === 1 ? videos[0] : null;
-        return (live ? video?.parentElement : video?.closest("section")) ?? null;
+        return active.length === 1 ? active[0] : videos.length === 1 ? videos[0] : null;
     };
     // Check the requested mode before dismantling the active presentation.
-    let stage = mode === "browsing" ? null : findStage();
+    let video = mode === "browsing" ? null : findVideo();
+    let stage = stageFor(video);
     if (mode !== "browsing" && !stage?.parentElement) return false;
 
     const previousStyle = document.getElementById("tubi-desk-stage-style");
@@ -55,21 +66,40 @@
 
     if (mode === "theatre") {
         const refreshStage = () => {
-            if (stage?.isConnected && stage.matches(isDirectLiveChannel() ? "main div" : "section") &&
-                stage.querySelector("video")) return;
-            stage?.removeAttribute(marker);
-            stage = findStage();
+            if (video?.isConnected && stage?.isConnected && stage === stageFor(video) &&
+                stage.matches(isDirectLiveChannel() ? "main div" : "section") && isPresentable(video)) return;
+
+            const nextVideo = findVideo();
+            const nextStage = stageFor(nextVideo);
+            if (stage !== nextStage) {
+                stage?.removeAttribute(marker);
+                stage = nextStage;
+                stage?.setAttribute(marker, mode);
+            }
+            if (video !== nextVideo) {
+                resizeObserver.disconnect();
+                video = nextVideo;
+                if (video) resizeObserver.observe(video);
+            }
             if (stage) {
-                stage.setAttribute(marker, mode);
                 delete style.dataset.stageMissingSince;
             } else {
                 style.dataset.stageMissingSince ??= performance.now();
             }
         };
+        const resizeObserver = new ResizeObserver(refreshStage);
+        resizeObserver.observe(video);
         const observer = new MutationObserver(refreshStage);
         observer.observe(document.documentElement, { childList: true, subtree: true });
         document.addEventListener("loadedmetadata", refreshStage, true);
+        style.theatreStageTimedOut = () => {
+            // CSS visibility can change without a DOM mutation or a resize.
+            refreshStage();
+            const missingSince = style.dataset.stageMissingSince;
+            return missingSince !== undefined && performance.now() - Number(missingSince) >= 8000;
+        };
         style.stopTrackingStage = () => {
+            resizeObserver.disconnect();
             observer.disconnect();
             document.removeEventListener("loadedmetadata", refreshStage, true);
             stage?.removeAttribute(marker);

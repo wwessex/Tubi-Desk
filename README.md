@@ -4,19 +4,19 @@ Tubi Desk is an unofficial native desktop companion for Tubi. The macOS app uses
 
 ## Downloads
 
-| Platform | v1.19.4 download | Checksum |
+| Platform | v1.19.5 download | Checksum |
 | --- | --- | --- |
-| macOS 15 or later, Apple silicon | [Developer ID-signed and notarised ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.4/Tubi-Desk-1.19.4-macOS-arm64.zip) | [macOS SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.4/Tubi-Desk-1.19.4-macOS-arm64.zip.sha256) |
-| Windows 11 x64 | [x64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.4/Tubi-Desk-1.19.4-windows-x64.zip) | [Windows x64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.4/Tubi-Desk-1.19.4-windows-x64.zip.sha256) |
-| Windows 11 ARM64 | [ARM64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.4/Tubi-Desk-1.19.4-windows-arm64.zip) | [Windows ARM64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.4/Tubi-Desk-1.19.4-windows-arm64.zip.sha256) |
+| macOS 15 or later, Apple silicon | [Developer ID-signed and notarised ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.5/Tubi-Desk-1.19.5-macOS-arm64.zip) | [macOS SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.5/Tubi-Desk-1.19.5-macOS-arm64.zip.sha256) |
+| Windows 11 x64 | [x64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.5/Tubi-Desk-1.19.5-windows-x64.zip) | [Windows x64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.5/Tubi-Desk-1.19.5-windows-x64.zip.sha256) |
+| Windows 11 ARM64 | [ARM64 portable preview ZIP](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.5/Tubi-Desk-1.19.5-windows-arm64.zip) | [Windows ARM64 SHA-256](https://github.com/wwessex/Tubi-Desk/releases/download/v1.19.5/Tubi-Desk-1.19.5-windows-arm64.zip.sha256) |
 
 <details>
-<summary>SHA-256 checksums for v1.19.4</summary>
+<summary>SHA-256 checksums for v1.19.5</summary>
 
 ```text
-5eab771856deb041e3e62d6543c5921ebac88cbd8ffa73c132643f2c9724bda6  Tubi-Desk-1.19.4-macOS-arm64.zip
-3dbdbe832cc113dbee901babad222f73957d752dd2b39f0f0418860479b1ea0c  Tubi-Desk-1.19.4-windows-x64.zip
-2a901a11ccd4656406f413694d719ff8fe4b11be255088bd6e3251dfacc494f4  Tubi-Desk-1.19.4-windows-arm64.zip
+c6f858d55df6d348d6d11602122941937288a6df0bf6b8d2d418e4968c8b4e79  Tubi-Desk-1.19.5-macOS-arm64.zip
+8a52cc7e843d50cb2e7ffc082458f71d2fccb68f1eb374ed2ac08ab99a07f999  Tubi-Desk-1.19.5-windows-x64.zip
+f5c47543faf82397f11cc25de605a6406cdc21c348f8aef9bc064200c9882910  Tubi-Desk-1.19.5-windows-arm64.zip
 ```
 
 </details>
@@ -24,19 +24,20 @@ Tubi Desk is an unofficial native desktop companion for Tubi. The macOS app uses
 ### Run the Windows preview
 
 1. Check **Settings → System → About → System type** for your architecture, then save the matching ZIP and SHA-256 file in the same folder.
-2. In PowerShell, go to that folder and run `Get-FileHash .\Tubi-Desk-1.19.4-windows-x64.zip -Algorithm SHA256` for x64 or `Get-FileHash .\Tubi-Desk-1.19.4-windows-arm64.zip -Algorithm SHA256` for ARM64. Compare the reported `Hash` with the first value in the matching `.sha256` file.
+2. In PowerShell, go to that folder and run `Get-FileHash .\Tubi-Desk-1.19.5-windows-x64.zip -Algorithm SHA256` for x64 or `Get-FileHash .\Tubi-Desk-1.19.5-windows-arm64.zip -Algorithm SHA256` for ARM64. Compare the reported `Hash` with the first value in the matching `.sha256` file.
 3. Extract the entire ZIP into a writable folder and run **TubiDesk.Windows.exe** from that folder.
 
 The Windows previews are unsigned portable builds. They include the .NET and Windows App SDK runtimes. Microsoft Edge WebView2 Evergreen must be available on the PC. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download)
 
 Use **Ctrl+K** for Quick Open, **Ctrl+L** to open a Tubi link, **Ctrl+F** to search Tubi, **Ctrl+R** to reload and **F11** for Full Screen Video. For feature coverage and setup instructions, see the [parity matrix](docs/windows/FEATURE_PARITY.md), [Windows build guide](docs/windows/BUILD.md) and [Windows packaging guide](docs/windows/RELEASE.md).
 
-## What’s new in 1.19.4
+## What’s new in 1.19.5
 
-- **Windows 11 x64 and ARM64** now read IMDb ratings in chunks to limit memory use. An incomplete, damaged or unexpectedly small download leaves the existing ratings in place.
-- **macOS build 50** is available for Apple silicon. Release tests cover opening the tagged update page in a Safari background tab.
+- **macOS and Windows** keep Tubi’s navigation and details panels clear of the video in Theatre Mode.
+- **Windows 11** follows a visible replacement on on-demand and direct-live routes. Theatre Mode returns to browsing if the current player becomes hidden and no replacement appears.
+- **Windows 11** keeps Theatre Mode active when the compact captions drawer closes or when a Full Screen Video request is declined.
 
-[Full v1.19.4 release notes](https://github.com/wwessex/Tubi-Desk/releases/tag/v1.19.4)
+[Full v1.19.5 release notes](https://github.com/wwessex/Tubi-Desk/releases/tag/v1.19.5)
 
 ## Windows screenshots
 
@@ -194,8 +195,8 @@ The GitHub release uses manual installation. In Tubi Desk 1.5.0 or later, choose
 
 ### Install or update from the ZIP
 
-1. Save the Apple silicon ZIP and its matching checksum in the same folder. Use the [Downloads](#downloads) table for v1.19.4 or the **Assets** for the release you’re installing.
-2. In Terminal, go to that folder and run `shasum -a 256 -c Tubi-Desk-1.19.4-macOS-arm64.zip.sha256`. Use the matching checksum filename if you’re installing a different release. The ZIP should report `OK`.
+1. Save the Apple silicon ZIP and its matching checksum in the same folder. Use the [Downloads](#downloads) table for v1.19.5 or the **Assets** for the release you’re installing.
+2. In Terminal, go to that folder and run `shasum -a 256 -c Tubi-Desk-1.19.5-macOS-arm64.zip.sha256`. Use the matching checksum filename if you’re installing a different release. The ZIP should report `OK`.
 3. Quit Tubi Desk if it’s running, then double-click the ZIP in Finder to extract **Tubi Desk.app**.
 4. Drag the app into **Applications**, or into the folder where you keep your existing copy. Choose **Replace** if prompted, then open Tubi Desk.
 

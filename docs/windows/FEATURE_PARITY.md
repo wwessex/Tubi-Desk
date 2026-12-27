@@ -357,3 +357,19 @@ A separate timing check in the x64 guest used simulated fixture samples. In each
 The pre-fix x64 ZIP reached the stable viewport at 624 × 600 CSS pixels. The same click exited Theatre Mode, so the updated regression failed as expected. Its guest profile was restored.
 
 These runs used the synthetic fixture. The local logs are under `dist/theatre-caption-settled.Ccz7Pktz/` in the Theatre Mode worktree. See `arm64/evidence/fixed.log`, `x64/evidence/fixed.log`, `x64/evidence/baseline.log` and `x64/evidence/status.txt`.
+
+## Windows x64 paid commercial follow-up, 27 December 2026
+
+The isolated Windows 11 x64 guest (26H2, build 26300.9457) published a Release build from `ecf4fa5` and the uncommitted Theatre Mode changes on `CC/tubi-theatre-overlay`, using .NET SDK 10.0.402. The guest verified the AMD64 executable and presentation script SHA-256 (`a457fd30a066e1f34c24d5f1739e362e6f9e2e4c96cd33e676115a91c77b6b43`). The first launch timed out while finding the Open Tubi Link menu item through UI Automation. The retry verified and reused the same binary hashes, opened the links through the visible native menu and used WebView2 159.0.4402.55 in a fresh signed-out profile with optional advertising cookies declined.
+
+In the guest browser, Tubi returned **Content Unavailable** for *Soft & Quiet* and the *Everybody Hates Chris* pilot. The direct *UFC* channel played for about six minutes during browser discovery with no identifiable commercial in the sampled footage. Tubi Desk also showed **Content Unavailable** for *Kissing Is the Easy Part*.
+
+The native app played the direct *UFC* channel (`/live/400000106/ufc`) for 4 min 33 s in Theatre Mode. The break displayed the channel's own “Break in progress” slate. The captures show the countdown at 67 s and 2 s, then the Diaz–McGregor programme resuming automatically. The same video, media source and Theatre Mode stage persisted across the break. The player covered all five viewport sample points in each of the 250 Theatre Mode samples.
+
+The app then played *A Walk Among the Tombstones* (Tubi title `100044436`) from the opening through 15 min 16 s without seeking. The player covered all five viewport sample points in all 921 Theatre Mode samples. Neither native run produced an identifiable paid commercial. The trace recorded no advert UI, advert-classified request or ad-blocker warning.
+
+**Paid commercial check remains open.** An identifiable paid commercial is still needed to verify advert completion and the return to programme in Theatre Mode.
+
+The guest profile restoration passed on both launches. The guest shut down, its disposable disk was removed and the persistent guest-base fingerprints matched their pre-run values.
+
+Local evidence is under `dist/theatre-x64-confirmed-commercial.GZC3rXeK/x64/evidence/`. See `manifest.json`, `playback-summary.txt`, `samples.jsonl`, `ufc-break-slate-67s.png`, `ufc-break-slate-2s.png`, `ufc-programme-resumed.png` and `tombstones-theatre-end-of-observation.png`.
